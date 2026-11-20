@@ -62,6 +62,11 @@ Por ella pasan unos 30 procedimientos académicos definidos en el MPA, como cons
 | ID | Decisión | Quién decide | Referencia |
 |---|---|---|---|
 | D-01 | Regla de fecha de presentación: opción (c) propuesta según la Ley 27444 y criterios de Indecopi | Director | DIAG 11.3 |
-| D-02 | Si cada área confirma la recepción en el sistema (opción B, propuesta) o solo Mesa de Partes registra (opción A) | Director | DIAG 11.2 |
 | D-03 | Lista de áreas competentes por tipo de trámite | Director y áreas | DIAG 11.1 |
 | D-04 | Si la norma de Mesa Digital Perú (DS 098-2025-PCM) obliga al instituto | Investigación | DIAG 8 (RG-02) |
+
+## 7. Decisiones tomadas
+
+| ID | Decisión | Fecha | Referencia |
+|---|---|---|---|
+| D-02 | **Opción B:** cada área tiene su bandeja en el sistema y confirma ahí la recepción de los expedientes derivados; deja de usar su cuaderno para los documentos que llegan por Mesa de Partes. **[DECISIÓN]** del responsable del proyecto. | 2026-11-20 | DIAG 11.2; HU08, HU10 |
