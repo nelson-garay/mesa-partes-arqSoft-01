@@ -1,0 +1,11 @@
+# Decisiones arquitectónicas
+
+| ID | Decisión arquitectónica | Driver relacionado | Justificación | Resultado |
+|---|---|---|---|---|
+| ADR-001 | **Monolito modular** | DA02 – Servidor propio; DA05 – Mantenibilidad | Organizar las funcionalidades en módulos independientes dentro de una sola aplicación, desplegable en el servidor propio y fácil de operar por el personal del instituto. | Módulos de Recepción, Derivación, Observaciones, Respuestas y Consulta, Firma, Notificaciones, Historial, Administración y Reportes. |
+| ADR-002 | **Clean Architecture** | DA05 – Mantenibilidad | Separar las reglas del negocio documentario de los detalles tecnológicos. | Capas de Dominio, Aplicación, Infraestructura y Presentación (API REST consumida por el frontend web). |
+| ADR-003 | **Historial inmutable de eventos** | DA01 – Trazabilidad e integridad | Registrar cada actuación como un evento que solo se agrega y detectar cualquier alteración. | Registro de eventos con la huella de cada uno encadenada a la anterior; documentos guardados fuera de la base de datos con su huella. |
+| ADR-004 | **Seguridad de acceso** | DA04 – Seguridad | Proteger los expedientes y los datos personales del personal y de los ciudadanos. | Autenticación del personal, autorización por rol y área, y consulta ciudadana con número de expediente y clave de consulta. |
+| ADR-005 | **Integraciones externas mediante interfaces y adaptadores** | DA06 – Firma digital; DA11 – Notificación por correo | Desacoplar los casos de uso de Firma Perú y del servicio de correo. | Contratos de firma y de notificación; adaptadores para Firma Perú, firma interna y correo, con envío en segundo plano y reintentos. |
+| ADR-006 | **Estrategia de caché y CDN** | DA09 – Escalabilidad; DA10 – Rendimiento | Reducir las consultas repetitivas y la carga del servidor en temporada alta. | Caché para el catálogo de trámites y las consultas frecuentes; CDN para el contenido estático del frontend. |
+| ADR-007 | **Despliegue en contenedores en el servidor propio** | DA02 – Servidor propio; DA03 – Disponibilidad | Facilitar la instalación por el personal del instituto y la recuperación automática ante caídas. | Contenedores con reinicio automático detrás de un proxy inverso con HTTPS. |
