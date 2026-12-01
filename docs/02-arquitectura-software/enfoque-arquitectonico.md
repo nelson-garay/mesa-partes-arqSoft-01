@@ -15,12 +15,14 @@ Se utiliza el enfoque **Clean Architecture** para separar las reglas del proceso
 
 ```
 src/
-├── main.ts                    raíz de composición: crea los adaptadores y los inyecta
+├── main.ts                    junta los módulos y arranca el servidor
 └── modules/derivacion/
     ├── domain/                entidades, reglas y contratos (interfaces)
     ├── application/           casos de uso
-    ├── infrastructure/        adaptadores (PostgreSQL, disco, Firma Perú, correo)
-    └── presentation/          rutas, controladores, middlewares y esquemas de validación
+    ├── infrastructure/        adaptadores (PostgreSQL y API pública de otros módulos)
+    ├── presentation/          rutas, controladores y esquemas de validación
+    ├── derivacion.module.ts   raíz de composición: crea los adaptadores y los inyecta
+    └── index.ts               API pública: lo único que otros módulos pueden importar
 ```
 
 Todos los módulos siguen la misma estructura. El diagrama usa el módulo **Derivación** como ejemplo. El frontend en React no forma parte de estas capas: es un cliente aparte que consume la API REST.
