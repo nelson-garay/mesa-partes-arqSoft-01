@@ -1,3 +1,20 @@
+<!--
+Sync Impact Report
+- Cambio de versión: 1.0.0 → 1.1.0 (MINOR: nueva sección y ampliación material de guías)
+- Principios modificados:
+  - VIII. Arquitectura Documentada y Viva (mismo título): se precisa la ubicación de los ADR
+    (docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md) y su formato
+    Decisión | Driver | Justificación | Resultado, con su equivalencia al formato clásico.
+- Principios I a VII: sin cambios.
+- Secciones modificadas:
+  - Restricciones de Cumplimiento y Operación → Marco normativo: se agrega la Ley N.° 27269
+    (RC06). Despliegue: integraciones aprobadas Firma Perú (RC03) y correo electrónico (RC05).
+- Secciones agregadas: Documentación de referencia.
+- Secciones eliminadas: ninguna.
+- Plantillas (.specify/templates/*): no modificadas por este comando; leen la constitución en
+  tiempo de ejecución. ⚠ plan-template.md puede revisarse para citar docs/ y el formato de ADR.
+- TODOs diferidos: ninguno.
+-->
 # Constitución del Sistema de Gestión Documentaria – Mesa de Partes (IES Público Manuel Antonio Hierro Pozo)
 
 Proyecto del Instituto de Educación Superior Público "Manuel Antonio Hierro Pozo"
@@ -110,6 +127,12 @@ afirmarse.
   contenedores; componentes cuando aporte claridad).
 - Cada decisión arquitectónica relevante DEBE registrarse en un ADR con: contexto,
   alternativas consideradas, decisión y consecuencias.
+- Los ADR se registran en `docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md`
+  con el formato **Decisión | Driver | Justificación | Resultado**, donde:
+  - **Driver** equivale al contexto (el driver, requisito o restricción que motiva la
+    decisión);
+  - **Justificación** DEBE incluir las alternativas descartadas y el motivo de su descarte;
+  - **Resultado** equivale a las consecuencias (positivas y negativas) de la decisión.
 - La documentación de arquitectura DEBE actualizarse en cada plan, no al final del
   proyecto.
 
@@ -119,16 +142,36 @@ reales ni sus motivos, y deja al personal operador sin referencia confiable.
 ## Restricciones de Cumplimiento y Operación
 
 - **Idioma**: toda la documentación y la interfaz de usuario se redactan en español.
-- **Marco normativo**: Ley N.° 29733 (protección de datos personales) y TUO de la
-  Ley N.° 27444 (procedimiento administrativo general). Cualquier otra norma aplicable
+- **Marco normativo**: Ley N.° 29733 (protección de datos personales), TUO de la
+  Ley N.° 27444 (procedimiento administrativo general) y Ley N.° 27269, Ley de Firmas y
+  Certificados Digitales (RC06). Cualquier otra norma aplicable
   se incorpora solo tras confirmación del instituto (ver Principio III).
 - **Despliegue**: servidor propio del instituto. No se asume dependencia de
   servicios en la nube ni de servicios externos, salvo las integraciones
-  aprobadas expresamente (Firma Perú, en evaluación) o las que justifique un ADR.
+  aprobadas expresamente, Firma Perú (RC03) y servicio de correo electrónico (RC05),
+  o las que justifique un ADR.
 - **Hora oficial**: las marcas de fecha y hora de eventos y cargos se toman del reloj
   del servidor, en la zona horaria de Perú (America/Lima).
 - **Secretos**: se gestionan mediante variables de entorno o archivos excluidos del
   control de versiones.
+
+## Documentación de referencia
+
+- La carpeta `docs/` es la fuente de verdad del proyecto en:
+  - **Análisis** (`docs/01-analisis-de-sistema/`): actores, historias de usuario,
+    requisitos, atributos de calidad, restricciones, drivers arquitectónicos y ADR.
+  - **Arquitectura** (`docs/02-arquitectura-software/`): estilo, enfoque y componentes.
+  - **Diseño** (`docs/03-diseño-de-software/`): diseño interno de módulos, patrones y
+    principios de diseño.
+  - **Modelo C4** (`docs/04-modelo-c4/`).
+- Cada plan DEBE respetar esta documentación. Si un plan necesita cambiarla, DEBE
+  actualizarla en el mismo plan; no se admiten planes que contradigan `docs/` sin
+  modificarla.
+- La carpeta `specs/` contiene el detalle de cada funcionalidad (especificación, plan y
+  tareas) y DEBE ser coherente con `docs/`.
+
+**Justificación**: una única fuente de verdad evita que el análisis, la arquitectura y las
+funcionalidades diverjan con el tiempo.
 
 ## Flujo de Desarrollo y Puertas de Calidad
 
@@ -158,4 +201,4 @@ reales ni sus motivos, y deja al personal operador sin referencia confiable.
   constitución antes de la fase de diseño y nuevamente tras ella; las revisiones de
   código DEBEN rechazar cambios que la contravengan sin excepción justificada.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-11-20
+**Version**: 1.1.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-12-01
