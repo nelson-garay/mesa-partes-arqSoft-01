@@ -1,0 +1,88 @@
+# Nivel 3 · Diagrama de componentes
+
+> **Proyecto:** Sistema de Gestión Documentaria – Mesa de Partes · **Contenedor detallado:** API Backend  
+> **Modelo:** C4 · Nivel 3 de 4 · **Versión:** 1.0
+
+---
+
+## 1. Objetivo
+
+Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: los módulos del monolito modular, la responsabilidad de cada uno y cómo se relacionan entre sí y con la base de datos, la caché, el almacenamiento de archivos y los sistemas externos.
+
+| Aspecto | Descripción |
+|---|---|
+| Pregunta que responde | ¿Cómo se divide el backend por dentro y qué hace cada parte? |
+| Audiencia | Arquitectos y desarrolladores |
+| Qué es un componente | Un grupo de funcionalidades con una responsabilidad clara, accesible mediante una interfaz. En este proyecto, cada **módulo** del monolito es un componente |
+| Nivel anterior | `Nivel2-DiagramadeContenedores.md` |
+| Siguiente nivel | `Nivel4-DiagramadeCodigo.md` |
+
+---
+
+## 2. Diagrama
+
+![Diagrama de componentes de la API Backend](../../img/componentes-arquitectonicos.drawio.svg)
+
+> Es el mismo diagrama de `02-arquitectura-software/componentes-arquitectonicos.md`, para que exista una sola versión.
+
+---
+
+## 3. Componentes
+
+| Componente | Responsabilidad | Funcionalidades principales | Carpeta en el código |
+|---|---|---|---|
+| **API REST** | Punto de entrada HTTP del contenedor | Rutas `/api/v1`, autenticación, autorización por rol y área, validación de la entrada, manejo de errores | `src/shared/http/` |
+| **Recepción** | Ingreso de expedientes | Registro virtual y presencial, código único, cargo con clave de consulta, archivo de documentos de ingreso | `src/modules/recepcion/` |
+| **Derivación** | Recorrido interno del expediente | Derivar a un área, confirmar la recepción en la bandeja | `src/modules/derivacion/` |
+| **Observaciones** | Observación y subsanación | Registrar el motivo, recibir la subsanación conservando el código y las versiones de documentos | `src/modules/observaciones/` |
+| **Respuestas y Consulta** | Atención y seguimiento | Registrar respuestas de las áreas; consulta del administrado con número de expediente y clave | `src/modules/respuestas/` |
+| **Firma** | Firma digital | Preparar la firma con Firma Perú y guardar el documento firmado | `src/modules/firma/` |
+| **Notificaciones** | Comunicación con el administrado | Enviar el cargo, las observaciones y las respuestas por correo mediante la cola | `src/modules/notificaciones/` |
+| **Historial** | Trazabilidad | Registrar de forma inmutable todas las actuaciones | `src/modules/historial/` |
+| **Administración** | Configuración del sistema | Usuarios, roles, áreas y tipos de trámite | `src/modules/administracion/` |
+| **Reportes** | Información de gestión | Reportes por día, mes, año y estado | `src/modules/reportes/` |
+
+---
+
+## 4. Relaciones entre componentes
+
+| Origen | Destino | Descripción | Tipo de comunicación |
+|---|---|---|---|
+| Aplicación web | API REST | Llama a la API | HTTPS/JSON |
+| API REST | Módulos de negocio | Invoca los casos de uso | Llamada en memoria |
+| Derivación | Recepción | Consulta el expediente | Llamada en memoria (API pública del módulo) |
+| Derivación | Administración | Consulta áreas y responsables | Llamada en memoria |
+| Derivación | Firma | Solicita la firma de la derivación | Llamada en memoria |
+| Observaciones | Recepción | Registra los documentos de subsanación | Llamada en memoria |
+| Observaciones | Notificaciones | Comunica la observación | Llamada en memoria + cola |
+| Recepción | Notificaciones | Envía el cargo | Llamada en memoria + cola |
+| Respuestas y Consulta | Firma | Solicita la firma de la respuesta | Llamada en memoria |
+| Respuestas y Consulta | Notificaciones | Comunica la respuesta | Llamada en memoria + cola |
+| Respuestas y Consulta | Historial | Lee el historial para el seguimiento | Llamada en memoria |
+| Reportes | Historial | Consulta las actuaciones | Llamada en memoria |
+| Todos los módulos | Historial | Registran cada actuación | Llamada en memoria |
+
+---
+
+## 5. Relaciones con contenedores y sistemas externos
+
+| Componente | Destino | Descripción | Protocolo | Patrón aplicado |
+|---|---|---|---|---|
+| Todos los módulos | Base de datos (PostgreSQL) | Cada módulo lee y escribe **solo sus propias tablas** | SQL | Repository |
+| Módulos con documentos | Almacenamiento de archivos | Guardan y leen documentos con su hash | E/S | Repository |
+| Administración | Caché (Redis) | Guarda y lee los catálogos en memoria | TCP | Decorator |
+| Firma | Firma Perú | Envía los parámetros y recibe el documento firmado | HTTPS | Adapter |
+| Notificaciones | Servicio de correo | Envía los correos de forma asíncrona | SMTP (cola pg-boss) | Adapter + cola de trabajos |
+
+---
+
+## 6. Reglas del monolito modular
+
+| # | Regla | Motivo |
+|---|---|---|
+| 1 | Todos los componentes se despliegan juntos en el contenedor API Backend | Es un monolito: un solo proceso y un solo despliegue |
+| 2 | Un módulo usa a otro solo a través de su API pública (`index.ts`) | Evita que un cambio interno en un módulo rompa a los demás |
+| 3 | Un módulo no lee ni escribe las tablas de otro módulo | Mantiene la independencia de los datos de cada módulo |
+| 4 | Cada sistema externo se integra en un único módulo | La integración queda en un solo lugar y es fácil de reemplazar |
+| 5 | Cada módulo se organiza por dentro con Clean Architecture | Las reglas del proceso no dependen de la tecnología (ver nivel 4) |
+| 6 | dependency-cruiser verifica las reglas 2 y 5 en la CI | Las reglas se cumplen de forma automática, no solo por acuerdo |
