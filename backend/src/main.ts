@@ -18,15 +18,15 @@ const logger = pino({
   timestamp: pino.stdTimeFunctions.isoTime,
 });
 
-const pool = crearPool({
-  servidor: config.db.servidor,
-  puerto: config.db.puerto,
-  nombre: config.db.nombre,
-  usuario: 'app_mesa_partes',
-  clave: config.db.claveApp,
-});
-pool.on('error', (error) =>
-  logger.error({ err: error }, 'Error en una conexión inactiva del pool'),
+const pool = crearPool(
+  {
+    servidor: config.db.servidor,
+    puerto: config.db.puerto,
+    nombre: config.db.nombre,
+    usuario: 'app_mesa_partes',
+    clave: config.db.claveApp,
+  },
+  logger,
 );
 
 // Redis es una caché prescindible (ADR-006): si no responde, el sistema sigue con PostgreSQL.

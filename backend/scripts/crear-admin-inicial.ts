@@ -106,14 +106,17 @@ async function leerDeLaEntrada(): Promise<Datos> {
 
 const config = cargarConfig();
 const logger = pino({ level: 'warn' });
-const pool = crearPool({
-  servidor: config.db.servidor,
-  puerto: config.db.puerto,
-  nombre: config.db.nombre,
-  usuario: 'app_mesa_partes',
-  clave: config.db.claveApp,
-  maximo: 2,
-});
+const pool = crearPool(
+  {
+    servidor: config.db.servidor,
+    puerto: config.db.puerto,
+    nombre: config.db.nombre,
+    usuario: 'app_mesa_partes',
+    clave: config.db.claveApp,
+    maximo: 2,
+  },
+  logger,
+);
 
 let codigoSalida = 0;
 try {
