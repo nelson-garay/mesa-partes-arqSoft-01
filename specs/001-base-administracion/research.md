@@ -23,18 +23,21 @@ nuevos (Principio VI).
   | Regla | Valor | Fuente |
   |---|---|---|
   | Longitud mínima | 15 caracteres (configurable) | NIST SP 800-63B rev. 4: mínimo de 15 cuando la contraseña es el único factor |
-  | Longitud máxima | 128 caracteres | NIST: permitir al menos 64; el tope evita abusos de cómputo |
+  | Longitud máxima | 128 caracteres (FR-033) | NIST: permitir al menos 64; el tope evita abusos de cómputo |
   | Composición | Sin reglas (no se exigen mayúsculas, números ni símbolos) | NIST: no imponer reglas de composición |
   | Caracteres | Se aceptan espacios, tildes y cualquier carácter Unicode imprimible | NIST: aceptar espacios y Unicode |
   | Lista de bloqueadas | Contraseñas comunes + términos del instituto (nombre del IES, "hierro pozo", "ayacucho", "mesa de partes", etc.), comparadas tras normalizar (NFKC, minúsculas, sin tildes) | NIST: comparar contra una lista de contraseñas comunes o comprometidas |
-  | Distinta del nombre de usuario | Comparación tras normalizar; también se rechaza si la contraseña contiene el nombre de usuario | NIST: rechazar valores específicos del contexto |
+  | Distinta del nombre de usuario | Comparación tras normalizar; también se rechaza si la contraseña contiene el nombre de usuario (FR-033) | NIST: rechazar valores específicos del contexto |
   | Distinta de la asignada | Al cambiarla, la nueva no puede ser la asignada por el administrador (se compara con su hash) | FR-033 |
   | Vencimiento | Ninguno; solo cambia por reasignación o por decisión del usuario | NIST: no exigir cambios periódicos |
 
 - La lista de bloqueadas son dos archivos versionados en `backend/config/` (contraseñas comunes y
   términos institucionales), cargados al arrancar. Se puede ampliar sin cambiar código.
-- El mensaje de rechazo indica el motivo (longitud mínima, lista de bloqueadas, igual al nombre
-  de usuario o a la asignada), como recomienda NIST.
+- El mensaje de rechazo indica el motivo (longitud mínima o máxima, lista de bloqueadas, contiene
+  el nombre de usuario o es igual a la asignada), como recomienda NIST.
+- La política se aplica igual a toda contraseña: la que elige el usuario, la que asigna el
+  administrador y la del administrador inicial (`crear-admin-inicial`). Por eso la política y la
+  lista de bloqueadas forman parte de los fundamentos (Fase 2 de las tareas).
 
 **Motivo**: Argon2id es el algoritmo recomendado por OWASP y su uso de memoria lo hace resistente
 a ataques con GPU. Con estos parámetros, un hash tarda decenas de milisegundos en un servidor
@@ -84,12 +87,19 @@ con una cookie que solo lleva un identificador opaco.
   quinto fallo seguido fija `bloqueado_hasta = ahora + 15 min` y registra `CUENTA_BLOQUEADA`.
   Durante el bloqueo no se verifica la contraseña. Un inicio exitoso reinicia el contador. El
   fin del bloqueo se registra como `CUENTA_DESBLOQUEADA` en el siguiente intento posterior al
-  vencimiento (no hace falta un proceso aparte para eso).
+  vencimiento (no hace falta un proceso aparte para eso); su `detalle` incluye `bloqueadoHasta`,
+  la hora real en que venció el bloqueo, porque la `fecha_hora` del evento es la del intento.
 - **Mismo mensaje y mismo tiempo (FR-006)**: si el usuario no existe se calcula igualmente un
   hash Argon2id de relleno, para que el tiempo de respuesta no revele si existe.
-- **Límite por IP**: además, `express-rate-limit` en memoria (un solo proceso) permite 30
-  intentos de inicio de sesión por IP cada 15 minutos, para frenar ataques contra muchas cuentas
-  a la vez.
+- **Límite por IP**: además, `express-rate-limit` en memoria (un solo proceso) permite
+  `RATE_LIMIT_SESION` intentos de inicio de sesión (30 por defecto) por IP cada 15 minutos, para
+  frenar ataques contra muchas cuentas a la vez. El valor es configurable: el entorno de la
+  prueba k6 lo sube, porque todos los usuarios virtuales salen de una misma IP.
+- **IP real detrás de Caddy**: Express se configura con `trust proxy` = 1 (un solo proxy de
+  confianza, Caddy), así que `req.ip` es la IP del cliente que Caddy pone en
+  `X-Forwarded-For`, y no la de Caddy. Caddy reemplaza esa cabecera con la IP real (no se le
+  configura `trusted_proxies`), de modo que un cliente no puede falsificarla. Sin esto, todo el
+  personal compartiría la IP de Caddy y el límite pasaría a ser global para la institución.
 
 **Motivo**: permite invalidar sesiones al instante (FR-008) y aplicar el rol vigente en cada
 petición. Usa PostgreSQL, que ya existe, y deja Redis como copia temporal prescindible
@@ -125,20 +135,44 @@ a SC-007.
     sobre `historial.evento` (sin `UPDATE`, `DELETE` ni `TRUNCATE`);
   - un disparador rechaza cualquier `UPDATE` o `DELETE` sobre esa tabla;
   - las migraciones corren con otro rol, `migrador`.
-- **Ancla externa**: cada verificación exitosa agrega una línea
+- **Ancla externa (tras cada evento)**: es el *registro externo de control* que mencionan
+  FR-029 y SC-002 de la spec. Cuando se confirma la transacción que registró un
+  evento, `RegistrarEventoUseCase` agrega con `despuesDeConfirmar` (ADR-011) una línea
   `fecha|secuencia|hash` a un archivo de solo anexar en el volumen de archivos
-  (`/datos/historial/anclas.log`), que se incluye en los respaldos. Esto detecta que alguien
-  haya borrado los últimos eventos, algo que la cadena sola no puede detectar.
+  (`HISTORIAL_ANCLA_RUTA`, por defecto `/datos/historial/anclas.log`), que se incluye en los
+  respaldos. Las pruebas usan una ruta temporal.
+  - Si la transacción se revierte, no se anexa nada; el ancla nunca contiene eventos que no
+    existen.
+  - Las escrituras se serializan en una cola dentro del proceso. Como dos transacciones pueden
+    confirmar casi a la vez, las líneas pueden quedar fuera de orden; la verificación las indexa
+    por `secuencia`, así que el orden del archivo no importa.
+  - Si la escritura del ancla falla después de confirmar, la operación ya está hecha: se
+    registra el error en el log de la aplicación y la siguiente verificación informa ese evento
+    como `SIN_ANCLA` (resultado `ERROR`).
+  - Con una línea por evento, el ancla guarda la huella de **cada** evento confirmado. Quien
+    altere, borre o inserte eventos y vuelva a calcular toda la cadena no puede hacer coincidir
+    las huellas con el ancla. La única ventana sin cubrir son los milisegundos entre la
+    confirmación y la escritura de la línea.
+  - Límite: quien controle a la vez la base de datos y el volumen del ancla puede alterar ambos;
+    para eso están los respaldos fuera del servidor (Principio VI).
 - **Verificación**:
   - Una tarea **pg-boss** programada (`historial.verificar-integridad`, `0 2 * * *`, zona
     `America/Lima`) y la misma tarea a pedido del administrador
     (`POST /api/v1/historial/verificaciones`, responde `202`).
-  - Recorre la tabla en lotes de 5 000 eventos ordenados por `secuencia`, recalcula cada huella y
-    comprueba que no falten secuencias y que el último evento coincida con el ancla.
-  - El resultado se registra como el evento `INTEGRIDAD_VERIFICADA` o `INTEGRIDAD_ALTERADA` y en
-    la tabla `verificacion_integridad`.
-  - Si encuentra una alteración, crea una `alerta_integridad` con la primera secuencia
-    afectada. La respuesta de inicio de sesión de cada administrador incluye las alertas sin
+  - Recorre la tabla en lotes de 5 000 eventos ordenados por `secuencia`, recalcula cada huella,
+    comprueba que no falten secuencias y compara cada evento con su línea del ancla:
+    - huella recalculada distinta de la guardada → `HUELLA_INVALIDA`;
+    - hueco en la secuencia → `SECUENCIA_FALTANTE`;
+    - huella guardada distinta de la del ancla, o una secuencia del ancla que ya no existe en la
+      tabla (borrado o inserción con la cadena recalculada) → `NO_COINCIDE_CON_ANCLA`;
+    - evento sin línea en el ancla, o ancla ausente → `SIN_ANCLA`.
+  - Resultado: `ALTERADA` si hay alguno de los tres primeros tipos; `ERROR` si solo hay
+    `SIN_ANCLA` o la verificación no pudo completarse; `CORRECTA` en otro caso. Se registra en
+    `verificacion_integridad` y como el evento `INTEGRIDAD_VERIFICADA`, `INTEGRIDAD_ALTERADA` o
+    `INTEGRIDAD_ERROR` (FR-029: toda verificación queda registrada con su resultado).
+  - Si el resultado es `ALTERADA` o `ERROR`, crea una `alerta_integridad` (FR-029): con la
+    primera secuencia afectada si hay alteración, o con el motivo del error. Así, borrar o vaciar
+    el ancla no pasa inadvertido. La respuesta de inicio de sesión de cada administrador incluye las alertas sin
     revisar, hasta que un administrador marca la alerta como revisada (lo que también genera un
     evento).
 - **Worker**: los consumidores de pg-boss corren **dentro del proceso de la API Backend**. Así
@@ -147,8 +181,9 @@ a SC-007.
   `registrarEvento(evento)`. Los demás módulos lo usan a través de su propio puerto
   `RegistroHistorial` y un adaptador, como en el módulo de referencia Derivación.
 
-**Motivo**: la cadena detecta la alteración, el borrado o la inserción en cualquier punto
-(SC-002). El bloqueo serializa solo el último paso de cada transacción, lo cual es aceptable con
+**Motivo**: la cadena detecta la alteración, el borrado o la inserción en cualquier punto, y el
+ancla por evento detecta además que alguien haya recalculado la cadena completa o borrado los
+últimos eventos (SC-002). El bloqueo serializa solo el último paso de cada transacción, lo cual es aceptable con
 unos 30 usuarios simultáneos (AC06). Los permisos y el disparador impiden modificar eventos
 desde la aplicación (FR-028).
 
@@ -173,6 +208,16 @@ desde la aplicación (FR-028).
 - **Migraciones** con `node-pg-migrate`, escritas en SQL. Se versionan en
   `backend/migrations/` y se ejecutan con el rol `migrador` al arrancar el contenedor (paso
   previo) o con `npm run migrar`.
+- **Roles de la base de datos**: un script de inicialización de PostgreSQL
+  (`postgres/initdb/01-roles.sh`, montado en `/docker-entrypoint-initdb.d`) corre como
+  superusuario solo la primera vez que se crea el volumen `pg-datos`. Crea los roles `migrador`
+  (dueño de los esquemas, con `CREATE` sobre la base) y `app_mesa_partes` con las contraseñas de
+  `DB_MIGRADOR_PASSWORD` y `DB_APP_PASSWORD`, y el esquema `pgboss` con `app_mesa_partes` como
+  dueño, para que pg-boss cree y actualice sus propias tablas. Así las migraciones, que corren
+  como `migrador`, no necesitan crear roles.
+- **Nada se borra (FR-031)**: el rol `app_mesa_partes` recibe solo `SELECT`, `INSERT` y `UPDATE`
+  sobre las tablas de `administracion` (y solo `SELECT` e `INSERT` sobre `historial.evento`);
+  nunca `DELETE` ni `TRUNCATE`.
 - **Un esquema de PostgreSQL por módulo** (`administracion`, `historial`) y el esquema `pgboss`
   propio de pg-boss. Así la regla "un módulo no accede a las tablas de otro" se ve en el SQL y
   puede revisarse en el código.

@@ -401,7 +401,7 @@ paths:
         '403': { $ref: '#/components/responses/Prohibido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409':
-          description: El área está en uso; `detalle.usuarios` y `detalle.tiposTramite` dicen por qué
+          description: El área está en uso; `detalle` informa cuántos usuarios activos y cuántos tipos de trámite activos la usan, sin nombres (FR-020, minimización de datos)
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemaAreaEnUso' }
@@ -414,6 +414,7 @@ paths:
       summary: Listar tipos de trámite con su condición vigente (solo el administrador)
       parameters:
         - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoTipoTramite' } }
+        - { name: areaDestinoId, in: query, description: 'Solo los tipos cuya condición vigente tiene esta área como destino (FR-020)', schema: { type: string, format: uuid } }
       responses:
         '200':
           description: Tipos de trámite
@@ -819,12 +820,17 @@ components:
 
     AlertaIntegridad:
       type: object
-      required: [id, verificacionId, creadaEn, primeraSecuenciaAfectada]
+      required: [id, verificacionId, creadaEn, estado, primeraSecuenciaAfectada, hallazgos]
       properties:
         id: { type: string, format: uuid }
         verificacionId: { type: string, format: uuid }
         creadaEn: { type: string, format: date-time }
+        estado: { type: string, enum: [ALTERADA, ERROR], description: Resultado de la verificación que generó la alerta (FR-029) }
         primeraSecuenciaAfectada: { type: [integer, 'null'] }
+        hallazgos:
+          type: array
+          description: Tipos de hallazgo; con ERROR, el motivo (por ejemplo SIN_ANCLA)
+          items: { type: string, enum: [HUELLA_INVALIDA, SECUENCIA_FALTANTE, NO_COINCIDE_CON_ANCLA, SIN_ANCLA] }
 
     Problema:
       type: object
@@ -863,6 +869,7 @@ components:
           properties:
             detalle:
               type: object
+              required: [usuariosActivos, tiposTramiteActivos]
               properties:
-                usuarios: { type: array, items: { type: string, description: Nombre de usuario } }
-                tiposTramite: { type: array, items: { type: string, description: Nombre del tipo } }
+                usuariosActivos: { type: integer, minimum: 0, description: 'Usuarios con asignación vigente en el área; para verlos, GET /usuarios?areaId= (registrado, FR-035)' }
+                tiposTramiteActivos: { type: integer, minimum: 0, description: 'Tipos activos cuya condición vigente la tiene como destino; para verlos, GET /tipos-tramite?areaDestinoId=' }

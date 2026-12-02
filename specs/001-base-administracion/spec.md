@@ -4,7 +4,7 @@
 
 **Creada**: 2026-12-01
 
-**Estado**: Borrador
+**Estado**: Aprobada (2026-12-01)
 
 **Entrada**: descripción del usuario: "Base y administración del Sistema de Gestión Documentaria
 – Mesa de Partes del IES Público Manuel Antonio Hierro Pozo: acceso del personal (RF28), usuarios
@@ -31,7 +31,8 @@ RC06 · Principios I, III, IV y VII de la constitución.
 - P: ¿Quién verifica la integridad del historial y cuándo? → R: automáticamente una vez al día
   y, además, bajo demanda por el Administrador del sistema; cada resultado se registra como
   evento y, si se detecta una alteración, se alerta al administrador en su siguiente inicio de
-  sesión.
+  sesión. *(Nota posterior del 2026-12-01: por decisión del responsable, FR-029 amplía la alerta
+  también a las verificaciones que terminan con error.)*
 
 ## Escenarios de usuario y pruebas *(obligatorio)*
 
@@ -107,6 +108,10 @@ editarlo ni borrarlo y que una alteración forzada fuera del sistema se detecta.
 6. **Dada** una alerta de integridad sin revisar, **cuando** cualquier administrador inicia
    sesión, **entonces** la ve; **y cuando** uno de ellos la marca como revisada, **entonces**
    deja de mostrarse a todos los administradores y la revisión queda registrada en el historial.
+7. **Dado** que falta el registro externo de control del historial, o que un evento no figura en
+   él, **cuando** se verifica la integridad, **entonces** la verificación no se da por correcta,
+   se registra como error y los administradores ven la alerta con el motivo en su siguiente
+   inicio de sesión.
 
 ---
 
@@ -145,6 +150,9 @@ ya no pueda ingresar y que todos los cambios estén en el historial.
    de usuarios, áreas o catálogo, **entonces** el sistema lo niega y registra el intento.
 7. **Dado** un área desactivada, **cuando** el administrador intenta asignarla a un usuario,
    **entonces** el sistema no lo permite.
+8. **Dado** el administrador con sesión iniciada, **cuando** consulta el listado de usuarios, el
+   detalle de uno o su historial de asignaciones, **entonces** el historial registra la consulta
+   con el actor y los filtros o el usuario consultado, sin los datos devueltos.
 
 ---
 
@@ -171,7 +179,10 @@ para nuevas asignaciones pero siga visible en el historial.
    para asignar usuarios ni como destino de tipos de trámite, y sigue apareciendo en el historial.
 4. **Dada** un área con usuarios activos o con tipos de trámite activos que la tienen como
    destino, **cuando** el administrador intenta desactivarla, **entonces** el sistema le advierte
-   cuáles son y no la desactiva hasta que se reasignen.
+   cuántos usuarios y cuántos tipos de trámite la usan, sin mostrar sus nombres, y no la desactiva
+   hasta que se reasignen; para saber quiénes son, el administrador consulta el listado de
+   usuarios filtrado por el área (consulta que se registra, FR-035) y el de tipos de trámite
+   filtrado por área destino.
 
 ---
 
@@ -221,7 +232,8 @@ recuperables con su periodo de vigencia.
 - **Intentos fallidos repetidos**: tras 5 intentos fallidos consecutivos la cuenta se bloquea
   15 minutos y luego se desbloquea sola; mientras dura el bloqueo, ni la contraseña correcta
   permite ingresar. Un inicio de sesión exitoso reinicia el conteo. El bloqueo y su fin se
-  registran en el historial.
+  registran en el historial; el fin se registra en el primer intento de inicio de sesión
+  posterior al vencimiento, e indica en su detalle la hora en que el bloqueo venció.
 - **Cambio de rol con sesión abierta**: si a un usuario se le cambia el rol, el área o se le
   desactiva mientras tiene una sesión abierta, sus siguientes operaciones se evalúan con los
   permisos vigentes, no con los del momento en que inició sesión.
@@ -266,6 +278,11 @@ recuperables con su periodo de vigencia.
     distinta de la contraseña asignada por el administrador;
   - el sistema DEBE rechazar contraseñas comunes o previsibles según una lista de contraseñas
     bloqueadas, que incluya términos propios del instituto;
+  - la contraseña NO DEBE contener el nombre de usuario (comparados tras normalizar mayúsculas y
+    tildes), porque NIST SP 800-63B rev. 4 pide rechazar valores propios del contexto del
+    servicio y del usuario;
+  - la contraseña DEBE tener como máximo 128 caracteres: NIST exige admitir al menos 64, y el
+    tope evita que una contraseña desmedida consuma tiempo de cálculo del hash;
   - se aceptan espacios y tildes;
   - NO hay vencimiento periódico: la contraseña solo cambia por reasignación del administrador
     o por decisión del usuario;
@@ -286,8 +303,8 @@ recuperables con su periodo de vigencia.
   Usuario de área, Dirección General y Administrador del sistema.
 - **FR-012**: El sistema DEBE permitir cambiar el rol y el área de un usuario, conservando el
   historial de asignaciones (rol, área, desde cuándo, hasta cuándo, quién la hizo).
-- **FR-013**: Cada actuación registrada DEBE conservar el rol y el área que tenía el actor en el
-  momento de realizarla.
+- **FR-013**: Un cambio de rol o de área NO DEBE alterar el rol y el área con que quedaron
+  registradas las actuaciones anteriores del usuario (los datos del actor se definen en FR-026).
 - **FR-014**: El sistema DEBE permitir a cada usuario solo las funciones de su rol vigente; las
   funciones de administración (usuarios, áreas, catálogo) son exclusivas del Administrador del
   sistema.
@@ -295,6 +312,9 @@ recuperables con su periodo de vigencia.
   registrarse.
 - **FR-016**: El sistema NO DEBE permitir desactivar ni retirar el rol al último Administrador
   del sistema activo, ni que un administrador se desactive a sí mismo.
+- **FR-035**: Toda consulta de datos de usuarios (listado, detalle y asignaciones) DEBE
+  registrarse en el historial con el actor, los filtros o el identificador consultado, conforme
+  al Principio IV y a la Ley N.° 29733.
 
 **Áreas (RF30)**
 
@@ -304,7 +324,11 @@ recuperables con su periodo de vigencia.
 - **FR-019**: Un área desactivada NO DEBE ofrecerse para asignar usuarios ni como destino de
   tipos de trámite.
 - **FR-020**: El sistema NO DEBE desactivar un área que tenga usuarios activos asignados o tipos
-  de trámite activos que la tengan como destino; DEBE informar cuáles son.
+  de trámite activos que la tengan como destino; DEBE informar **cuántos** usuarios activos y
+  cuántos tipos de trámite activos la usan, sin nombres ni otros datos. Para identificarlos, el
+  administrador usa el listado de usuarios filtrado por área (registrado por FR-035) y el listado
+  de tipos de trámite filtrado por área destino. Justificación: minimización de datos (Ley
+  N.° 29733).
 
 **Catálogo de tipos de trámite (RF31, HU19)**
 
@@ -335,8 +359,10 @@ recuperables con su periodo de vigencia.
 - **FR-029**: El sistema DEBE verificar la integridad del historial automáticamente una vez al
   día y, además, cuando lo solicite el Administrador del sistema, detectando cualquier evento
   alterado, eliminado o insertado fuera del sistema. Cada verificación DEBE registrarse como
-  evento con su resultado y, si detecta una alteración, el sistema DEBE alertar a los
-  administradores en su siguiente inicio de sesión, indicando el punto del historial afectado.
+  evento con su resultado. Si detecta una alteración, o si la verificación no puede confirmar la
+  integridad (resultado de error, por ejemplo porque falta el registro externo de control), el
+  sistema DEBE alertar a los administradores en su siguiente inicio de sesión, indicando el punto
+  del historial afectado o el motivo del error.
   La alerta DEBE seguir mostrándose a los administradores hasta que uno de ellos la marque como
   revisada, y esa revisión DEBE registrarse en el historial.
 - **FR-030**: El mecanismo de registro de eventos DEBE poder ser usado por las funcionalidades
@@ -369,7 +395,12 @@ recuperables con su periodo de vigencia.
 - **SC-001**: el 100 % de los inicios de sesión (exitosos y fallidos) y de las operaciones de
   administración tienen su evento en el historial con todos los datos mínimos.
 - **SC-002**: el 100 % de las alteraciones, eliminaciones o inserciones hechas al historial
-  fuera del sistema se detectan en la verificación de integridad.
+  fuera del sistema se detectan en la verificación de integridad, que identifica el primer punto
+  afectado, siempre que los eventos alterados ya figuren en el registro externo de control que el
+  sistema actualiza tras cada evento. Si falta ese registro, o un evento no figura en él, la
+  verificación nunca se da por correcta y se alerta a los administradores. La garantía no cubre a
+  quien altere a la vez el historial y su registro de control con acceso total al servidor; para
+  eso están los respaldos.
 - **SC-003**: el 100 % de los intentos de acceso a funciones no permitidas por el rol, o de
   usuarios desactivados, se deniegan y quedan registrados.
 - **SC-004**: en ninguna revisión de los datos almacenados ni del historial aparece una
@@ -427,7 +458,8 @@ El responsable del proyecto aprueba:
 - **FR-016**: protección del último Administrador del sistema activo (no puede desactivarse ni
   perder el rol, y un administrador no puede desactivarse a sí mismo).
 - **FR-020**: no se desactivan áreas en uso (con usuarios activos o tipos de trámite activos que
-  las tengan como destino).
+  las tengan como destino); el aviso informa solo las cantidades, sin nombres (minimización de
+  datos, Ley N.° 29733).
 - **Supuesto de contraseñas**: la reasignación de contraseña la realiza el administrador, sin
   recuperación por correo.
 - **FR-032**: cambio obligatorio de la contraseña asignada por el administrador (al crear la
@@ -435,3 +467,7 @@ El responsable del proyecto aprueba:
   incluir la contraseña.
 - **FR-034**: cierre de la sesión al cumplir una duración máxima, aunque haya actividad (12 horas
   como valor inicial, configurable y pendiente de validación por el instituto).
+- **FR-035**: registro en el historial de toda consulta de datos de usuarios (Principio IV, Ley
+  N.° 29733).
+- **FR-029**: una verificación de integridad que termina con error también alerta a los
+  administradores, igual que una alteración.

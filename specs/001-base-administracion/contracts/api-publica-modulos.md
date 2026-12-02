@@ -10,7 +10,7 @@ entre módulos. Las firmas son TypeScript ilustrativo; los nombres del negocio v
 // src/shared/db/unidad-de-trabajo.ts — ADR-011
 export interface UnidadDeTrabajo {
   ejecutar<T>(fn: () => Promise<T>): Promise<T>;           // abre o reutiliza la transacción actual
-  despuesDeConfirmar(accion: () => Promise<void>): void;   // p. ej., borrar la caché
+  despuesDeConfirmar(accion: () => Promise<void>): void;   // p. ej., borrar la caché o anexar el ancla
 }
 
 // src/shared/http/sesion.ts — puerto que implementa Administración y usa el middleware
@@ -23,6 +23,19 @@ export interface UsuarioEnSesion {
 export interface VerificadorSesion {
   verificar(token: string): Promise<UsuarioEnSesion | null>;   // aplica inactividad, duración máxima y estado
 }
+
+// Contexto de la petición (AsyncLocalStorage). Lo fija el middleware `autenticacion`; lo lee
+// el HistorialAdapter de cada módulo para armar el actor del evento (rol y área vigentes en ese
+// momento, FR-013 y FR-026) sin pasar el usuario por cada caso de uso.
+export function usuarioActual(): UsuarioEnSesion | undefined;
+export function ipActual(): string | undefined;
+
+// src/shared/http/autorizacion.middleware.ts — fábrica; main.ts le inyecta el registro
+export type RegistrarAccesoDenegado = (datos: {
+  usuario: UsuarioEnSesion; metodo: string; ruta: string; rolesPermitidos: string[];
+}) => Promise<void>;
+export function crearRequerirRol(registrar: RegistrarAccesoDenegado):
+  (...roles: UsuarioEnSesion['rol'][]) => import('express').RequestHandler;
 ```
 
 ## Módulo Historial — `src/modules/historial/index.ts`
@@ -41,12 +54,15 @@ export interface NuevoEvento {
 }
 
 export const historial: {
-  /** Se inserta en la transacción vigente de la UnidadDeTrabajo; si falla, se revierte todo. */
+  /** Se inserta en la transacción vigente de la UnidadDeTrabajo; si falla, se revierte todo.
+   *  Tras confirmar, anexa `fecha|secuencia|hash` al ancla externa (research D3).
+   *  Rechaza `eventoCorregidoId` si el evento corregido no existe (FR-028). */
   registrarEvento(evento: NuevoEvento): Promise<{ id: string; secuencia: bigint }>;
   /** Alertas de integridad sin revisar; las usa Administración al iniciar sesión un administrador. */
-  alertasPendientes(): Promise<Array<{ id: string; verificacionId: string; creadaEn: Date; primeraSecuenciaAfectada: bigint | null }>>;
+  alertasPendientes(): Promise<Array<{ id: string; verificacionId: string; creadaEn: Date;
+    estado: 'ALTERADA' | 'ERROR'; primeraSecuenciaAfectada: bigint | null; hallazgos: string[] }>>;
 };
-export function crearModuloHistorial(deps: { /* pool, uow, pg-boss, ruta del ancla */ }): {
+export function crearModuloHistorial(deps: { /* pool, uow, pg-boss, ruta del ancla, requerirRol */ }): {
   rutas: import('express').Router;
   registrarTareas(): Promise<void>;       // tarea programada diaria + consumidor a pedido
 };
@@ -71,7 +87,7 @@ export const administracion: {
     condicionesVigentesEn(tipoTramiteId: string, fecha: Date): Promise<CondicionesTipoTramite | null>;
   };
 };
-export function crearModuloAdministracion(deps: { /* pool, uow, redis, historial adapter, config */ }): {
+export function crearModuloAdministracion(deps: { /* pool, uow, redis, historial adapter, config, requerirRol */ }): {
   rutas: import('express').Router;
 };
 
@@ -87,12 +103,16 @@ export interface TipoTramiteOfrecible { id: string; nombre: string; condiciones:
 
 | Middleware | Responsabilidad |
 |---|---|
-| `autenticacion` | Lee la cookie `__Host-sesion`, llama a `VerificadorSesion.verificar` y coloca `req.usuario`; responde `401` si no hay una sesión válida |
+| `autenticacion` | Lee la cookie `__Host-sesion`, llama a `VerificadorSesion.verificar`, coloca `req.usuario` y lo guarda en el contexto de la petición (`usuarioActual()`); responde `401` si no hay una sesión válida |
 | `cambioContrasenaObligatorio` | Si `req.usuario.debeCambiarContrasena`, solo deja pasar `GET/DELETE /sesion` y `PUT /sesion/contrasena` (FR-032) |
-| `requerirRol(...roles)` | Responde `403` y registra `ACCESO_DENEGADO` en el historial cuando el rol no está permitido (FR-014, FR-015). Recibe el registro de historial por inyección; no importa módulos |
-| `proteccionCsrf` | Exige `X-Requested-With` y un `Origin` válido en `POST/PUT/PATCH/DELETE` |
+| `requerirRol(...roles)` | Responde `403` y registra `ACCESO_DENEGADO` en el historial cuando el rol no está permitido (FR-014, FR-015). Lo crea `crearRequerirRol(registrar)` en `main.ts`, que le inyecta una función apoyada en `historial.registrarEvento`; los módulos lo reciben en sus dependencias. No importa módulos |
+| `proteccionCsrf` | Exige `X-Requested-With` y un `Origin` válido en `POST/PUT/PATCH/DELETE`. Se registra **una sola vez y de forma global** sobre `/api/v1` en `main.ts`, antes de las rutas de los módulos |
 | `validar(esquema)` | Valida con zod y responde `400` con problem+json |
 | `manejadorErrores` | Traduce los errores del dominio (`ReglaNegocioError` → 409, `NoEncontradoError` → 404, `ConflictoVersionError` → 412, `ContrasenaRechazadaError` → 422) a problem+json |
 
 `src/shared` **no** importa nada de `src/modules`. `src/main.ts` conecta
 `administracion.verificadorSesion` y el registro de historial con los middlewares.
+
+Orden en `main.ts`: `helmet` → `pino-http` → JSON → `proteccionCsrf` → rutas públicas
+(`POST /sesion`, `/salud`) → `autenticacion` → `cambioContrasenaObligatorio` → rutas de los
+módulos → `manejadorErrores`. Express se configura con `trust proxy` = 1 (Caddy).

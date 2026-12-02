@@ -6,6 +6,13 @@ Cada módulo tiene su propio esquema de PostgreSQL y nunca lee ni escribe el de 
 (C4 nivel 3, regla 3). Las fechas son `timestamptz`, se toman del reloj del servidor y se
 muestran en America/Lima. Los identificadores son `uuid` (v7, ordenables por fecha).
 
+**Nada se borra (FR-031)**: el rol de la aplicación, `app_mesa_partes`, tiene `SELECT`, `INSERT`
+y `UPDATE` sobre las tablas de `administracion`, y nunca `DELETE` ni `TRUNCATE`. Los registros
+solo se desactivan o se cierran.
+
+Las referencias a escenarios usan la forma **Hn-Ek** (historia *n*, escenario *k* de la
+spec), para no confundirlas con las historias HU18 y HU19 de `docs/`.
+
 ## Esquema `administracion` (módulo Administración)
 
 ### `area`
@@ -29,7 +36,7 @@ vigente en el área ni tipos de trámite activos cuya condición vigente la teng
 |---|---|---|
 | `id` | uuid | PK |
 | `nombre_usuario` | text | Obligatorio, de 3 a 50 caracteres: letras, números, `.`, `_` y `-` |
-| `nombre_usuario_normalizado` | text | `lower(trim(...))`, **UNIQUE**, incluso frente a usuarios desactivados (escenario HU3-2) |
+| `nombre_usuario_normalizado` | text | `lower(trim(...))`, **UNIQUE**, incluso frente a usuarios desactivados (escenario H3-E2) |
 | `nombre_completo` | text | Obligatorio, de 3 a 150 caracteres |
 | `hash_contrasena` | text | Argon2id en formato PHC (D1). **Nunca** la contraseña legible (FR-005) |
 | `hash_contrasena_asignada` | text, nulo | Hash de la última contraseña asignada por el administrador; se usa para exigir que la nueva sea distinta (FR-033) y se vacía tras el cambio |
@@ -89,7 +96,7 @@ sesiones cerradas se conservan (están pendientes los plazos de conservación).
 |---|---|---|
 | `id` | uuid | PK |
 | `nombre` | text | Obligatorio, de 3 a 200 caracteres |
-| `nombre_normalizado` | text | **UNIQUE** |
+| `nombre_normalizado` | text | `lower(unaccent(trim(nombre)))`, igual que en `area`; **UNIQUE** (FR-022) |
 | `estado` | text | `ACTIVO` \| `DESACTIVADO` |
 | `version` | integer | Bloqueo optimista |
 | `creado_en`, `actualizado_en` | timestamptz | |
@@ -139,13 +146,25 @@ condición vigente está `ACTIVA`.
 
 **Catálogo inicial de acciones**: `INICIO_SESION_EXITOSO`, `INICIO_SESION_FALLIDO` (motivo:
 `CREDENCIALES_INVALIDAS` \| `USUARIO_DESACTIVADO` \| `CUENTA_BLOQUEADA`), `CUENTA_BLOQUEADA`,
-`CUENTA_DESBLOQUEADA`, `SESION_CERRADA` (motivo), `CONTRASENA_CAMBIADA`,
-`CONTRASENA_REASIGNADA`, `ACCESO_DENEGADO`, `USUARIO_CREADO`, `USUARIO_EDITADO`,
+`CUENTA_DESBLOQUEADA` (detalle: `bloqueadoHasta`, la hora real en que venció el bloqueo; el
+evento se registra en el primer intento posterior), `SESION_CERRADA` (motivo), `CONTRASENA_CAMBIADA`,
+`CONTRASENA_REASIGNADA`, `ACCESO_DENEGADO`, `USUARIOS_CONSULTADOS` (FR-035; detalle: los
+filtros y la página consultados), `USUARIO_CONSULTADO` (FR-035; `entidad_id` = el usuario
+consultado; detalle: `recurso` = `DETALLE` \| `ASIGNACIONES`), `USUARIO_CREADO`, `USUARIO_EDITADO`,
 `USUARIO_ACTIVADO`, `USUARIO_DESACTIVADO`, `ASIGNACION_CAMBIADA`, `AREA_CREADA`,
 `AREA_EDITADA`, `AREA_ACTIVADA`, `AREA_DESACTIVADA`, `TIPO_TRAMITE_CREADO`,
 `TIPO_TRAMITE_EDITADO`, `CONDICIONES_TIPO_TRAMITE_CAMBIADAS`, `TIPO_TRAMITE_ACTIVADO`,
-`TIPO_TRAMITE_DESACTIVADO`, `INTEGRIDAD_VERIFICADA`, `INTEGRIDAD_ALTERADA`,
-`ALERTA_INTEGRIDAD_REVISADA`.
+`TIPO_TRAMITE_DESACTIVADO`, `INTEGRIDAD_VERIFICADA`, `INTEGRIDAD_ALTERADA`, `INTEGRIDAD_ERROR`
+(FR-029: toda verificación queda registrada con su resultado), `ALERTA_INTEGRIDAD_REVISADA`.
+
+Los eventos de consulta (FR-035) guardan qué se pidió, **nunca** los datos devueltos.
+
+**Corrección de eventos (FR-028)**: un evento que corrige a otro lleva su `id` en
+`evento_corregido_id`; `registrarEvento` rechaza un `evento_corregido_id` que no exista.
+
+**Ancla externa**: tras confirmar cada evento se anexa la línea `fecha|secuencia|hash` a
+`/datos/historial/anclas.log` (research D3). El ancla no es una tabla: vive en el volumen de
+archivos para que alterar la base de datos no baste para ocultar un cambio.
 
 ### `verificacion_integridad`
 
@@ -158,8 +177,8 @@ condición vigente está `ACTIVA`.
 | `iniciada_en`, `finalizada_en` | timestamptz, nulos | |
 | `eventos_verificados` | bigint | |
 | `ultima_secuencia` | bigint, nulo | |
-| `primera_secuencia_afectada` | bigint, nulo | Punto del historial afectado (escenario HU2-4) |
-| `detalle` | jsonb | Tipo de alteración: `HUELLA_INVALIDA`, `SECUENCIA_FALTANTE`, `NO_COINCIDE_CON_ANCLA` |
+| `primera_secuencia_afectada` | bigint, nulo | Punto del historial afectado (escenario H2-E4) |
+| `detalle` | jsonb | Hallazgos por tipo: `HUELLA_INVALIDA`, `SECUENCIA_FALTANTE`, `NO_COINCIDE_CON_ANCLA` (⇒ `ALTERADA`) y `SIN_ANCLA` (⇒ `ERROR` si no hay otros) |
 
 ### `alerta_integridad`
 
@@ -169,6 +188,9 @@ condición vigente está `ACTIVA`.
 | `verificacion_id` | uuid | FK → `verificacion_integridad` |
 | `creada_en` | timestamptz | |
 | `revisada_por`, `revisada_en` | uuid, timestamptz, nulos | Mientras sean nulos, la alerta aparece al iniciar sesión a todo Administrador del sistema |
+
+Se crea una alerta por cada verificación con estado `ALTERADA` o `ERROR` (FR-029); el motivo y
+la primera secuencia afectada, si la hay, se leen de su `verificacion_integridad`.
 
 ## Relaciones
 
@@ -187,5 +209,6 @@ historial.verificacion_integridad 1 ──< alerta_integridad
 | FR-004, FR-006, FR-007 | `usuario.intentos_fallidos`, `bloqueado_hasta`; eventos `INICIO_SESION_*` |
 | FR-010, FR-012, FR-013, SC-008 | `asignacion` (exclusión temporal) + `evento.actor_rol` y `actor_area_*` |
 | FR-016, FR-020 | Reglas del dominio + bloqueos en la transacción (research D6) |
+| FR-035 | Eventos `USUARIOS_CONSULTADOS` y `USUARIO_CONSULTADO` en `historial.evento` |
 | FR-022 a FR-025, SC-008 | `tipo_tramite` + `condicion_tipo_tramite` |
 | FR-026 a FR-031, SC-001, SC-002 | `historial.evento`, `verificacion_integridad`, `alerta_integridad` |

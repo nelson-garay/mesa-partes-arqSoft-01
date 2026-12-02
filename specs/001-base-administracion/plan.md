@@ -22,7 +22,8 @@ También incluye los middlewares transversales de autenticación y autorización
 
 - Sesión en el servidor (PostgreSQL) con una cookie `__Host-` opaca.
 - Contraseñas con Argon2id y la política de NIST SP 800-63B rev. 4.
-- Cadena SHA-256 con bloqueo consultivo, ancla externa y tarea pg-boss.
+- Cadena SHA-256 con bloqueo consultivo, ancla externa actualizada tras cada evento y tarea
+  pg-boss.
 - Unidad de trabajo con `AsyncLocalStorage`, para que cada operación y su evento vayan en la
   misma transacción.
 - Bloqueo optimista con ETag/If-Match.
@@ -88,8 +89,8 @@ ADR-009).
 |---|---|---|---|
 | I. Trazabilidad total | Un evento por actuación con actor, rol, área, fecha y hora del servidor y detalle; en la misma transacción (ADR-011); inmutable (permisos + disparador); correcciones como eventos nuevos (`evento_corregido_id`) | ✅ | ✅ |
 | II. Identidad del expediente | No aplica directamente (no hay expedientes); prepara `condicionesVigentesEn` para que los expedientes conserven sus condiciones (FR-024) | ✅ N/A | ✅ |
-| III. Especificación primero | Todo sale de la spec aprobada y clarificada. Los valores no confirmados (30 min, 12 h, 5 intentos y 15 min, 15 caracteres, lista de áreas, plazos de conservación) son **configurables** y están marcados como pendientes de validación | ✅ | ✅ (la duración máxima de 12 h está marcada como pendiente en research D2) |
-| IV. Protección de datos y seguridad | Argon2id; cookie HttpOnly, Secure y SameSite=Strict; CSRF; permisos mínimos por rol; accesos denegados auditados; HTTPS con Caddy; validación con zod; sin contraseñas en eventos ni registros | ✅ | ✅ |
+| III. Especificación primero | Todo sale de la spec aprobada y clarificada. Los valores no confirmados (30 min, 12 h, 5 intentos y 15 min, 15 caracteres, lista de áreas, plazos de conservación) son **configurables** y están marcados como pendientes de validación. `RATE_LIMIT_SESION` también es configurable, pero es un valor técnico (research D2), no un dato del instituto | ✅ | ✅ (la duración máxima de 12 h está marcada como pendiente en research D2) |
+| IV. Protección de datos y seguridad | Argon2id; cookie HttpOnly, Secure y SameSite=Strict; CSRF; permisos mínimos por rol; accesos denegados auditados; consultas de datos del personal auditadas (FR-035); HTTPS con Caddy; validación con zod; sin contraseñas en eventos ni registros | ✅ | ✅ |
 | V. Legalidad del procedimiento | Fechas del servidor no editables; plazos en días hábiles (TUO de la Ley 27444). La recepción y el cargo quedan para la spec de Recepción | ✅ | ✅ |
 | VI. Simplicidad operable | Sin contenedores nuevos (los 5 de ADR-007/C4 nivel 2); workers dentro del proceso de la API; sesiones en PostgreSQL (sin Redis obligatorio); un comando para el administrador inicial | ✅ | ✅ |
 | VII. Calidad verificable | Pruebas unitarias, de integración, de contrato, E2E y k6; CI en GitHub con tipos, lint, dependency-cruiser y pruebas; `.env.example` sin secretos | ✅ | ✅ |
@@ -127,7 +128,10 @@ specs/001-base-administracion/
 ├── contracts/
 │   ├── openapi.yaml           # Fase 1: contrato REST /api/v1 (ADR-009)
 │   └── api-publica-modulos.md # Fase 1: index.ts de Administración e Historial y middlewares
-├── checklists/requirements.md
+├── checklists/
+│   ├── requirements.md
+│   └── seguridad.md           # resultado de la revisión de seguridad (tarea T130)
+├── resultados-rendimiento.md  # resultados de k6 (tarea T129)
 └── tasks.md                   # Fase 2 (/speckit-tasks; no la crea este comando)
 ```
 
@@ -138,12 +142,20 @@ specs/001-base-administracion/
 ├── docker-compose.yml          # postgres, redis, backend, frontend, caddy (ADR-007)
 ├── .env.example                # variables sin secretos (valores de ejemplo vacíos)
 ├── Caddyfile                   # HTTPS; "/" → frontend; "/api" → backend (red interna)
+├── postgres/initdb/01-roles.sh # crea los roles migrador y app_mesa_partes (solo con el volumen nuevo)
 ├── .github/workflows/ci.yml    # typecheck, lint, depcruise, unit, integración, contrato, e2e
-├── perf/inicio-sesion.k6.js    # SC-007
-├── e2e/                        # Playwright: inicio de sesión y gestión de usuarios
+├── perf/                       # k6 (SC-007)
+│   ├── .env.k6                 # RATE_LIMIT_SESION elevado y PERF_SIEMBRA=1 para la prueba
+│   ├── credenciales.json       # generado por la siembra; excluido de git
+│   ├── inicio-sesion.k6.js
+│   └── administracion.k6.js
+├── e2e/                        # Playwright: un recorrido por historia
 │   ├── playwright.config.ts
 │   ├── inicio-sesion.spec.ts
-│   └── gestion-usuarios.spec.ts
+│   ├── alerta-integridad.spec.ts
+│   ├── gestion-usuarios.spec.ts
+│   ├── gestion-areas.spec.ts
+│   └── tipos-tramite.spec.ts
 ├── backend/
 │   ├── Dockerfile
 │   ├── package.json · tsconfig.json · eslint.config.js · jest.config.ts
@@ -153,7 +165,9 @@ specs/001-base-administracion/
 │   │   ├── contrasenas-comunes.txt
 │   │   └── terminos-institucionales.txt
 │   ├── migrations/             # node-pg-migrate (SQL): esquemas, tablas, roles, disparadores
-│   ├── scripts/crear-admin-inicial.ts
+│   ├── scripts/
+│   │   ├── crear-admin-inicial.ts
+│   │   └── sembrar-usuarios-perf.ts  # solo para k6; exige PERF_SIEMBRA=1
 │   ├── src/
 │   │   ├── main.ts             # solo arma la configuración, el pool, Redis y pg-boss, y junta los módulos
 │   │   ├── shared/
@@ -220,7 +234,7 @@ specs/001-base-administracion/
 │   │           ├── infrastructure/
 │   │           │   ├── postgres-evento.repository.ts       # pg_advisory_xact_lock
 │   │           │   ├── postgres-verificacion.repository.ts
-│   │           │   ├── archivo-ancla.ts
+│   │           │   ├── archivo-ancla.ts                    # una línea por evento confirmado
 │   │           │   └── pgboss-planificador.ts              # tarea diaria 02:00 America/Lima
 │   │           ├── presentation/
 │   │           │   ├── historial.controller.ts · historial.routes.ts · historial.schema.ts
@@ -274,13 +288,21 @@ entrada del plan.
   - Red interna; solo Caddy publica los puertos 80 y 443.
   - `restart: unless-stopped` y `healthcheck` en cada servicio (AC02: recuperación ≤ 1 min).
   - Volúmenes `pg-datos`, `redis-datos`, `archivos` (con el ancla del historial) y `caddy-datos`.
+  - `postgres/initdb/` montado en `/docker-entrypoint-initdb.d` para crear los roles la primera
+    vez (research D4).
   - `TZ=America/Lima` en todos los servicios.
-- **.env.example**: nombres de las variables sin valores secretos.
-  - Base de datos: `POSTGRES_PASSWORD=`, `DB_APP_PASSWORD=`, `DB_MIGRADOR_PASSWORD=`.
-  - Sesión: `SESION_INACTIVIDAD_MINUTOS=30`, `SESION_DURACION_MAXIMA_HORAS=12`.
+- **.env.example**: nombres de las variables sin valores secretos. `docker-compose.yml` pasa cada
+  una al backend con `environment:` y la forma `${VAR:-valor por defecto}`, de modo que un
+  `--env-file` adicional (como `perf/.env.k6`) también llega al contenedor.
+  - Base de datos: `POSTGRES_PASSWORD=`, `DB_APP_PASSWORD=`, `DB_MIGRADOR_PASSWORD=`,
+    `DB_SERVIDOR=postgres`, `DB_PUERTO=5432`, `DB_NOMBRE=mesa_partes`.
+  - Redis: `REDIS_URL=redis://redis:6379`.
+  - Sesión: `SESION_INACTIVIDAD_MINUTOS=30`, `SESION_DURACION_MAXIMA_HORAS=12`,
+    `RATE_LIMIT_SESION=30` (intentos de inicio de sesión por IP cada 15 minutos).
   - Bloqueo: `BLOQUEO_INTENTOS=5`, `BLOQUEO_MINUTOS=15`.
   - Contraseñas: `CONTRASENA_MINIMO=15`, `ARGON2_MEMORIA_KIB=19456`, `ARGON2_ITERACIONES=2`.
-  - Historial: `HISTORIAL_VERIFICACION_CRON=0 2 * * *`.
+  - Historial: `HISTORIAL_VERIFICACION_CRON=0 2 * * *`,
+    `HISTORIAL_ANCLA_RUTA=/datos/historial/anclas.log`.
   - Otras: `DOMINIO=`, `ORIGEN_PERMITIDO=`.
 - **.github/workflows/ci.yml**, en cada push y pull request:
   1. Instala con `npm ci` en backend y frontend.
@@ -292,17 +314,18 @@ entrada del plan.
   7. Ejecuta `gitleaks` (sin secretos en el diff, puerta 3 de la constitución).
 
   k6 corre en un job manual (`workflow_dispatch`) y antes de cada entrega, como exige la puerta
-  5 cuando un cambio afecta el inicio de sesión.
+  5 cuando un cambio afecta el inicio de sesión o las operaciones de administración. El job
+  levanta el sistema con `perf/.env.k6`, que sube `RATE_LIMIT_SESION`.
 
 ## Estrategia de pruebas
 
 | Nivel | Qué cubre | Herramienta |
 |---|---|---|
 | Unitarias (dominio y casos de uso) | Política de contraseña (14 y 15 caracteres, Unicode, lista de bloqueadas, igual al usuario o a la asignada); política de bloqueo; último administrador; autodesactivación; área en uso; tipo ofrecible; cálculo y verificación de la cadena (huella inválida, hueco, ancla); reglas de versión de condiciones; cambio obligatorio de contraseña | Jest con repositorios en memoria (Liskov, como en `principios-de-diseño.md`) |
-| Integración | Migraciones; unicidad normalizada; exclusión temporal; bloqueo optimista; `pg_advisory_xact_lock` con escrituras simultáneas; reversión si falla el evento (FR-027); rechazo de UPDATE/DELETE en `evento`; cierre de sesiones al desactivar; caché de Redis e invalidación después de confirmar; tarea pg-boss | Jest + Testcontainers (PostgreSQL 18, Redis 8) |
+| Integración | Migraciones; unicidad normalizada; exclusión temporal; bloqueo optimista; `pg_advisory_xact_lock` con escrituras simultáneas; reversión si falla el evento (FR-027); rechazo de UPDATE/DELETE en `evento` y de DELETE en las tablas de `administracion` (FR-031); ancla anexada solo tras confirmar; detección de alteración, borrado e inserción con el ancla (SC-002); cierre de sesiones al desactivar; caché de Redis e invalidación después de confirmar; tarea pg-boss | Jest + Testcontainers (PostgreSQL 18, Redis 8) |
 | Contrato | Cada respuesta de las 19 rutas cumple `openapi.yaml` | Jest + `jest-openapi` + supertest |
-| End-to-end | Inicio de sesión (exitoso, fallido, bloqueo, cambio obligatorio) y gestión de usuarios (crear, cambiar asignación, desactivar con sesión abierta, acceso denegado) | Playwright contra Docker Compose |
-| Rendimiento | Inicio de sesión: p95 < 2 s con 30 usuarios virtuales (SC-007) | k6 |
+| End-to-end | Un recorrido por historia (Principio VII): inicio de sesión (exitoso, fallido, bloqueo, cambio obligatorio); alerta de integridad (alteración, alerta al iniciar sesión, revisión); gestión de usuarios (crear, cambiar asignación, desactivar con sesión abierta, acceso denegado); áreas (crear, área en uso, desactivar); tipos de trámite (crear gratuito, cambiar costo, versiones, desactivar) | Playwright contra Docker Compose |
+| Rendimiento | Inicio de sesión: p95 < 2 s con 30 usuarios virtuales; administración (crear y editar usuarios y áreas): p95 ≤ 2 s con 5 administradores (SC-007) | k6 |
 
 ## Riesgos y mitigaciones
 
@@ -311,7 +334,9 @@ entrada del plan.
 | El bloqueo global del historial hace esperar a las transacciones en temporada alta | El evento es el último paso de cada transacción; se mide con k6. Si p95 > 2 s, se evalúa una cadena por entidad (research D3) mediante una nueva ADR |
 | Uso de memoria de Argon2 con muchos inicios de sesión a la vez | 19 MiB × 30 = ~570 MiB como máximo; el threadpool de libuv (4 hilos) los encola; se mide con k6 y los parámetros son configurables |
 | Valores no confirmados por el instituto (12 h, 30 min, 5/15, 15 caracteres) | Variables de entorno; registrados como pendientes de validación |
-| Pérdida del ancla externa | Va en el volumen de archivos incluido en los respaldos; si falta, la verificación lo informa como `ERROR` y no como `CORRECTA` |
+| Pérdida del ancla externa | Va en el volumen de archivos incluido en los respaldos; si falta, la verificación lo informa como `ERROR` (nunca `CORRECTA`) y alerta a los administradores (FR-029) |
+| Falla al escribir el ancla después de confirmar un evento | La operación ya se aplicó; el error queda en el log y la siguiente verificación informa el evento como `SIN_ANCLA` (`ERROR`, con alerta) |
+| El límite por IP bloquea a todo el personal detrás de Caddy | `trust proxy` = 1 y Caddy reemplaza `X-Forwarded-For` con la IP real (research D2) |
 
 ## Seguimiento de complejidad
 
