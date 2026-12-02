@@ -52,3 +52,21 @@ export interface EventoAdministracion {
 export interface RegistroHistorial {
   registrar(evento: EventoAdministracion): Promise<void>;
 }
+
+/**
+ * Puerto ConsultaAlertasIntegridad (T083, FR-029): alertas de integridad sin revisar, que se
+ * muestran a todo Administrador del sistema al iniciar sesión (contracts/openapi.yaml ›
+ * AlertaIntegridad). Lo implementa HistorialAdapter con la API pública del Historial.
+ */
+export interface AlertaIntegridadResumen {
+  id: string;
+  verificacionId: string;
+  creadaEn: string;
+  estado: 'ALTERADA' | 'ERROR';
+  primeraSecuenciaAfectada: number | null;
+  hallazgos: string[];
+}
+
+export interface ConsultaAlertasIntegridad {
+  pendientes(): Promise<AlertaIntegridadResumen[]>;
+}

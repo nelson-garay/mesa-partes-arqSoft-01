@@ -12,6 +12,7 @@ import { useSesion } from './contexto';
 
 export const RUTA_INICIO_SESION = '/iniciar-sesion';
 export const RUTA_CAMBIO_CONTRASENA = '/cambiar-contrasena';
+export const RUTA_VERIFICACION = '/historial/verificacion';
 
 function Cargando() {
   return (

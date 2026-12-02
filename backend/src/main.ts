@@ -54,7 +54,9 @@ const tareas = new PgBoss({
 tareas.on('error', (error: unknown) => logger.error({ err: error }, 'Error en pg-boss'));
 await tareas.start();
 
-const { app } = await construirAplicacion({ config, pool, logger });
+const { app, historial } = await construirAplicacion({ config, pool, logger, tareas });
+// Verificación diaria del historial y consumidor de pg-boss, en este mismo proceso (research D3).
+await historial.registrarTareas();
 
 const servidor = app.listen(config.puerto, () => {
   logger.info({ puerto: config.puerto }, 'API de Mesa de Partes escuchando');

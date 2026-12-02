@@ -1,5 +1,6 @@
 /** Llamadas a /sesion (contracts/openapi.yaml › SesionActual). */
 import { solicitar } from './cliente';
+import type { AlertaIntegridad } from './historial';
 
 export type Rol =
   'OPERADOR_MESA_PARTES' | 'USUARIO_AREA' | 'DIRECCION_GENERAL' | 'ADMINISTRADOR_SISTEMA';
@@ -20,6 +21,8 @@ export interface SesionActual {
     area: { id: string; nombre: string };
   };
   debeCambiarContrasena: boolean;
+  /** Solo para el Administrador del sistema: alertas de integridad sin revisar (FR-029). */
+  alertasIntegridad?: AlertaIntegridad[];
 }
 
 export const apiSesion = {

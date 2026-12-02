@@ -7,6 +7,10 @@ import { NOMBRE_COOKIE_SESION, type UsuarioEnSesion } from '../../../shared/http
 import type { CambiarContrasenaUseCase } from '../application/cambiar-contrasena.use-case.js';
 import type { CerrarSesionUseCase } from '../application/cerrar-sesion.use-case.js';
 import type { IniciarSesionUseCase } from '../application/iniciar-sesion.use-case.js';
+import type {
+  AlertaIntegridadResumen,
+  ConsultaAlertasIntegridad,
+} from '../domain/registro-historial.port.js';
 import type { esquemaCambioContrasena, esquemaInicioSesion } from './sesion.schema.js';
 import type { z } from 'zod';
 
@@ -18,7 +22,11 @@ const OPCIONES_COOKIE: CookieOptions = {
   path: '/',
 };
 
-export function aSesionActual(usuario: UsuarioEnSesion) {
+/**
+ * contracts/openapi.yaml › SesionActual. `alertasIntegridad` solo va para el Administrador del
+ * sistema (FR-029); para los demás roles, la propiedad no existe.
+ */
+export function aSesionActual(usuario: UsuarioEnSesion, alertas?: AlertaIntegridadResumen[]) {
   return {
     usuario: {
       id: usuario.id,
@@ -28,6 +36,7 @@ export function aSesionActual(usuario: UsuarioEnSesion) {
       area: { id: usuario.areaId, nombre: usuario.areaNombre },
     },
     debeCambiarContrasena: usuario.debeCambiarContrasena,
+    ...(alertas === undefined ? {} : { alertasIntegridad: alertas }),
   };
 }
 
@@ -41,17 +50,21 @@ export class SesionController {
     private readonly iniciar: IniciarSesionUseCase,
     private readonly cerrar: CerrarSesionUseCase,
     private readonly cambiar: CambiarContrasenaUseCase,
+    private readonly alertas: ConsultaAlertasIntegridad,
   ) {}
 
   iniciarSesion = async (req: Request, res: Response): Promise<void> => {
     const credenciales = req.body as z.infer<typeof esquemaInicioSesion>;
-    const { token, usuario } = await this.iniciar.ejecutar(credenciales);
+    const { token, usuario, alertasIntegridad } = await this.iniciar.ejecutar(credenciales);
     res.cookie(NOMBRE_COOKIE_SESION, token, OPCIONES_COOKIE);
-    res.json(aSesionActual(usuario));
+    res.json(aSesionActual(usuario, alertasIntegridad));
   };
 
-  obtener = (req: Request, res: Response): void => {
-    res.json(aSesionActual(usuarioDe(req)));
+  obtener = async (req: Request, res: Response): Promise<void> => {
+    const usuario = usuarioDe(req);
+    const alertas =
+      usuario.rol === 'ADMINISTRADOR_SISTEMA' ? await this.alertas.pendientes() : undefined;
+    res.json(aSesionActual(usuario, alertas));
   };
 
   cerrarSesion = async (req: Request, res: Response): Promise<void> => {

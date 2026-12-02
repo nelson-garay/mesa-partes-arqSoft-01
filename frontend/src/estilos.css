@@ -166,3 +166,40 @@ a:focus-visible {
 .datos dd {
   margin: 0;
 }
+
+/* Alertas de integridad del historial (FR-029): visibles, con el punto afectado o el motivo. */
+.alertas-integridad {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.alerta-integridad {
+  border: 2px solid var(--color-error);
+  background: var(--color-error-fondo);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+
+.alerta-integridad h2 {
+  color: var(--color-error);
+  font-size: 1.1rem;
+  margin: 0 0 0.25rem;
+}
+
+.alerta-integridad ul {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.25rem;
+}
+
+.resultado {
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+.enlaces {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}

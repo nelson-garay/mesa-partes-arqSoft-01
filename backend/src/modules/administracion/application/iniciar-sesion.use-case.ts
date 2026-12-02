@@ -8,13 +8,19 @@
  * - Cada intento queda registrado con el usuario intentado y su motivo. Los cambios del intento
  *   (conteo, bloqueo) y su evento se confirman juntos; el error se lanza después de confirmar.
  * - Si los parámetros de Argon2id cambiaron, el hash se recalcula en el inicio exitoso.
+ * - Al Administrador del sistema se le entregan las alertas de integridad sin revisar (T083).
  */
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
 import { NoAutenticadoError } from '../../../shared/errores.js';
 import type { Reloj } from '../../../shared/reloj.js';
 import type { HashContrasena } from '../domain/hash-contrasena.port.js';
 import type { EstadoAcceso, PoliticaBloqueo } from '../domain/politica-bloqueo.js';
-import type { ActorExplicito, RegistroHistorial } from '../domain/registro-historial.port.js';
+import type {
+  ActorExplicito,
+  AlertaIntegridadResumen,
+  ConsultaAlertasIntegridad,
+  RegistroHistorial,
+} from '../domain/registro-historial.port.js';
 import {
   generarToken,
   hashDeToken,
@@ -29,6 +35,8 @@ export interface DependenciasIniciarSesion {
   usuarios: RepositorioUsuarios;
   sesiones: RepositorioSesiones;
   historial: RegistroHistorial;
+  /** Alertas de integridad sin revisar, para los administradores (T083, FR-029). */
+  alertas: ConsultaAlertasIntegridad;
   hash: HashContrasena;
   bloqueo: PoliticaBloqueo;
   uow: UnidadDeTrabajo;
@@ -47,6 +55,8 @@ export interface SesionIniciada {
   token: string;
   usuario: UsuarioAutenticado;
   expiraAbsoluta: Date;
+  /** Solo para el Administrador del sistema (FR-029, H2-E6). */
+  alertasIntegridad?: AlertaIntegridadResumen[];
 }
 
 /** FR-006: el mensaje no revela si el usuario existe, está desactivado o bloqueado. */
@@ -70,6 +80,10 @@ export class IniciarSesionUseCase {
   async ejecutar(cmd: CredencialesCommand): Promise<SesionIniciada> {
     const resultado = await this.d.uow.ejecutar(() => this.intentar(cmd));
     if (!resultado) throw credencialesInvalidas();
+    // FR-029: cada administrador ve, al iniciar sesión, las alertas que nadie revisó aún.
+    if (resultado.usuario.rol === 'ADMINISTRADOR_SISTEMA') {
+      resultado.alertasIntegridad = await this.d.alertas.pendientes();
+    }
     return resultado;
   }
 

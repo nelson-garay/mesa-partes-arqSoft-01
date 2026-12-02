@@ -9,6 +9,8 @@ import type { HashContrasena } from '../../../src/modules/administracion/domain/
 import type { ListaBloqueadas } from '../../../src/modules/administracion/domain/lista-bloqueadas.port.js';
 import type { EstadoAcceso } from '../../../src/modules/administracion/domain/politica-bloqueo.js';
 import type {
+  AlertaIntegridadResumen,
+  ConsultaAlertasIntegridad,
   EventoAdministracion,
   RegistroHistorial,
 } from '../../../src/modules/administracion/domain/registro-historial.port.js';
@@ -68,6 +70,15 @@ export class HistorialEnMemoria implements RegistroHistorial {
   }
   acciones() {
     return this.eventos.map((e) => e.accion);
+  }
+}
+
+export class AlertasEnMemoria implements ConsultaAlertasIntegridad {
+  pendientes_: AlertaIntegridadResumen[] = [];
+  consultas = 0;
+  async pendientes() {
+    this.consultas += 1;
+    return structuredClone(this.pendientes_);
   }
 }
 

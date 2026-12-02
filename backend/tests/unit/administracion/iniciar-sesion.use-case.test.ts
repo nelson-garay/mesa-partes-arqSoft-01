@@ -4,6 +4,7 @@ import { IniciarSesionUseCase } from '../../../src/modules/administracion/applic
 import { PoliticaBloqueo } from '../../../src/modules/administracion/domain/politica-bloqueo.js';
 import { NoAutenticadoError } from '../../../src/shared/errores.js';
 import {
+  AlertasEnMemoria,
   HORA,
   HashFalso,
   HistorialEnMemoria,
@@ -24,7 +25,9 @@ function preparar(usuario = crearUsuario()) {
   const historial = new HistorialEnMemoria();
   const hash = new HashFalso();
   const reloj = new RelojFijo();
+  const alertas = new AlertasEnMemoria();
   const caso = new IniciarSesionUseCase({
+    alertas,
     usuarios,
     sesiones,
     historial,
@@ -35,7 +38,7 @@ function preparar(usuario = crearUsuario()) {
     duracionMaximaHoras: 12,
     hashDeRelleno: RELLENO,
   });
-  return { caso, usuarios, sesiones, historial, hash, reloj, id: usuario.id };
+  return { caso, usuarios, sesiones, historial, hash, reloj, alertas, id: usuario.id };
 }
 
 async function errorDe(promesa: Promise<unknown>) {
@@ -186,4 +189,30 @@ test('ningún evento contiene la contraseña escrita (FR-005)', async () => {
   await errorDe(caso.ejecutar({ nombreUsuario: 'nadie', contrasena: 'otra equivocada larga' }));
   const texto = JSON.stringify(historial.eventos);
   expect(texto).not.toContain('equivocada');
+});
+
+describe('alertas de integridad al iniciar sesión (FR-029, H2-E6)', () => {
+  const alerta = {
+    id: '0193a5c2-0000-7000-8000-0000000000b1',
+    verificacionId: '0193a5c2-0000-7000-8000-0000000000c1',
+    creadaEn: '2026-12-01T07:00:00.000Z',
+    estado: 'ALTERADA' as const,
+    primeraSecuenciaAfectada: 42,
+    hallazgos: ['HUELLA_INVALIDA'],
+  };
+
+  test('el Administrador del sistema recibe las alertas sin revisar', async () => {
+    const { caso, alertas } = preparar(crearUsuario({ rol: 'ADMINISTRADOR_SISTEMA' }));
+    alertas.pendientes_ = [alerta];
+    const resultado = await caso.ejecutar({ nombreUsuario: 'operador1', contrasena: CLAVE });
+    expect(resultado.alertasIntegridad).toEqual([alerta]);
+  });
+
+  test('los demás roles no las reciben, ni se consultan', async () => {
+    const { caso, alertas } = preparar();
+    alertas.pendientes_ = [alerta];
+    const resultado = await caso.ejecutar({ nombreUsuario: 'operador1', contrasena: CLAVE });
+    expect(resultado.alertasIntegridad).toBeUndefined();
+    expect(alertas.consultas).toBe(0);
+  });
 });

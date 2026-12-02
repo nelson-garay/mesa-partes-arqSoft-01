@@ -1,35 +1,27 @@
 /**
  * Página de inicio del personal: muestra quién ingresó, con su rol y su área vigentes, y permite
- * cerrar la sesión (FR-002). Las funciones de cada rol se agregan en las historias siguientes.
+ * cerrar la sesión (FR-002). A los administradores les muestra las alertas de integridad sin
+ * revisar (FR-029) y el acceso a la verificación a pedido. Las funciones de cada rol se agregan
+ * en las historias siguientes.
  */
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { NOMBRES_DE_ROL } from '../api/sesion';
+import AvisoAlertas from '../componentes/AlertaIntegridad';
+import Cabecera from '../componentes/Cabecera';
 import { useSesion } from '../sesion/contexto';
-import { RUTA_CAMBIO_CONTRASENA, RUTA_INICIO_SESION } from '../sesion/Guardas';
+import { RUTA_CAMBIO_CONTRASENA, RUTA_VERIFICACION } from '../sesion/Guardas';
 
 export default function Inicio() {
-  const { sesion, cerrarSesion } = useSesion();
-  const navegar = useNavigate();
+  const { sesion, recargar } = useSesion();
   if (!sesion) return null;
   const { usuario } = sesion;
 
-  async function salir() {
-    await cerrarSesion();
-    navegar(RUTA_INICIO_SESION, { replace: true });
-  }
-
   return (
     <div className="pagina">
-      <header className="cabecera">
-        <span className="marca">Mesa de Partes</span>
-        <div className="usuario">
-          <span>{usuario.nombreCompleto}</span>
-          <button type="button" className="secundario" onClick={() => void salir()}>
-            Cerrar sesión
-          </button>
-        </div>
-      </header>
+      <Cabecera />
       <main className="contenido">
+        {/* FR-029: las alertas de integridad sin revisar, solo para los administradores. */}
+        <AvisoAlertas alertas={sesion.alertasIntegridad ?? []} alRevisar={recargar} />
         <h1>Bienvenido(a), {usuario.nombreCompleto}</h1>
         <dl className="datos">
           <dt>Usuario</dt>
@@ -39,9 +31,16 @@ export default function Inicio() {
           <dt>Área</dt>
           <dd>{usuario.area.nombre}</dd>
         </dl>
-        <p>
-          <Link to={RUTA_CAMBIO_CONTRASENA}>Cambiar mi contraseña</Link>
-        </p>
+        <ul className="enlaces">
+          {usuario.rol === 'ADMINISTRADOR_SISTEMA' && (
+            <li>
+              <Link to={RUTA_VERIFICACION}>Verificar la integridad del historial</Link>
+            </li>
+          )}
+          <li>
+            <Link to={RUTA_CAMBIO_CONTRASENA}>Cambiar mi contraseña</Link>
+          </li>
+        </ul>
       </main>
     </div>
   );

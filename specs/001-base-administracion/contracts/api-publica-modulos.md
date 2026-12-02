@@ -59,14 +59,23 @@ export const historial: {
    *  Tras confirmar, anexa `fecha|secuencia|hash` al ancla externa (research D3).
    *  Rechaza `eventoCorregidoId` si el evento corregido no existe (FR-028). */
   registrarEvento(evento: NuevoEvento): Promise<{ id: string; secuencia: bigint }>;
-  /** Alertas de integridad sin revisar; las usa Administración al iniciar sesión un administrador. */
-  alertasPendientes(): Promise<Array<{ id: string; verificacionId: string; creadaEn: Date;
-    estado: 'ALTERADA' | 'ERROR'; primeraSecuenciaAfectada: bigint | null; hallazgos: string[] }>>;
-};
-export function crearModuloHistorial(deps: { /* pool, uow, pg-boss, ruta del ancla, requerirRol */ }): {
+  /** Alertas de integridad sin revisar, ya en la forma del contrato HTTP (openapi.yaml ›
+   *  AlertaIntegridad); las usa Administración al iniciar sesión un administrador (T083). */
+  alertasPendientes(): Promise<Array<{ id: string; verificacionId: string; creadaEn: string;
+    estado: 'ALTERADA' | 'ERROR'; primeraSecuenciaAfectada: number | null; hallazgos: string[] }>>;
+  /** POST/GET /historial/verificaciones y POST /historial/alertas/{id}/revision (solo
+   *  ADMINISTRADOR_SISTEMA, con el `requerirRol` inyectado). */
   rutas: import('express').Router;
-  registrarTareas(): Promise<void>;       // tarea programada diaria + consumidor a pedido
+  /** Cierra en ERROR las verificaciones interrumpidas por un reinicio, programa la tarea diaria
+   *  (HISTORIAL_VERIFICACION_CRON, America/Lima) y registra el consumidor de pg-boss. */
+  registrarTareas(): Promise<void>;
 };
+export function crearModuloHistorial(deps: {
+  pool: pg.Pool; uow: UnidadDeTrabajo; rutaAncla: string; logger: Logger; reloj?: Reloj;
+  requerirRol?: RequerirRol;   // sin él, `rutas` queda vacío (p. ej., el comando crear-admin-inicial)
+  tareas?: PgBoss;             // pg-boss ya iniciado; sin él no hay verificación a pedido ni tareas
+  cronVerificacion?: string; sondeoTareasSegundos?: number;
+}): typeof historial;
 ```
 
 ## Módulo Administración — `src/modules/administracion/index.ts`
@@ -116,6 +125,11 @@ export interface TipoTramiteOfrecible { id: string; nombre: string; condiciones:
 
 `src/shared` **no** importa nada de `src/modules`. `src/main.ts` conecta
 `administracion.verificadorSesion` y el registro de historial con los middlewares.
+
+La composición vive en `src/aplicacion.ts` (`construirAplicacion`), que usan `main.ts` y las
+pruebas. `requerirRol` registra `ACCESO_DENEGADO` con el Historial, y el Historial lo usa en sus
+rutas: la composición lo resuelve con una referencia diferida. `main.ts` inicia pg-boss, se lo pasa
+a `construirAplicacion` y luego llama a `historial.registrarTareas()`.
 
 Orden en `main.ts`: `helmet` → `pino-http` → JSON → `proteccionCsrf` → rutas públicas
 (`POST /sesion`, `/salud`) → `autenticacion` → `cambioContrasenaObligatorio` → rutas de los

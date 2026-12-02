@@ -34,7 +34,7 @@ import { crearRutasSesion } from './presentation/sesion.routes.js';
 export interface DependenciasAdministracion {
   pool: pg.Pool;
   uow: UnidadDeTrabajo;
-  historial: Pick<ModuloHistorial, 'registrarEvento'>;
+  historial: Pick<ModuloHistorial, 'registrarEvento' | 'alertasPendientes'>;
   reloj: Reloj;
   logger: Logger;
   contrasena: { minimo: number; argon2: { memoriaKib: number; iteraciones: number } };
@@ -70,6 +70,7 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     usuarios,
     sesiones,
     historial,
+    alertas: historial,
     hash,
     bloqueo: new PoliticaBloqueo(deps.bloqueo.intentos, deps.bloqueo.minutos),
     uow: deps.uow,
@@ -101,7 +102,7 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
   });
 
   const rutasSesion = crearRutasSesion(
-    new SesionController(iniciarSesion, cerrarSesion, cambiarContrasena),
+    new SesionController(iniciarSesion, cerrarSesion, cambiarContrasena, historial),
     { limitePorIp: deps.sesion.limitePorIp },
   );
   const rutas = Router();

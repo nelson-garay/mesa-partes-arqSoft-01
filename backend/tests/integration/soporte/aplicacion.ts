@@ -3,6 +3,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { PgBoss } from 'pg-boss';
 import { pino } from 'pino';
 import type { Response } from 'supertest';
 import request from 'supertest';
@@ -10,7 +11,7 @@ import type { Express } from 'express';
 import { construirAplicacion } from '../../../src/aplicacion.js';
 import { Argon2HashContrasena } from '../../../src/modules/administracion/infrastructure/argon2-hash-contrasena.js';
 import { cargarConfig } from '../../../src/shared/config.js';
-import type { BaseDePruebas } from './base-de-datos.js';
+import { CLAVE_APP, type BaseDePruebas } from './base-de-datos.js';
 
 export const ORIGEN = 'https://localhost';
 export const CSRF = { 'X-Requested-With': 'mesa-partes', Origin: ORIGEN };
@@ -18,9 +19,15 @@ export const CSRF = { 'X-Requested-With': 'mesa-partes', Origin: ORIGEN };
 /** Parámetros mínimos de Argon2id para que las pruebas sean rápidas. */
 const ARGON2_PRUEBAS = { memoriaKib: 8192, iteraciones: 1 };
 
+export interface OpcionesAplicacionDePruebas {
+  /** Levanta pg-boss (esquema `pgboss`) y registra las tareas del Historial, como main.ts. */
+  tareas?: boolean;
+}
+
 export async function iniciarAplicacionDePruebas(
   base: BaseDePruebas,
   env: Record<string, string> = {},
+  opciones: OpcionesAplicacionDePruebas = {},
 ) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'app-pruebas-'));
   const registros: string[] = [];
@@ -33,12 +40,49 @@ export async function iniciarAplicacionDePruebas(
     ARGON2_ITERACIONES: String(ARGON2_PRUEBAS.iteraciones),
     ...env,
   });
-  const { app } = await construirAplicacion({ config, pool: base.app, logger });
+  let tareas: PgBoss | undefined;
+  if (opciones.tareas) {
+    tareas = new PgBoss({
+      host: base.contenedor.getHost(),
+      port: base.contenedor.getPort(),
+      database: 'mesa_partes',
+      user: 'app_mesa_partes',
+      password: CLAVE_APP,
+      schema: 'pgboss',
+      createSchema: false,
+    });
+    tareas.on('error', (error: unknown) => logger.error({ err: error }, 'Error en pg-boss'));
+    await tareas.start();
+  }
+  let compuesta: Awaited<ReturnType<typeof construirAplicacion>>;
+  try {
+    compuesta = await construirAplicacion({
+      config,
+      pool: base.app,
+      logger,
+      tareas,
+      // Las pruebas no esperan los 2 s de sondeo por defecto.
+      sondeoTareasSegundos: 0.5,
+    });
+    if (tareas) await compuesta.historial.registrarTareas();
+  } catch (error) {
+    // Si algo falla después de arrancar pg-boss, se detiene: si no, Jest nunca termina.
+    await tareas?.stop({ graceful: false, close: true });
+    await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
+  const { app, historial } = compuesta;
   return {
     app,
     config,
     registros,
-    cerrar: () => rm(dir, { recursive: true, force: true }),
+    historial,
+    tareas,
+    async cerrar() {
+      // pg-boss primero: su pool se cierra antes que la base (ver base-de-datos.ts).
+      if (tareas) await tareas.stop({ graceful: true, close: true, timeout: 10_000 });
+      await rm(dir, { recursive: true, force: true });
+    },
   };
 }
 

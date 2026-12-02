@@ -7,9 +7,10 @@
  *   → cambio obligatorio de contraseña → rutas de los módulos → 404 → errores
  */
 import type pg from 'pg';
+import type { PgBoss } from 'pg-boss';
 import type { Logger } from 'pino';
 import { crearModuloAdministracion } from './modules/administracion/index.js';
-import { crearModuloHistorial } from './modules/historial/index.js';
+import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/index.js';
 import type { Config } from './shared/config.js';
 import { UnidadDeTrabajoPg } from './shared/db/unidad-de-trabajo.js';
 import { crearApp } from './shared/http/app.js';
@@ -24,22 +25,23 @@ export interface DependenciasAplicacion {
   pool: pg.Pool;
   logger: Logger;
   reloj?: Reloj;
+  /** pg-boss ya iniciado (main.ts). Sin él, la verificación a pedido no está disponible. */
+  tareas?: PgBoss;
+  /** Sondeo del consumidor de pg-boss, en segundos (las pruebas lo acortan). */
+  sondeoTareasSegundos?: number;
 }
 
 export async function construirAplicacion(deps: DependenciasAplicacion) {
   const { config, pool, logger } = deps;
   const reloj = deps.reloj ?? relojDelSistema;
   const uow = new UnidadDeTrabajoPg(pool, logger);
-  const historial = crearModuloHistorial({
-    pool,
-    uow,
-    rutaAncla: config.historial.anclaRuta,
-    logger,
-  });
 
-  // FR-015: todo acceso denegado por el rol queda en el historial.
+  // FR-015: todo acceso denegado por el rol queda en el historial. `requerirRol` registra con el
+  // Historial y el Historial lo usa en sus rutas: se resuelve con una referencia diferida.
+  const diferido: { historial?: ModuloHistorial } = {};
   const requerirRol = crearRequerirRol(async ({ usuario, metodo, ruta, rolesPermitidos }) => {
-    await historial.registrarEvento({
+    if (!diferido.historial) throw new Error('El Historial aún no está listo');
+    await diferido.historial.registrarEvento({
       actor: {
         tipo: 'USUARIO',
         id: usuario.id,
@@ -53,6 +55,21 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
       detalle: { metodo, ruta, rolesPermitidos, rolActual: usuario.rol },
     });
   }, logger);
+
+  const historial = crearModuloHistorial({
+    pool,
+    uow,
+    rutaAncla: config.historial.anclaRuta,
+    logger,
+    reloj,
+    requerirRol,
+    ...(deps.tareas ? { tareas: deps.tareas } : {}),
+    cronVerificacion: config.historial.verificacionCron,
+    ...(deps.sondeoTareasSegundos === undefined
+      ? {}
+      : { sondeoTareasSegundos: deps.sondeoTareasSegundos }),
+  });
+  diferido.historial = historial;
 
   const administracion = await crearModuloAdministracion({
     pool,
@@ -75,6 +92,7 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
       app.use('/api/v1', autenticacion(administracion.verificadorSesion));
       app.use('/api/v1', cambioContrasenaObligatorio());
       app.use('/api/v1', administracion.rutas);
+      app.use('/api/v1', historial.rutas);
     },
   });
 
