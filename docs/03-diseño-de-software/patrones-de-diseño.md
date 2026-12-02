@@ -22,6 +22,7 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 | Inyección de dependencias + Composition Root | `x.module.ts` de cada módulo | Los casos de uso no deben crear sus propias dependencias | Inyección por constructor, sin contenedor externo | `derivacion.module.ts` |
 | Decorator | Administración → Caché | Consultar los catálogos de áreas y tipos de trámite más rápido sin modificar el repositorio | Redis | `cached-areas.repository.ts` |
 | Cola de trabajos (productor–consumidor) | Módulos → Notificaciones | Un fallo del correo no debe detener el trámite | pg-boss sobre PostgreSQL | `encolar-notificacion.ts`, `notificacion.worker.ts` |
+| Unit of Work | Todos los módulos → Historial (ADR-011) | Guardar una actuación y registrarla en el historial deben ir en una sola transacción | Transacción de `pg` compartida mediante `AsyncLocalStorage` | `src/shared/db/unidad-de-trabajo.ts` |
 
 ## Cómo funciona cada patrón
 
@@ -33,6 +34,7 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 | Inyección de dependencias + Composition Root | El caso de uso recibe interfaces en su constructor; `x.module.ts` decide qué implementación concreta se entrega. En las pruebas se entregan implementaciones falsas, sin base de datos. |
 | Decorator | Busca primero en Redis; si no está, consulta PostgreSQL y lo guarda en Redis para la próxima vez. |
 | Cola de trabajos | El módulo deja la notificación en la cola y continúa; un proceso aparte (worker) envía el correo y reintenta si falla. |
+| Unit of Work | El caso de uso pide `ejecutar(...)`; todos los repositorios, incluido el del Historial, usan la misma transacción, y si algo falla se revierte todo. |
 
 ## Beneficio
 
@@ -46,6 +48,5 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 
 | Patrón | Dónde se aplicaría | Cuándo |
 |---|---|---|
-| Unit of Work | Derivación y demás módulos → Historial | Para que guardar una actuación y registrarla en el historial vayan en una sola transacción. Se decide en el plan de la primera spec. |
 | Observer (eventos de dominio) | Módulos → Historial y Notificaciones | Si las llamadas directas a Historial y Notificaciones se vuelven muchas y repetitivas. |
 | Strategy | Firma → Firma Perú o firma interna | Solo si se confirma una alternativa de firma distinta a Firma Perú. |

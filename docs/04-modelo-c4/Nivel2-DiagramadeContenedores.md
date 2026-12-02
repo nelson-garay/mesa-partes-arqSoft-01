@@ -83,5 +83,5 @@ Abrir la caja «Sistema de Gestión Documentaria» del nivel 1 y mostrar los **c
 
 | Tema | Detalle |
 |---|---|
-| Worker de notificaciones | Se propone que corra dentro del proceso de la API Backend; se confirma en el plan |
+| Worker de notificaciones | **Resuelto** en el plan de `specs/001-base-administracion`: los consumidores de pg-boss (notificaciones y verificación de integridad del historial) corren dentro del proceso de la API Backend |
 | Especificaciones del servidor | CPU, memoria y disco disponibles para los contenedores |
