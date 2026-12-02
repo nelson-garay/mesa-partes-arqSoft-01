@@ -104,6 +104,9 @@ editarlo ni borrarlo y que una alteración forzada fuera del sistema se detecta.
    identifica el punto del historial afectado.
 5. **Dado** un evento referido a un usuario, área o tipo de trámite que luego fue desactivado,
    **cuando** se consulta el evento, **entonces** sigue mostrando ese registro identificado.
+6. **Dada** una alerta de integridad sin revisar, **cuando** cualquier administrador inicia
+   sesión, **entonces** la ve; **y cuando** uno de ellos la marca como revisada, **entonces**
+   deja de mostrarse a todos los administradores y la revisión queda registrada en el historial.
 
 ---
 
@@ -267,6 +270,9 @@ recuperables con su periodo de vigencia.
   - NO hay vencimiento periódico: la contraseña solo cambia por reasignación del administrador
     o por decisión del usuario;
   - el mínimo de 15 caracteres es configurable.
+- **FR-034**: El sistema DEBE cerrar la sesión al cumplir una duración máxima, aunque haya
+  actividad; el valor inicial es 12 horas, configurable y pendiente de validación por el
+  instituto.
 
 **Usuarios y roles (RF29, HU18)**
 
@@ -331,6 +337,8 @@ recuperables con su periodo de vigencia.
   alterado, eliminado o insertado fuera del sistema. Cada verificación DEBE registrarse como
   evento con su resultado y, si detecta una alteración, el sistema DEBE alertar a los
   administradores en su siguiente inicio de sesión, indicando el punto del historial afectado.
+  La alerta DEBE seguir mostrándose a los administradores hasta que uno de ellos la marque como
+  revisada, y esa revisión DEBE registrarse en el historial.
 - **FR-030**: El mecanismo de registro de eventos DEBE poder ser usado por las funcionalidades
   posteriores (recepción, derivación, observación, respuesta, firma, archivo) para registrar sus
   propias actuaciones con los mismos datos mínimos y garantías.
@@ -425,3 +433,5 @@ El responsable del proyecto aprueba:
 - **FR-032**: cambio obligatorio de la contraseña asignada por el administrador (al crear la
   cuenta o al reasignarla) en el siguiente inicio de sesión, registrado en el historial sin
   incluir la contraseña.
+- **FR-034**: cierre de la sesión al cumplir una duración máxima, aunque haya actividad (12 horas
+  como valor inicial, configurable y pendiente de validación por el instituto).
