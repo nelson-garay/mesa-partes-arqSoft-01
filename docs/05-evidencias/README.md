@@ -12,9 +12,9 @@
 | 2 | Análisis y diseño | Drivers, decisiones arquitectónicas (ADR), escenarios de calidad; diseño interno de módulos, patrones y principios SOLID | [`docs/01-analisis-de-sistema/`](../01-analisis-de-sistema/) · [`docs/03-diseño-de-software/`](../03-diseño-de-software/) | ✅ |
 | 3 | Arquitectura de alto y bajo nivel | Estilo, enfoque, arquitectura inicial y componentes; modelo C4 niveles 1 a 4 | [`docs/02-arquitectura-software/`](../02-arquitectura-software/) · [`docs/04-modelo-c4/`](../04-modelo-c4/) | ✅ |
 | 4 | Desarrollo basado en SDD | Constitución v1.1.0; spec 001 clarificada, plan, tareas y 3 pasadas de análisis | [`constitution.md`](../../.specify/memory/constitution.md) · [`specs/001-base-administracion/`](../../specs/001-base-administracion/) · [`reportes/`](reportes/) | 🔄 |
-| 5 | Pruebas unitarias e integración | 37 unitarias y 45 de integración (PostgreSQL real) en verde, ejecutadas en la CI | [`backend/tests/`](../../backend/tests/) · [`img/evidencias/12-ci-cd/`](../../img/evidencias/12-ci-cd/) | 🔄 |
-| 6 | Pruebas E2E | — | — | ⏳ |
-| 7 | UI/UX | — | — | ⏳ |
+| 5 | Pruebas unitarias e integración | 66 unitarias, 56+ de integración (PostgreSQL real) y 8 de contrato (OpenAPI 3.1) en verde, ejecutadas en la CI | [`backend/tests/`](../../backend/tests/) · [`img/evidencias/12-ci-cd/`](../../img/evidencias/12-ci-cd/) | 🔄 |
+| 6 | Pruebas E2E | 4 pruebas Playwright por HTTPS: fallo genérico, acceso sin sesión, cambio obligatorio y cierre, bloqueo tras 5 intentos | [`e2e/`](../../e2e/) · [`img/evidencias/12-ci-cd/`](../../img/evidencias/12-ci-cd/) | 🔄 |
+| 7 | UI/UX | Inicio de sesión con mensaje genérico, cambio obligatorio de contraseña con guía de reglas, página de inicio | [`img/evidencias/07-ui-ux/`](../../img/evidencias/07-ui-ux/) | 🔄 |
 | 8 | Escalabilidad del frontend y backend | Diseño: monolito modular (ADR-001), contenedores (ADR-007), nivel 2 del C4. Los 5 servicios en contenedores, sanos; solo Caddy expone puertos | [`07-decisiones-arquitectonicas.md`](../01-analisis-de-sistema/07-decisiones-arquitectonicas.md) · [`Nivel2`](../04-modelo-c4/Nivel2-DiagramadeContenedores.md) · [`img/evidencias/08-escalabilidad/`](../../img/evidencias/08-escalabilidad/) | 🔄 |
 | 9 | Escalabilidad de la base de datos | — | — | ⏳ |
 | 10 | Dominio o subdominio DNS y CDN | Diseño: ADR-006 (CDN) y Caddy con HTTPS automático | [`07-decisiones-arquitectonicas.md`](../01-analisis-de-sistema/07-decisiones-arquitectonicas.md) | 🔄 |
@@ -36,3 +36,10 @@
 | 2026-12-02 | 8 | `docker compose ps`: 5 servicios *healthy*; solo Caddy publica los puertos 80 y 443 | ![Servicios](../../img/evidencias/08-escalabilidad/001-fase2-servicios.png) |
 | 2026-12-02 | 4, 14 | Historial encadenado: primeros eventos AREA_CREADA y USUARIO_CREADO del actor SISTEMA | ![Historial](../../img/evidencias/04-sdd/001-fase2-historial.png) |
 | 2026-12-02 | 5, 12 | CI #2 en verde · fase 2 de la spec 001 · 82 pruebas (37 unitarias, 45 de integración) | ![CI #2](../../img/evidencias/12-ci-cd/001-fase2-ci.png) |
+| 2026-12-02 | 7 | Inicio de sesión fallido: mensaje genérico (FR-006) | ![Login](../../img/evidencias/07-ui-ux/001-fase3-login-error.png) |
+| 2026-12-02 | 7 | Cambio obligatorio de contraseña: rechazo por término del instituto (FR-032, FR-033) | ![Cambio](../../img/evidencias/07-ui-ux/001-fase3-cambio-contrasena.png) |
+| 2026-12-02 | 7 | Página de inicio con usuario, rol y área vigentes | ![Inicio](../../img/evidencias/07-ui-ux/001-fase3-inicio.png) |
+| 2026-12-02 | 4, 5 | Historial de la sesión: intentos fallidos (incluido un usuario inexistente), inicio exitoso, cambio de contraseña sin exponerla y cierre | ![Historial](../../img/evidencias/04-sdd/001-fase3-historial-sesion.png) |
+| 2026-12-02 | 12 | **Incidente:** la CI #4 falló de forma intermitente en "20 escrituras simultáneas" (error 57P01: conexión inactiva del pool cortada por PostgreSQL sin manejador de errores) | ![CI fallida](../../img/evidencias/12-ci-cd/001-incidente-57p01-ci-fallida.png) ![Log](../../img/evidencias/12-ci-cd/001-incidente-57p01-log.png) |
+| 2026-12-02 | 5, 6, 12 | CI #5 en verde · fase 3 (US1, MVP): unitarias, integración, contrato y 4 E2E | ![CI #5](../../img/evidencias/12-ci-cd/001-fase3-ci.png) |
+| 2026-12-02 | 12 | **Incidente corregido:** manejador de errores del pool (el backend ya no se cae si PostgreSQL corta conexiones), prueba que reproduce el corte y suite estable en 5 corridas; CI en verde | ![CI corregida](../../img/evidencias/12-ci-cd/001-incidente-57p01-ci-corregida.png) |
