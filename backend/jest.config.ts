@@ -25,8 +25,8 @@ const config: Config = {
       ...comun,
       displayName: 'integration',
       testMatch: ['<rootDir>/tests/integration/**/*.test.ts'],
-      // Levantar los contenedores de Testcontainers puede tardar en la primera ejecución.
-      testTimeout: 120_000,
+      // Levantar los contenedores de Testcontainers puede tardar: límite de 120 s por prueba y hook.
+      setupFilesAfterEnv: ['<rootDir>/tests/integration/soporte/tiempo-limite.ts'],
     },
     { ...comun, displayName: 'contract', testMatch: ['<rootDir>/tests/contract/**/*.test.ts'] },
   ],

@@ -1,46 +1,26 @@
 /**
- * Aplica las migraciones pendientes de `migrations/` con el rol `migrador` (research D4).
- * Lo ejecuta el contenedor del backend al arrancar, antes de iniciar la API (T009), y también
- * puede ejecutarse a mano con `npm run migrar`.
- *
- * Lee las variables de entorno directamente; cuando exista `src/shared/config.ts` (T022) podrá
- * usar esa validación común.
+ * Aplica las migraciones pendientes con el rol `migrador` (research D4). Lo ejecuta el
+ * contenedor del backend al arrancar, antes de iniciar la API (T009), y también a mano con
+ * `npm run migrar` (compilado) o `npm run migrar:dev` (TypeScript).
  */
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { runner } from 'node-pg-migrate';
+import { aplicarMigraciones } from '../src/shared/db/migraciones.js';
 
-function requerida(nombre: string): string {
-  const valor = process.env[nombre];
-  if (valor === undefined || valor === '') {
-    throw new Error(`Falta la variable de entorno ${nombre}`);
-  }
-  return valor;
+const clave = process.env.DB_MIGRADOR_PASSWORD;
+if (clave === undefined || clave === '') {
+  console.error('Falta la variable de entorno DB_MIGRADOR_PASSWORD');
+  process.exit(1);
 }
 
-// Funciona tanto desde scripts/ (tsx) como desde dist/scripts/ (compilado).
-const aqui = path.dirname(fileURLToPath(import.meta.url));
-const raiz =
-  path.basename(path.dirname(aqui)) === 'dist'
-    ? path.resolve(aqui, '../..')
-    : path.resolve(aqui, '..');
-
-const migraciones = await runner({
-  databaseUrl: {
-    host: process.env.DB_SERVIDOR ?? 'postgres',
-    port: Number(process.env.DB_PUERTO ?? 5432),
-    database: process.env.DB_NOMBRE ?? 'mesa_partes',
-    user: 'migrador',
-    password: requerida('DB_MIGRADOR_PASSWORD'),
-  },
-  dir: path.join(raiz, 'migrations'),
-  direction: 'up',
-  // Tabla de control en su propio esquema: el rol migrador no tiene CREATE en `public`.
-  migrationsSchema: 'migraciones',
-  createMigrationsSchema: true,
-  migrationsTable: 'historial_migraciones',
-  checkOrder: true,
-  log: (mensaje) => console.log(mensaje),
-});
-
-console.log(`Migraciones aplicadas: ${migraciones.length}`);
+try {
+  const aplicadas = await aplicarMigraciones({
+    host: process.env.DB_SERVIDOR || 'postgres',
+    port: Number(process.env.DB_PUERTO || 5432),
+    database: process.env.DB_NOMBRE || 'mesa_partes',
+    password: clave,
+    log: (mensaje) => console.log(mensaje),
+  });
+  console.log(`Migraciones aplicadas: ${aplicadas}`);
+} catch (error) {
+  console.error('No se pudieron aplicar las migraciones:', error);
+  process.exit(1);
+}

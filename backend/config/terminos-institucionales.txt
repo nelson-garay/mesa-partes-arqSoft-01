@@ -1,0 +1,12 @@
+# Términos propios del instituto (T056, FR-033, research D1).
+# Se rechaza toda contraseña que CONTENGA alguno de estos términos, comparados sin mayúsculas,
+# tildes ni espacios: "Hierro Pozo" y "hierropozo" cuentan igual, pero "hierro-pozo" no (por el
+# guion); agregue esas variantes si hace falta. Evite términos cortos que aparezcan dentro de
+# palabras comunes. Una por línea; las líneas con # se ignoran.
+# Se puede editar sin cambiar código (se carga al arrancar).
+manuel antonio hierro pozo
+hierro pozo
+manuel antonio
+mesa de partes
+ayacucho
+huamanga

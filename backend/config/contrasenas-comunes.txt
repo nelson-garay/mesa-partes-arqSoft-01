@@ -1,0 +1,67 @@
+# Contraseñas comunes o previsibles (T056, FR-033, research D1).
+# Se rechaza la contraseña que coincida EXACTAMENTE con una línea, comparadas sin mayúsculas,
+# tildes ni espacios. Solo importan las de 15 caracteres o más (el mínimo vigente).
+# Lista inicial: conviene ampliarla con una lista pública de contraseñas filtradas
+# (por ejemplo, las de 15+ caracteres de SecLists o de Have I Been Pwned). Una por línea;
+# las líneas que empiezan con # se ignoran. Se puede editar sin cambiar código (se carga al arrancar).
+123456789012345
+1234567890123456
+12345678901234567
+123456789012345678
+1234567890123456789
+12345678901234567890
+098765432109876
+987654321098765
+111111111111111
+000000000000000
+qwertyuiopasdfg
+qwertyuiopasdfgh
+qwertyuiopasdfghjkl
+qwertyuiopasdfghjklzxcvbnm
+qwertyqwertyqwerty
+asdfghjklasdfghjkl
+abcdefghijklmno
+abcdefghijklmnop
+abcdefghijklmnopqrstuvwxyz
+abc123abc123abc123
+passwordpassword
+password1234567
+password12345678
+passwordpassword123
+mypasswordisgood
+iloveyouiloveyou
+contrasenacontrasena
+contrasena12345
+contrasena123456
+contrasena2024
+contrasena2025
+contrasena2026
+micontrasena123
+micontrasenasegura
+contrasenasegura
+contrasenasegura123
+claveclaveclave
+claveclaveclave123
+miclavesecreta123
+teamoteamoteamo
+teamomuchoteamo
+administrador123
+administrador1234
+administrador12345
+administrador2026
+administradorsistema
+superadministrador
+bienvenidobienvenido
+bienvenido123456
+holaholaholahola
+holamundoholamundo
+estaesmicontrasena
+estaesmiclave123
+cambiarcontrasena
+cambiamecontrasena
+nuevacontrasena123
+usuariousuario123
+usuariocontrasena
+peru1234567890
+perucampeon2026
+arribaperu123456
