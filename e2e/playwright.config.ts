@@ -14,15 +14,19 @@ export default defineConfig({
   // Sin reintentos: las pruebas son secuenciales y con estado (intentos, cambio de contraseña).
   retries: 0,
   workers: 1,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // Informe HTML siempre (con capturas y videos adjuntos): es la evidencia de las pruebas.
+  reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.URL_BASE ?? 'https://localhost',
     // Caddy usa su propia CA local para "localhost"; el navegador de prueba no la conoce.
     ignoreHTTPSErrors: true,
     locale: 'es-PE',
     timezoneId: 'America/Lima',
+    // Evidencia de cada prueba (aprobada o no): captura final y video en test-results/, que la
+    // CI publica como artefactos. La traza completa solo si falla.
     trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
+    screenshot: 'on',
+    video: 'on',
   },
   projects: [
     {

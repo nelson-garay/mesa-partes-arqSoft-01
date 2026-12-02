@@ -60,15 +60,50 @@ npm run test:contract                                    # respuestas contra con
 cd ../frontend
 npm run typecheck && npm run lint && npm run test
 
-cd ..
-docker compose up -d && npx playwright test              # end-to-end: sesión, alerta de integridad, usuarios, áreas y catálogo
-
-# Rendimiento (SC-007): levantar con el límite por IP elevado, porque k6 usa una sola IP
-docker compose --env-file .env --env-file perf/.env.k6 up -d
-docker compose exec -T backend npm run --silent sembrar-perf > perf/credenciales.json   # 30 usuarios y 5 administradores de prueba
-k6 run perf/inicio-sesion.k6.js                          # inicio y cierre de sesión
-k6 run perf/administracion.k6.js                         # crear y editar usuarios y áreas
+cd ../e2e                                                # con el sistema levantado sobre una base NUEVA
+npm ci && npx playwright install chromium
+npx playwright test                                      # end-to-end: sesión, usuarios, áreas, catálogo y alerta de integridad
+npx playwright show-report                               # informe con la captura y el video de cada prueba
 ```
+
+Cada prueba end-to-end deja su captura de pantalla y su video en `e2e/test-results/`, y el
+informe HTML (`e2e/playwright-report/`) los muestra junto a cada paso. En la CI se publican
+como artefactos (`evidencia-e2e-capturas-y-videos` y `evidencia-e2e-informe-html`, 30 días)
+aunque todo pase: son la evidencia de las pruebas.
+
+### Rendimiento con k6 (SC-007)
+
+```bash
+# 1. Levantar el sistema con el entorno de la prueba: k6 sale de una sola IP, así que se eleva el
+#    límite de inicios de sesión por IP, y se habilita la siembra (perf/.env.k6).
+docker compose --env-file .env --env-file perf/.env.k6 up -d --build --wait
+docker compose exec backend npm run crear-admin-inicial      # si la base es nueva (el área inicial)
+
+# 2. Sembrar 30 operadores y 5 administradores de prueba (credenciales aleatorias; no se versionan).
+docker compose exec -T backend npm run --silent sembrar-perf > perf/credenciales.json
+
+# 3a. Con k6 instalado (https://grafana.com/docs/k6/latest/set-up/install-k6/):
+k6 run perf/inicio-sesion.k6.js                              # 30 usuarios, 5 min: iniciar, consultar y cerrar sesión
+k6 run perf/administracion.k6.js                             # 5 administradores, 5 min: crear y editar usuarios y áreas
+
+# 3b. Sin instalar k6, con su imagen de Docker dentro de la red de Caddy (Linux, macOS o Git Bash):
+docker run --rm --network container:mesa-partes-caddy-1 -v "$PWD/perf:/perf" -w /perf   grafana/k6 run inicio-sesion.k6.js
+docker run --rm --network container:mesa-partes-caddy-1 -v "$PWD/perf:/perf" -w /perf   grafana/k6 run administracion.k6.js
+
+# 4. Volver a la configuración normal (límite por IP de .env y siembra deshabilitada).
+docker compose up -d --wait
+```
+
+Variables de k6: `BASE_URL` (por defecto `https://localhost`), `ORIGEN` (la cabecera
+`Origin`; debe ser igual a `ORIGEN_PERMITIDO`) y `DURACION` (por defecto `5m`), por ejemplo
+`k6 run -e BASE_URL=https://mesadepartes.iesp.edu.pe perf/inicio-sesion.k6.js`. Al terminar, k6
+muestra `http_req_duration` (con p(95)) y `http_req_failed`, y marca con ✓ o ✗ cada umbral de
+SC-007; si alguno no se cumple, termina con un código de salida distinto de 0.
+`--summary-export resumen.json` guarda el resumen. Los resultados de referencia están en
+[resultados-rendimiento.md](resultados-rendimiento.md).
+
+**No** use `perf/.env.k6` en producción: deja el límite por IP casi sin efecto y habilita la
+siembra de usuarios de prueba.
 
 **Resultados esperados**
 
@@ -89,9 +124,45 @@ k6 run perf/administracion.k6.js                         # crear y editar usuari
 
 ## 4. Revisión de seguridad rápida
 
-- `docker compose exec postgres psql -U migrador -c "select hash_contrasena from administracion.usuario"`:
+- `docker compose exec postgres psql -U postgres -d mesa_partes -c "select hash_contrasena from administracion.usuario"`:
   solo aparecen hashes `$argon2id$...` (SC-004).
 - Buscar en `historial.evento.detalle` y en los registros de la aplicación cualquier contraseña de
   prueba: no debe aparecer (SC-004).
 - La cookie `__Host-sesion` aparece con `HttpOnly; Secure; SameSite=Strict` en las herramientas
   de desarrollo del navegador.
+- El resultado de la revisión completa está en
+  [checklists/seguridad.md](checklists/seguridad.md).
+
+## 5. Consultar la API desde una pestaña del navegador (401 aunque haya sesión)
+
+Abrir una ruta `GET` de la API (por ejemplo `https://localhost/api/v1/tipos-tramite/ofrecibles`)
+puede responder **401 "Debe iniciar sesión"** aunque la aplicación, en otra pestaña, funcione con
+la sesión iniciada. **Es intencional**: la cookie de sesión `__Host-sesion` es
+`SameSite=Strict` (research D2), y el navegador solo la envía cuando la navegación nace en el
+propio sitio. Así se comportó Chromium con una sesión iniciada (comprobado en la Fase 8):
+
+| Cómo se abre `GET /api/v1/sesion` | Respuesta |
+|---|---|
+| `fetch` desde la aplicación (`credentials: 'include'`) | 200 |
+| Escribir o pegar la dirección en la barra de una pestaña del **mismo navegador** | 200 |
+| Seguir un enlace dentro de la propia aplicación | 200 |
+| Seguir un enlace desde **otro sitio u otra aplicación** (el editor, un chat, el correo) | **401** |
+| Otro navegador, otro perfil o una ventana privada (sin la cookie) | **401** |
+
+Por qué:
+
+- **Por qué es intencional.** `SameSite=Strict` es la primera barrera contra CSRF. Un sitio ajeno
+  no puede hacer que el navegador use la sesión del personal, ni siquiera con un enlace. La
+  segunda barrera es la cabecera `X-Requested-With` con `Origin`, que exige toda petición que
+  modifica datos.
+- **Por qué falla el enlace externo.** Al pulsar un enlace en otra aplicación, el navegador lo
+  abre como una navegación que viene de fuera del sitio y no envía la cookie. La API responde 401,
+  sin cerrar la sesión: la aplicación sigue funcionando.
+
+Para ver una respuesta JSON de la API con la sesión iniciada, use cualquiera de estas formas:
+
+- Copie la dirección y péguela en la barra del mismo navegador.
+- Abra las herramientas de desarrollo (F12) > Red, y mire la respuesta de la petición que hace la
+  aplicación.
+- Use `curl` con la cookie copiada de las herramientas de desarrollo:
+  `curl -k -H "Cookie: __Host-sesion=<valor>" https://localhost/api/v1/sesion`.

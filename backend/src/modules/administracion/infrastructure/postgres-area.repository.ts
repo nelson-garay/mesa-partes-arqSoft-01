@@ -59,6 +59,13 @@ export class PostgresAreaRepository implements RepositorioAreas {
     return rows.map(aArea);
   }
 
+  async primeraCreada(): Promise<Area | null> {
+    const { rows } = await clienteActual(this.pool).query<FilaArea>(
+      `SELECT ${COLUMNAS} FROM administracion.area ORDER BY creada_en, id LIMIT 1`,
+    );
+    return rows[0] ? aArea(rows[0]) : null;
+  }
+
   async listar(estado?: EstadoArea): Promise<Area[]> {
     const { rows } = await clienteActual(this.pool).query<FilaArea>(
       `SELECT ${COLUMNAS} FROM administracion.area

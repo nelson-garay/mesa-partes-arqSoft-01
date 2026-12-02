@@ -30,3 +30,6 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 .idea/
+
+# Resúmenes de k6 (evidencia que publica la CI)
+perf/resumen-*.json

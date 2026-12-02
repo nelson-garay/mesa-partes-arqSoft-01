@@ -260,4 +260,7 @@ export class CachedAreasRepository implements RepositorioAreas {
   contarUso(id: string) {
     return this.interno.contarUso(id);
   }
+  primeraCreada() {
+    return this.interno.primeraCreada();
+  }
 }

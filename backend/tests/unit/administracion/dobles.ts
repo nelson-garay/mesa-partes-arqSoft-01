@@ -309,6 +309,9 @@ export class AreasEnMemoria implements RepositorioAreas {
   async listarActivas() {
     return this.listar('ACTIVA');
   }
+  async primeraCreada() {
+    return [...this.porId.values()][0] ?? null;
+  }
 }
 
 function datosDe(u: Usuario): DatosUsuario {

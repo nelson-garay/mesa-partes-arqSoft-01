@@ -2,7 +2,14 @@
 // H3-E4, H3-E6): el administrador crea un operador; el operador ingresa en otro navegador y no
 // puede abrir la gestión de usuarios (403 registrado); el administrador le cambia el área, que
 // rige de inmediato; lo desactiva y la sesión abierta del operador deja de servir.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+  type TestInfo,
+} from '@playwright/test';
 import { ADMIN } from './soporte/datos.js';
 import { crearAdministrador, literal, psql } from './soporte/sistema.js';
 
@@ -25,13 +32,31 @@ let contextoOperador: BrowserContext;
 let admin: Page;
 let operador: Page;
 
-async function nuevoContexto(browser: Browser, baseURL: string | undefined) {
+async function nuevoContexto(browser: Browser, baseURL: string | undefined, info: TestInfo) {
+  // Contextos propios (administrador y operador a la vez): se graban con su propio video, como
+  // evidencia; las opciones de la configuración solo valen para el contexto del fixture.
   return browser.newContext({
     baseURL,
     ignoreHTTPSErrors: true,
     locale: 'es-PE',
     timezoneId: 'America/Lima',
+    recordVideo: { dir: info.outputPath('videos') },
   });
+}
+
+/** Captura de ambos navegadores al final de cada prueba, adjunta al informe. */
+async function capturar(info: TestInfo) {
+  for (const [nombre, pagina] of [
+    ['administrador', admin],
+    ['operador', operador],
+  ] as const) {
+    if (pagina && !pagina.isClosed()) {
+      await info.attach(`captura-${nombre}`, {
+        body: await pagina.screenshot({ fullPage: true }),
+        contentType: 'image/png',
+      });
+    }
+  }
 }
 
 async function ingresar(page: Page, usuario: string, clave: string) {
@@ -44,17 +69,21 @@ async function ingresar(page: Page, usuario: string, clave: string) {
 const contar = (sql: string) => Number(psql(sql));
 
 test.describe.serial('gestión de usuarios', () => {
-  test.beforeAll(async ({ browser, baseURL }) => {
+  test.beforeAll(async ({ browser, baseURL }, info) => {
     crearAdministrador(
       ADMINISTRADOR.usuario,
       ADMINISTRADOR.nombre,
       ADMINISTRADOR.clave,
       ADMIN.usuario,
     );
-    contextoAdmin = await nuevoContexto(browser, baseURL);
-    contextoOperador = await nuevoContexto(browser, baseURL);
+    contextoAdmin = await nuevoContexto(browser, baseURL, info);
+    contextoOperador = await nuevoContexto(browser, baseURL, info);
     admin = await contextoAdmin.newPage();
     operador = await contextoOperador.newPage();
+  });
+
+  test.afterEach(async ({}, info) => {
+    await capturar(info);
   });
 
   test.afterAll(async () => {

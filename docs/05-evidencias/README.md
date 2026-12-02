@@ -9,19 +9,19 @@
 | # | Criterio | Evidencia | Ubicación | Estado |
 |---|---|---|---|---|
 | 1 | Problema y requerimientos | Visión y objetivos, actores, historias de usuario, requisitos funcionales, atributos de calidad y restricciones | [`docs/01-analisis-de-sistema/`](../01-analisis-de-sistema/) | ✅ |
-| 2 | Análisis y diseño | Drivers, decisiones arquitectónicas (ADR), escenarios de calidad; diseño interno de módulos, patrones y principios SOLID | [`docs/01-analisis-de-sistema/`](../01-analisis-de-sistema/) · [`docs/03-diseño-de-software/`](../03-diseño-de-software/) | ✅ |
+| 2 | Análisis y diseño | Drivers, decisiones arquitectónicas (ADR-001 a ADR-011), escenarios de calidad; diseño interno de módulos, patrones y principios SOLID; checklist de seguridad de la spec 001 | [`docs/01-analisis-de-sistema/`](../01-analisis-de-sistema/) · [`docs/03-diseño-de-software/`](../03-diseño-de-software/) | ✅ |
 | 3 | Arquitectura de alto y bajo nivel | Estilo, enfoque, arquitectura inicial y componentes; modelo C4 niveles 1 a 4 | [`docs/02-arquitectura-software/`](../02-arquitectura-software/) · [`docs/04-modelo-c4/`](../04-modelo-c4/) | ✅ |
 | 4 | Desarrollo basado en SDD | Constitución v1.1.0; spec 001 clarificada, plan, tareas y 3 pasadas de análisis | [`constitution.md`](../../.specify/memory/constitution.md) · [`specs/001-base-administracion/`](../../specs/001-base-administracion/) · [`reportes/`](reportes/) | 🔄 |
-| 5 | Pruebas unitarias e integración | 89 unitarias, 73 de integración (PostgreSQL y pg-boss reales), 14 de contrato (OpenAPI 3.1) y 13 de frontend en verde, ejecutadas en la CI | [`backend/tests/`](../../backend/tests/) · [`img/evidencias/12-ci-cd/`](../../img/evidencias/12-ci-cd/) | 🔄 |
-| 6 | Pruebas E2E | 7 pruebas Playwright por HTTPS: fallo genérico, acceso sin sesión, cambio obligatorio y cierre, bloqueo tras 5 intentos, y detección de una alteración del historial con alerta al administrador | [`e2e/`](../../e2e/) · [`img/evidencias/12-ci-cd/`](../../img/evidencias/12-ci-cd/) | 🔄 |
+| 5 | Pruebas unitarias e integración | 185 unitarias, 114 de integración (PostgreSQL, pg-boss y Redis reales), 37 de contrato (OpenAPI 3.1) y 42 de frontend en verde, ejecutadas en la CI | [`backend/tests/`](../../backend/tests/) · [`img/evidencias/12-ci-cd/`](../../img/evidencias/12-ci-cd/) | 🔄 |
+| 6 | Pruebas E2E | 18 pruebas Playwright por HTTPS (acceso, historial, usuarios, áreas y catálogo) con capturas, videos e informe HTML publicados como artefactos de la CI | [`e2e/`](../../e2e/) · [`img/evidencias/06-e2e/`](../../img/evidencias/06-e2e/) | 🔄 |
 | 7 | UI/UX | Inicio de sesión con mensaje genérico, cambio obligatorio de contraseña con guía de reglas, página de inicio, verificación de integridad y alerta al administrador | [`img/evidencias/07-ui-ux/`](../../img/evidencias/07-ui-ux/) | 🔄 |
 | 8 | Escalabilidad del frontend y backend | Diseño: monolito modular (ADR-001), contenedores (ADR-007), nivel 2 del C4. Los 5 servicios en contenedores, sanos; solo Caddy expone puertos | [`07-decisiones-arquitectonicas.md`](../01-analisis-de-sistema/07-decisiones-arquitectonicas.md) · [`Nivel2`](../04-modelo-c4/Nivel2-DiagramadeContenedores.md) · [`img/evidencias/08-escalabilidad/`](../../img/evidencias/08-escalabilidad/) | 🔄 |
 | 9 | Escalabilidad de la base de datos | — | — | ⏳ |
 | 10 | Dominio o subdominio DNS y CDN | Diseño: ADR-006 (CDN) y Caddy con HTTPS automático | [`07-decisiones-arquitectonicas.md`](../01-analisis-de-sistema/07-decisiones-arquitectonicas.md) | 🔄 |
-| 11 | Caché | Diseño: ADR-006 y patrón Decorator | [`patrones-de-diseño.md`](../03-diseño-de-software/patrones-de-diseño.md) | 🔄 |
+| 11 | Caché | Redis con patrón Decorator (ADR-006): tipos ofrecibles y áreas activas, TTL de 5 min, invalidación al confirmar; con Redis detenido el sistema sigue funcionando desde PostgreSQL | [`patrones-de-diseño.md`](../03-diseño-de-software/patrones-de-diseño.md) · pruebas de integración de la caché en [`backend/tests/`](../../backend/tests/) | 🔄 |
 | 12 | CI/CD | Pipeline de GitHub Actions en verde (CI #1) | [`img/evidencias/12-ci-cd/`](../../img/evidencias/12-ci-cd/) | 🔄 |
-| 13 | Pruebas de carga con k6 | — | — | ⏳ |
-| 14 | Código y base de datos en GitHub | Repositorio con ramas por funcionalidad; migraciones de base de datos | Repositorio `mesa-partes-arqSoft-01` | 🔄 |
+| 13 | Pruebas de carga con k6 | Inicio de sesión: 30 usuarios, 5 min, p95 407.64 ms, 0 % errores. Administración: 5 administradores, 5 min, p95 56.96 ms, 0 % errores (SC-007 ≤ 2 s) | [`resultados-rendimiento.md`](../../specs/001-base-administracion/resultados-rendimiento.md) · [`perf/`](../../perf/) | 🔄 |
+| 14 | Código y base de datos en GitHub | Repositorio con ramas por funcionalidad; migraciones de base de datos; README de instalación para TI | Repositorio `mesa-partes-arqSoft-01` · [`README.md`](../../README.md) · [`backend/migrations/`](../../backend/migrations/) | 🔄 |
 | 15 | Informe final | — | — | ⏳ |
 | 16 | Presentación y dominio del tema | — | — | ⏳ |
 
@@ -48,3 +48,7 @@
 | 2026-12-02 | 7 | Alerta de alteración al iniciar sesión, visible para todo administrador hasta marcarla como revisada | ![Alerta](../../img/evidencias/07-ui-ux/001-fase4-alerta.png) |
 | 2026-12-02 | 4 | Registro del incidente en el historial (verificación, alteración detectada, alerta revisada por nelson, verificación correcta) y tarea diaria programada (0 2 * * *, America/Lima) | ![Registro](../../img/evidencias/04-sdd/001-fase4-registro-incidente.png) |
 | 2026-12-02 | 5, 6, 12 | CI en verde · fase 4 (US2): 196 pruebas, incluidas 7 E2E | ![CI fase 4](../../img/evidencias/12-ci-cd/001-fase4-ci.png) |
+| 2026-12-02 | 7, 11 | CI en verde · fase 7 (US5): catálogo con versiones de condiciones y caché Redis; demostración con Redis detenido | Historial de GitHub Actions |
+| 2026-12-02 | 13 | Pruebas k6 (SC-007): inicio de sesión p95 407.64 ms y administración p95 56.96 ms, 0 % de errores; historial íntegro tras 18 844 eventos | [`resultados-rendimiento.md`](../../specs/001-base-administracion/resultados-rendimiento.md) |
+| 2026-12-02 | 2 | Revisión de seguridad: cabeceras (hallazgo corregido: CSP en la SPA), CSRF, límite por IP no burlable, registros censurados, gitleaks sin hallazgos, 0 contraseñas legibles | [`checklists/seguridad.md`](../../specs/001-base-administracion/checklists/seguridad.md) |
+| 2026-12-02 | 4 | Validación de los 15 escenarios del quickstart; 138 de 138 tareas completadas | [`validacion.md`](../../specs/001-base-administracion/validacion.md) · [`tasks.md`](../../specs/001-base-administracion/tasks.md) |

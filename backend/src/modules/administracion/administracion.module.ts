@@ -29,6 +29,7 @@ import { CrearUsuarioUseCase } from './application/crear-usuario.use-case.js';
 import { EditarAreaUseCase } from './application/editar-area.use-case.js';
 import { EditarTipoTramiteUseCase } from './application/editar-tipo-tramite.use-case.js';
 import { EditarUsuarioUseCase } from './application/editar-usuario.use-case.js';
+import { SembrarUsuariosPerfUseCase } from './application/sembrar-usuarios-perf.use-case.js';
 import { ReasignarContrasenaUseCase } from './application/reasignar-contrasena.use-case.js';
 import {
   CrearAdministradorInicialUseCase,
@@ -74,6 +75,8 @@ export interface DependenciasAdministracion {
   directorioConfig?: string;
   /** Caché del catálogo (Redis, ADR-006). Sin ella se lee siempre de PostgreSQL. */
   cache?: AlmacenCache;
+  /** PERF_SIEMBRA=1: habilita el comando sembrar-perf (T127). Nunca en producción. */
+  perfSiembra?: boolean;
 }
 
 /**
@@ -307,6 +310,18 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     /** Comando de instalación `crear-admin-inicial` (T044). */
     crearAdministradorInicial: (cmd: CrearAdministradorInicialCommand) =>
       crearAdministradorInicial.ejecutar(cmd),
+    /** Comando `sembrar-perf` (T127): usuarios para la prueba k6; exige PERF_SIEMBRA=1. */
+    sembrarUsuariosPerf: (cantidad: { operadores: number; administradores: number }) =>
+      new SembrarUsuariosPerfUseCase({
+        usuarios,
+        areas,
+        historial,
+        hash,
+        politica,
+        uow: deps.uow,
+        reloj: deps.reloj,
+        habilitada: deps.perfSiembra ?? false,
+      }).ejecutar(cantidad),
   };
 }
 

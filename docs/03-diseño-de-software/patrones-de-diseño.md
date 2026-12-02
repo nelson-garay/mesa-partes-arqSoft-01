@@ -20,7 +20,7 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 | Adapter | Derivación → otros módulos | Cada módulo expone sus datos en su propio lenguaje | API pública (`index.ts`) del otro módulo | `consulta-expedientes.port.ts`, `recepcion-expedientes.adapter.ts` |
 | Facade | `index.ts` de cada módulo | Otros módulos no deben entrar a las clases ni a las tablas internas | Exportaciones de TypeScript | `index.ts` |
 | Inyección de dependencias + Composition Root | `x.module.ts` de cada módulo | Los casos de uso no deben crear sus propias dependencias | Inyección por constructor, sin contenedor externo | `derivacion.module.ts` |
-| Decorator | Administración → Caché | Consultar los catálogos de áreas y tipos de trámite más rápido sin modificar el repositorio | Redis | `cached-areas.repository.ts` |
+| Decorator | Administración → Caché | Consultar los catálogos de áreas y tipos de trámite más rápido sin modificar el repositorio | Redis | `cached-catalogo.repository.ts` (`CachedCatalogoRepository` y `CachedAreasRepository`) |
 | Cola de trabajos (productor–consumidor) | Módulos → Notificaciones | Un fallo del correo no debe detener el trámite | pg-boss sobre PostgreSQL | `encolar-notificacion.ts`, `notificacion.worker.ts` |
 | Unit of Work | Todos los módulos → Historial (ADR-011) | Guardar una actuación y registrarla en el historial deben ir en una sola transacción | Transacción de `pg` compartida mediante `AsyncLocalStorage` | `src/shared/db/unidad-de-trabajo.ts` |
 
@@ -32,7 +32,7 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 | Adapter | Traduce: el sistema dice `solicitarFirma(documento)` u `obtenerResumen(codigo)` y el adaptador lo convierte en la llamada propia de Firma Perú, del servidor de correo o de otro módulo. |
 | Facade | Cada módulo ofrece una sola puerta de entrada (`index.ts`); lo que no se exporta ahí no se puede usar desde fuera. |
 | Inyección de dependencias + Composition Root | El caso de uso recibe interfaces en su constructor; `x.module.ts` decide qué implementación concreta se entrega. En las pruebas se entregan implementaciones falsas, sin base de datos. |
-| Decorator | Busca primero en Redis; si no está, consulta PostgreSQL y lo guarda en Redis para la próxima vez. |
+| Decorator | Busca primero en Redis; si no está, consulta PostgreSQL y lo guarda en Redis para la próxima vez (5 minutos). Cada cambio borra la copia **después de confirmar** la transacción (gancho de la Unit of Work), y si Redis no responde se consulta PostgreSQL directamente. |
 | Cola de trabajos | El módulo deja la notificación en la cola y continúa; un proceso aparte (worker) envía el correo y reintenta si falla. |
 | Unit of Work | El caso de uso pide `ejecutar(...)`; todos los repositorios, incluido el del Historial, usan la misma transacción, y si algo falla se revierte todo. |
 

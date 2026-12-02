@@ -31,10 +31,10 @@ Abrir la caja «Sistema de Gestión Documentaria» del nivel 1 y mostrar los **c
 |---|---|---|---|
 | **Aplicación web** | SPA · React + Vite + TypeScript | Portal del administrado (sin cuenta) y bandeja institucional (con sesión). Se ejecuta en el navegador | Ninguno persistente; solo el estado de la pantalla |
 | **Servidor web** | Caddy | Único punto de entrada desde internet: HTTPS automático, entrega los archivos del frontend y reenvía `/api` al backend | Certificados HTTPS |
-| **API Backend** | Node.js + Express + TypeScript | Expone la API REST, aplica las reglas del proceso documentario e integra los sistemas externos. Es un **monolito modular**: un solo proceso con 9 módulos internos y el worker de notificaciones | Ninguno propio; usa la base de datos, la caché y el almacenamiento de archivos |
-| **Base de datos** | PostgreSQL | Almacena de forma permanente la información del sistema y la cola de notificaciones (pg-boss) | Expedientes, derivaciones, observaciones, respuestas, historial, usuarios y cola de correos |
+| **API Backend** | Node.js + Express + TypeScript | Expone la API REST, aplica las reglas del proceso documentario e integra los sistemas externos. Es un **monolito modular**: un solo proceso con 9 módulos internos y el worker de pg-boss (notificaciones y verificación diaria de integridad del historial) | Ninguno propio; usa la base de datos, la caché y el almacenamiento de archivos |
+| **Base de datos** | PostgreSQL | Almacena de forma permanente la información del sistema y las colas de pg-boss (notificaciones y tareas programadas) | Expedientes, derivaciones, observaciones, respuestas, historial, usuarios y cola de correos |
 | **Caché** | Redis | Guarda en memoria los catálogos más consultados para responder más rápido | Copia temporal de áreas y tipos de trámite |
-| **Almacenamiento de archivos** | Volumen del servidor | Guarda los documentos fuera de la base de datos; nunca se sobrescriben | Documentos adjuntos, respuestas y documentos firmados, con su hash |
+| **Almacenamiento de archivos** | Volumen del servidor | Guarda los documentos fuera de la base de datos; nunca se sobrescriben | Documentos adjuntos, respuestas y documentos firmados, con su hash; y el ancla del historial (huella de cada evento), que se respalda junto con la base de datos |
 
 ---
 

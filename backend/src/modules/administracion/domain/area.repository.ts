@@ -23,6 +23,8 @@ export interface RepositorioAreas {
    */
   actualizar(area: Area): Promise<Area>;
   listarActivas(): Promise<Area[]>;
+  /** El área inicial: la primera que se registró (la del administrador inicial). */
+  primeraCreada(): Promise<Area | null>;
   /** Todas las áreas, o las del estado indicado, por nombre. */
   listar(estado?: EstadoArea): Promise<Area[]>;
 }

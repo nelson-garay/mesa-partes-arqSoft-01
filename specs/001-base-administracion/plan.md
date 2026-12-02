@@ -114,6 +114,16 @@ Tal como exige la sección "Documentación de referencia" de la constitución, e
 No cambian el estilo, los contenedores, los componentes ni el diseño interno: los módulos
 Administración e Historial ya figuran en el C4 nivel 3.
 
+### Alineación de `docs/` con lo construido (T132)
+
+Revisión al cierre de la funcionalidad. Se mantienen sin cambios: ADR-010, ADR-011 y Unit of Work
+en los patrones. Se corrigieron estas diferencias:
+
+| Documento | Diferencia | Corrección |
+|---|---|---|
+| `03-diseño-de-software/patrones-de-diseño.md` | El Decorator citaba `cached-areas.repository.ts`; se construyó `cached-catalogo.repository.ts` con dos decoradores (ofrecibles y áreas activas) | Archivo y comportamiento actualizados: borrado de la caché después de confirmar y respaldo en PostgreSQL si Redis falla (ADR-006) |
+| `04-modelo-c4/Nivel2-DiagramadeContenedores.md` | El contenedor API solo mencionaba el worker de notificaciones; la base, solo la cola de correos; el almacenamiento, solo documentos | El worker de pg-boss también ejecuta la verificación diaria de integridad (research D3); el almacenamiento de archivos guarda el ancla del historial, que se respalda junto con la base |
+
 ## Estructura del proyecto
 
 ### Documentación (esta funcionalidad)
