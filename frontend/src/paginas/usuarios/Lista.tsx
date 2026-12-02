@@ -5,7 +5,7 @@
  * (FR-015, quickstart escenario 6), y la página lo informa.
  */
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { apiAreas, type Area } from '../../api/areas';
 import { NOMBRES_DE_ROL, type Rol } from '../../api/sesion';
 import {
@@ -30,9 +30,25 @@ function sinVacios(filtros: Filtros): Filtros {
   ) as Filtros;
 }
 
+const ESTADOS: readonly string[] = ['ACTIVO', 'DESACTIVADO'];
+
+function filtrosDeLaUrl(parametros: URLSearchParams): Filtros {
+  const estado = parametros.get('estado');
+  const rol = parametros.get('rol');
+  return sinVacios({
+    estado: estado && ESTADOS.includes(estado) ? (estado as EstadoUsuario) : undefined,
+    rol: rol && rol in NOMBRES_DE_ROL ? (rol as Rol) : undefined,
+    areaId: parametros.get('areaId') ?? undefined,
+    q: parametros.get('q') ?? undefined,
+  });
+}
+
 export default function Lista() {
-  const [filtros, setFiltros] = useState<Filtros>({});
-  const [busqueda, setBusqueda] = useState('');
+  // Filtros iniciales desde la URL: p. ej., el aviso de área en uso enlaza a
+  // ?areaId=…&estado=ACTIVO para ver exactamente a quién reasignar (FR-020).
+  const [parametros] = useSearchParams();
+  const [filtros, setFiltros] = useState<Filtros>(() => filtrosDeLaUrl(parametros));
+  const [busqueda, setBusqueda] = useState(() => parametros.get('q') ?? '');
   const [pagina, setPagina] = useState(1);
   const [resultado, setResultado] = useState<PaginaUsuarios | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);

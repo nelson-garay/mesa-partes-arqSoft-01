@@ -15,6 +15,9 @@ export const RUTA_CAMBIO_CONTRASENA = '/cambiar-contrasena';
 export const RUTA_VERIFICACION = '/historial/verificacion';
 /** Sin guarda de rol: el servidor responde 403 y registra el intento (FR-015). */
 export const RUTA_USUARIOS = '/administracion/usuarios';
+export const RUTA_AREAS = '/administracion/areas';
+/** Listado de tipos de trámite (llega con US5); el aviso de área en uso ya enlaza a él. */
+export const RUTA_TIPOS_TRAMITE = '/administracion/tipos-tramite';
 
 function Cargando() {
   return (

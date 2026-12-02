@@ -142,6 +142,20 @@ describe('Lista de usuarios', () => {
     );
   });
 
+  test('toma los filtros de la dirección (enlace del aviso de área en uso, FR-020)', async () => {
+    espias.listar.mockResolvedValue({ elementos: [OPERADOR], total: 1 });
+    montar(`/administracion/usuarios?areaId=${AREA_MESA.id}&estado=ACTIVO`);
+    await screen.findByRole('table', { name: 'Usuarios' });
+    expect(espias.listar).toHaveBeenCalledWith({
+      pagina: 1,
+      areaId: AREA_MESA.id,
+      estado: 'ACTIVO',
+    });
+    expect(screen.getByLabelText('Estado')).toHaveValue('ACTIVO');
+    expect(await screen.findByRole('option', { name: AREA_MESA.nombre })).toBeInTheDocument();
+    expect(screen.getByLabelText('Área')).toHaveValue(AREA_MESA.id);
+  });
+
   test('sin el rol de administrador muestra que no tiene permiso (FR-015)', async () => {
     espias.listar.mockRejectedValue(
       new ErrorApi(403, {

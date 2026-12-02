@@ -14,11 +14,14 @@ import type { VerificadorSesion } from '../../shared/http/sesion.js';
 import type { Reloj } from '../../shared/reloj.js';
 import type { ModuloHistorial } from '../historial/index.js';
 import { CambiarAsignacionUseCase } from './application/cambiar-asignacion.use-case.js';
+import { CambiarEstadoAreaUseCase } from './application/cambiar-estado-area.use-case.js';
 import { CambiarContrasenaUseCase } from './application/cambiar-contrasena.use-case.js';
 import { CambiarEstadoUsuarioUseCase } from './application/cambiar-estado-usuario.use-case.js';
 import { CerrarSesionUseCase } from './application/cerrar-sesion.use-case.js';
 import { ConsultarUsuariosUseCase } from './application/consultar-usuarios.use-case.js';
+import { CrearAreaUseCase } from './application/crear-area.use-case.js';
 import { CrearUsuarioUseCase } from './application/crear-usuario.use-case.js';
+import { EditarAreaUseCase } from './application/editar-area.use-case.js';
 import { EditarUsuarioUseCase } from './application/editar-usuario.use-case.js';
 import { ReasignarContrasenaUseCase } from './application/reasignar-contrasena.use-case.js';
 import {
@@ -55,6 +58,15 @@ export interface DependenciasAdministracion {
   requerirRol?: RequerirRol;
   /** Carpeta de las listas de bloqueadas; por defecto `config/`. */
   directorioConfig?: string;
+}
+
+/**
+ * Puerto ConsultaAreas del diseño de referencia (T111): lo usarán Derivación y otros módulos.
+ * Un id que no es un uuid se trata como inexistente.
+ */
+export interface ConsultaAreas {
+  existeActiva(areaId: string): Promise<boolean>;
+  obtener(areaId: string): Promise<{ id: string; nombre: string; activa: boolean } | null>;
 }
 
 export async function crearModuloAdministracion(deps: DependenciasAdministracion) {
@@ -156,10 +168,32 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
   );
   const rutas = Router();
   rutas.use(rutasSesion.protegidas);
-  // Listar áreas: cualquier usuario autenticado (lo usa el formulario de usuarios).
-  rutas.use(crearRutasAreas(new AreasController(areas)));
+  // Gestión de áreas (T110, US4): listar y leer, cualquier usuario autenticado; modificar, solo
+  // el administrador.
+  const areasController = new AreasController({
+    areas,
+    crear: new CrearAreaUseCase({ areas, historial, uow: deps.uow }),
+    editar: new EditarAreaUseCase({ areas, historial, uow: deps.uow }),
+    cambiarEstado: new CambiarEstadoAreaUseCase({ areas, historial, uow: deps.uow }),
+  });
   // Sin `requerirRol` (p. ej., el comando crear-admin-inicial) no hay rutas protegidas por rol.
-  if (deps.requerirRol) rutas.use(crearRutasUsuarios(usuariosController, deps.requerirRol));
+  if (deps.requerirRol) {
+    rutas.use(crearRutasAreas(areasController, deps.requerirRol));
+    rutas.use(crearRutasUsuarios(usuariosController, deps.requerirRol));
+  }
+
+  const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const leerArea = (areaId: string) =>
+    FORMATO_UUID.test(areaId) ? areas.obtener(areaId) : Promise.resolve(null);
+  const consultaAreas: ConsultaAreas = {
+    async existeActiva(areaId) {
+      return (await leerArea(areaId))?.activa ?? false;
+    },
+    async obtener(areaId) {
+      const area = await leerArea(areaId);
+      return area ? { id: area.id, nombre: area.nombre, activa: area.activa } : null;
+    },
+  };
 
   const verificadorSesion: VerificadorSesion = {
     verificar: (token) => verificarSesion.verificar(token),
@@ -172,6 +206,8 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     rutas,
     /** Implementación de VerificadorSesion para el middleware de src/shared/http. */
     verificadorSesion,
+    /** Consulta de áreas para otros módulos (T111; contracts/api-publica-modulos.md). */
+    areas: consultaAreas,
     /** Comando de instalación `crear-admin-inicial` (T044). */
     crearAdministradorInicial: (cmd: CrearAdministradorInicialCommand) =>
       crearAdministradorInicial.ejecutar(cmd),

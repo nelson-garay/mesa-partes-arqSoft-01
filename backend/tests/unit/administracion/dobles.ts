@@ -3,7 +3,11 @@
 import type { UnidadDeTrabajo } from '../../../src/shared/db/unidad-de-trabajo.js';
 import type { Reloj } from '../../../src/shared/reloj.js';
 import { ConflictoVersionError, ReglaNegocioError } from '../../../src/shared/errores.js';
-import { Area } from '../../../src/modules/administracion/domain/area.js';
+import {
+  Area,
+  normalizarNombre,
+  type UsoArea,
+} from '../../../src/modules/administracion/domain/area.js';
 import type { RepositorioAreas } from '../../../src/modules/administracion/domain/area.repository.js';
 import {
   Asignacion,
@@ -246,16 +250,45 @@ export class UsuariosEnMemoria implements RepositorioUsuarios {
 
 export class AreasEnMemoria implements RepositorioAreas {
   porId = new Map<string, Area>();
+  /** Uso de cada área (usuarios activos y tipos de trámite activos); por defecto, sin uso. */
+  uso = new Map<string, UsoArea>();
+  /** Áreas leídas con FOR UPDATE. */
+  bloqueadas: string[] = [];
   constructor(...areas: Area[]) {
     for (const a of areas) this.porId.set(a.id, a);
   }
+  private repetida(nombre: string, excepto?: string) {
+    return [...this.porId.values()].some(
+      (a) => a.id !== excepto && normalizarNombre(a.nombre) === normalizarNombre(nombre),
+    );
+  }
   async crear(nombre: string): Promise<Area> {
+    if (this.repetida(nombre)) {
+      throw new ReglaNegocioError('Ya existe un área con ese nombre.', 'NOMBRE_DUPLICADO');
+    }
     const area = new Area(`0193a5c2-0000-7000-b000-${this.porId.size}`, nombre, 'ACTIVA', 1);
     this.porId.set(area.id, area);
     return area;
   }
   async obtener(id: string) {
     return this.porId.get(id) ?? null;
+  }
+  async obtenerParaModificar(id: string) {
+    this.bloqueadas.push(id);
+    return this.porId.get(id) ?? null;
+  }
+  async contarUso(id: string): Promise<UsoArea> {
+    return this.uso.get(id) ?? { usuariosActivos: 0, tiposTramiteActivos: 0 };
+  }
+  async actualizar(area: Area): Promise<Area> {
+    const actual = this.porId.get(area.id);
+    if (!actual || actual.version !== area.version) throw new ConflictoVersionError();
+    if (this.repetida(area.nombre, area.id)) {
+      throw new ReglaNegocioError('Ya existe un área con ese nombre.', 'NOMBRE_DUPLICADO');
+    }
+    const guardada = new Area(area.id, area.nombre, area.estado, area.version + 1);
+    this.porId.set(area.id, guardada);
+    return guardada;
   }
   async listar(estado?: 'ACTIVA' | 'DESACTIVADA') {
     return [...this.porId.values()].filter((a) => !estado || a.estado === estado);
