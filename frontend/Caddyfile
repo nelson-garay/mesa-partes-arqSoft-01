@@ -1,0 +1,20 @@
+# Servidor de archivos estáticos de la SPA, solo en la red interna (sin HTTPS propio:
+# el HTTPS lo pone el Caddy de entrada).
+{
+	admin localhost:2019
+	auto_https off
+}
+
+:80 {
+	root * /srv
+	encode zstd gzip
+
+	# Los recursos con huella en el nombre se pueden guardar en caché un año.
+	@recursos path /assets/*
+	header @recursos Cache-Control "public, max-age=31536000, immutable"
+	header /index.html Cache-Control "no-cache"
+
+	# Rutas de la SPA: si el archivo no existe, se entrega index.html (React Router decide).
+	try_files {path} /index.html
+	file_server
+}

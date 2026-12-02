@@ -1,0 +1,40 @@
+// Pruebas end-to-end contra el sistema completo levantado con `docker compose up` (T015).
+// Entran por Caddy en https://localhost, igual que un navegador del instituto.
+import { defineConfig, devices } from '@playwright/test';
+
+const ALTERA_HISTORIAL = 'alerta-integridad.spec.ts';
+
+export default defineConfig({
+  testDir: '.',
+  testMatch: '**/*.spec.ts',
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  workers: 1,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    baseURL: process.env.URL_BASE ?? 'https://localhost',
+    // Caddy usa su propia CA local para "localhost"; el navegador de prueba no la conoce.
+    ignoreHTTPSErrors: true,
+    locale: 'es-PE',
+    timezoneId: 'America/Lima',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    {
+      // Todas las pruebas que no alteran el historial.
+      name: 'general',
+      testIgnore: `**/${ALTERA_HISTORIAL}`,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // T135 altera un evento por fuera del sistema: corre al final, después de `general`,
+      // para que la alteración no afecte a las demás pruebas (además restaura el evento).
+      name: 'historial-alterado',
+      testMatch: `**/${ALTERA_HISTORIAL}`,
+      dependencies: ['general'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
+});

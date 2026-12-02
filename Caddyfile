@@ -1,0 +1,26 @@
+# Caddy de entrada: único servicio que publica puertos (80 y 443). HTTPS automático
+# (certificados de Let's Encrypt para un dominio real; CA local para "localhost").
+# Rutas (T011):
+#   /api/*  → backend:3000 (red interna)
+#   el resto → frontend:80 (archivos estáticos de la SPA, red interna)
+#
+# IP real del cliente (research D2): no se configura `trusted_proxies`, así que Caddy
+# descarta el X-Forwarded-For que mande el cliente y lo reemplaza por la IP real. El backend
+# confía en un solo proxy (`trust proxy` = 1).
+
+{$DOMINIO:localhost} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy backend:3000
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

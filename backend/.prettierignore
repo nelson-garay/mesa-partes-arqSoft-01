@@ -1,0 +1,4 @@
+# Copia literal del contrato (T016): debe quedar idéntica a specs/.../contracts/openapi.yaml
+openapi/
+dist/
+coverage/

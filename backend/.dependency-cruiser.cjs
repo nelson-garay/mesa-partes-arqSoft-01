@@ -1,0 +1,79 @@
+/**
+ * Reglas de dependencia del backend (plan, "Reglas de dependency-cruiser").
+ * Hacen cumplir la Clean Architecture por módulo (ADR-002) y el monolito modular (ADR-001,
+ * C4 nivel 3, regla 2): cada módulo se usa solo a través de su index.ts.
+ */
+const DRIVERS = '(^|/)node_modules/(express|pg|pg-boss|redis|@redis/[^/]+|argon2)/';
+
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: 'dominio-puro',
+      severity: 'error',
+      comment:
+        'El dominio no importa application, infrastructure ni presentation, ni otros módulos, ni drivers (express, pg, redis, pg-boss, argon2).',
+      from: { path: '^src/modules/([^/]+)/domain/' },
+      to: { path: ['^src/modules/', DRIVERS], pathNot: '^src/modules/$1/domain/' },
+    },
+    {
+      name: 'aplicacion-solo-dominio',
+      severity: 'error',
+      comment: 'La capa de aplicación no importa infrastructure, presentation, express ni pg.',
+      from: { path: '^src/modules/[^/]+/application/' },
+      to: {
+        path: [
+          '^src/modules/[^/]+/(infrastructure|presentation)/',
+          '(^|/)node_modules/(express|pg)/',
+        ],
+      },
+    },
+    {
+      name: 'presentacion-sin-infraestructura',
+      severity: 'error',
+      comment: 'La presentación no importa infrastructure ni drivers.',
+      from: { path: '^src/modules/[^/]+/presentation/' },
+      to: {
+        path: [
+          '^src/modules/[^/]+/infrastructure/',
+          '(^|/)node_modules/(pg|pg-boss|redis|@redis/[^/]+|argon2)/',
+        ],
+      },
+    },
+    {
+      name: 'modulos-por-index',
+      severity: 'error',
+      comment: 'Un módulo solo importa de otro módulo su index.ts (patrón Facade, C4 nivel 3).',
+      from: { path: '^src/modules/([^/]+)/' },
+      to: {
+        path: '^src/modules/',
+        pathNot: ['^src/modules/$1/', '^src/modules/[^/]+/index\\.ts$'],
+      },
+    },
+    {
+      name: 'shared-no-conoce-modulos',
+      severity: 'error',
+      comment: 'src/shared no importa nada de src/modules.',
+      from: { path: '^src/shared/' },
+      to: { path: '^src/modules/' },
+    },
+    {
+      name: 'sin-ciclos',
+      severity: 'error',
+      comment: 'No se permiten dependencias circulares.',
+      from: {},
+      to: { circular: true },
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: 'tsconfig.json' },
+    enhancedResolveOptions: {
+      exportsFields: ['exports'],
+      conditionNames: ['import', 'require', 'node', 'default', 'types'],
+      extensions: ['.ts', '.js', '.json'],
+    },
+    reporterOptions: { text: { highlightFocused: true } },
+  },
+};
