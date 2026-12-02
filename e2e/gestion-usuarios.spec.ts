@@ -51,11 +51,6 @@ test.describe.serial('gestión de usuarios', () => {
       ADMINISTRADOR.clave,
       ADMIN.usuario,
     );
-    // La gestión de áreas llega con US4: el área de destino del cambio se crea por SQL.
-    psql(
-      `INSERT INTO administracion.area (nombre) VALUES (${literal(AREA_NUEVA)})
-       ON CONFLICT (nombre_normalizado) DO NOTHING;`,
-    );
     contextoAdmin = await nuevoContexto(browser, baseURL);
     contextoOperador = await nuevoContexto(browser, baseURL);
     admin = await contextoAdmin.newPage();
@@ -67,8 +62,17 @@ test.describe.serial('gestión de usuarios', () => {
     await contextoOperador?.close();
   });
 
-  test('el administrador crea un usuario con su rol y su área (H3-E1)', async () => {
+  test('el administrador crea un usuario con su rol y su área (H3-E1)', async ({ baseURL }) => {
     await ingresar(admin, ADMINISTRADOR.usuario, ADMINISTRADOR.clave);
+    await expect(admin).toHaveURL(/\/$/);
+    // El área de destino del cambio se registra por la API, como lo haría el administrador: un
+    // INSERT directo en la base no borraría la caché de áreas activas (Redis, ADR-006).
+    const origen = new URL(baseURL!).origin;
+    const area = await admin.request.post('/api/v1/areas', {
+      data: { nombre: AREA_NUEVA },
+      headers: { 'X-Requested-With': 'mesa-partes', Origin: origen },
+    });
+    expect(area.status()).toBe(201);
     await admin.getByRole('link', { name: 'Gestionar usuarios' }).click();
     await expect(admin.getByRole('table', { name: 'Usuarios' })).toBeVisible();
     await admin.getByRole('link', { name: 'Nuevo usuario' }).click();

@@ -13,15 +13,21 @@ import type { RequerirRol } from '../../shared/http/autorizacion.middleware.js';
 import type { VerificadorSesion } from '../../shared/http/sesion.js';
 import type { Reloj } from '../../shared/reloj.js';
 import type { ModuloHistorial } from '../historial/index.js';
+import type { AlmacenCache } from '../../shared/cache.js';
 import { CambiarAsignacionUseCase } from './application/cambiar-asignacion.use-case.js';
 import { CambiarEstadoAreaUseCase } from './application/cambiar-estado-area.use-case.js';
+import { CambiarCondicionesUseCase } from './application/cambiar-condiciones.use-case.js';
 import { CambiarContrasenaUseCase } from './application/cambiar-contrasena.use-case.js';
+import { CambiarEstadoTipoTramiteUseCase } from './application/cambiar-estado-tipo-tramite.use-case.js';
 import { CambiarEstadoUsuarioUseCase } from './application/cambiar-estado-usuario.use-case.js';
 import { CerrarSesionUseCase } from './application/cerrar-sesion.use-case.js';
+import { ConsultarCatalogoUseCase } from './application/consultar-catalogo.use-case.js';
 import { ConsultarUsuariosUseCase } from './application/consultar-usuarios.use-case.js';
 import { CrearAreaUseCase } from './application/crear-area.use-case.js';
+import { CrearTipoTramiteUseCase } from './application/crear-tipo-tramite.use-case.js';
 import { CrearUsuarioUseCase } from './application/crear-usuario.use-case.js';
 import { EditarAreaUseCase } from './application/editar-area.use-case.js';
+import { EditarTipoTramiteUseCase } from './application/editar-tipo-tramite.use-case.js';
 import { EditarUsuarioUseCase } from './application/editar-usuario.use-case.js';
 import { ReasignarContrasenaUseCase } from './application/reasignar-contrasena.use-case.js';
 import {
@@ -30,18 +36,26 @@ import {
 } from './application/crear-administrador-inicial.use-case.js';
 import { IniciarSesionUseCase } from './application/iniciar-sesion.use-case.js';
 import { VerificarSesionUseCase } from './application/verificar-sesion.use-case.js';
+import type { CondicionesTipoTramite } from './domain/condiciones-tipo-tramite.js';
 import { PoliticaBloqueo } from './domain/politica-bloqueo.js';
 import { PoliticaContrasena } from './domain/politica-contrasena.js';
 import { ArchivoListaBloqueadas } from './infrastructure/archivo-lista-bloqueadas.js';
 import { Argon2HashContrasena } from './infrastructure/argon2-hash-contrasena.js';
+import {
+  CachedAreasRepository,
+  CachedCatalogoRepository,
+} from './infrastructure/cached-catalogo.repository.js';
 import { HistorialAdapter } from './infrastructure/historial.adapter.js';
 import { PostgresAreaRepository } from './infrastructure/postgres-area.repository.js';
 import { PostgresSesionRepository } from './infrastructure/postgres-sesion.repository.js';
+import { PostgresTipoTramiteRepository } from './infrastructure/postgres-tipo-tramite.repository.js';
 import { PostgresUsuarioRepository } from './infrastructure/postgres-usuario.repository.js';
 import { AreasController } from './presentation/areas.controller.js';
 import { crearRutasAreas } from './presentation/areas.routes.js';
 import { SesionController } from './presentation/sesion.controller.js';
 import { crearRutasSesion } from './presentation/sesion.routes.js';
+import { TiposTramiteController } from './presentation/tipos-tramite.controller.js';
+import { crearRutasTiposTramite } from './presentation/tipos-tramite.routes.js';
 import { UsuariosController } from './presentation/usuarios.controller.js';
 import { crearRutasUsuarios } from './presentation/usuarios.routes.js';
 
@@ -58,6 +72,8 @@ export interface DependenciasAdministracion {
   requerirRol?: RequerirRol;
   /** Carpeta de las listas de bloqueadas; por defecto `config/`. */
   directorioConfig?: string;
+  /** Caché del catálogo (Redis, ADR-006). Sin ella se lee siempre de PostgreSQL. */
+  cache?: AlmacenCache;
 }
 
 /**
@@ -69,9 +85,62 @@ export interface ConsultaAreas {
   obtener(areaId: string): Promise<{ id: string; nombre: string; activa: boolean } | null>;
 }
 
+/** contracts/api-publica-modulos.md › CondicionesTipoTramite (lo usará Recepción, FR-024). */
+export interface CondicionesTipoTramitePublicas {
+  id: string;
+  tipoTramiteId: string;
+  numeroVersion: number;
+  requisitos: string[];
+  costo: string;
+  plazoDiasHabiles: number;
+  areaDestinoId: string;
+  vigenteDesde: Date;
+  vigenteHasta: Date | null;
+}
+
+/** contracts/api-publica-modulos.md › TipoTramiteOfrecible (FR-025). */
+export interface TipoTramiteOfrecible {
+  id: string;
+  nombre: string;
+  condiciones: CondicionesTipoTramitePublicas;
+}
+
+/** Catálogo para otros módulos (T125): lo usará Recepción. */
+export interface ConsultaCatalogo {
+  tiposOfrecibles(): Promise<TipoTramiteOfrecible[]>;
+  condicionesVigentesEn(
+    tipoTramiteId: string,
+    fecha: Date,
+  ): Promise<CondicionesTipoTramitePublicas | null>;
+}
+
+const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function aCondicionesPublicas(c: CondicionesTipoTramite): CondicionesTipoTramitePublicas {
+  return {
+    id: c.id,
+    tipoTramiteId: c.tipoTramiteId,
+    numeroVersion: c.numeroVersion,
+    requisitos: [...c.requisitos],
+    costo: c.costo,
+    plazoDiasHabiles: c.plazoDiasHabiles,
+    areaDestinoId: c.areaDestinoId,
+    vigenteDesde: c.vigenteDesde,
+    vigenteHasta: c.vigenteHasta,
+  };
+}
+
 export async function crearModuloAdministracion(deps: DependenciasAdministracion) {
   const usuarios = new PostgresUsuarioRepository(deps.pool);
-  const areas = new PostgresAreaRepository(deps.pool);
+  // Con caché, los repositorios del catálogo se decoran (patrón Decorator, ADR-006).
+  const areasPg = new PostgresAreaRepository(deps.pool);
+  const tiposPg = new PostgresTipoTramiteRepository(deps.pool);
+  const areas = deps.cache
+    ? new CachedAreasRepository(areasPg, deps.cache, deps.uow, deps.logger)
+    : areasPg;
+  const tipos = deps.cache
+    ? new CachedCatalogoRepository(tiposPg, deps.cache, deps.uow, deps.logger)
+    : tiposPg;
   const sesiones = new PostgresSesionRepository(deps.pool);
   const historial = new HistorialAdapter(deps.historial);
   const hash = new Argon2HashContrasena(deps.contrasena.argon2);
@@ -176,13 +245,38 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     editar: new EditarAreaUseCase({ areas, historial, uow: deps.uow }),
     cambiarEstado: new CambiarEstadoAreaUseCase({ areas, historial, uow: deps.uow }),
   });
+  // Catálogo de tipos de trámite (T124, US5).
+  const consultarCatalogo = new ConsultarCatalogoUseCase(tipos);
+  const dependenciasCatalogo = { tipos, areas, historial, uow: deps.uow, reloj: deps.reloj };
+  const tiposController = new TiposTramiteController({
+    consultar: consultarCatalogo,
+    crear: new CrearTipoTramiteUseCase(dependenciasCatalogo),
+    editar: new EditarTipoTramiteUseCase({ tipos, historial, uow: deps.uow }),
+    cambiarCondiciones: new CambiarCondicionesUseCase(dependenciasCatalogo),
+    cambiarEstado: new CambiarEstadoTipoTramiteUseCase(dependenciasCatalogo),
+  });
   // Sin `requerirRol` (p. ej., el comando crear-admin-inicial) no hay rutas protegidas por rol.
   if (deps.requerirRol) {
     rutas.use(crearRutasAreas(areasController, deps.requerirRol));
     rutas.use(crearRutasUsuarios(usuariosController, deps.requerirRol));
+    rutas.use(crearRutasTiposTramite(tiposController, deps.requerirRol));
   }
 
-  const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const catalogo: ConsultaCatalogo = {
+    async tiposOfrecibles() {
+      return (await consultarCatalogo.ofrecibles()).map((t) => ({
+        id: t.id,
+        nombre: t.nombre,
+        condiciones: aCondicionesPublicas(t.condicionVigente),
+      }));
+    },
+    async condicionesVigentesEn(tipoTramiteId, fecha) {
+      if (!FORMATO_UUID.test(tipoTramiteId)) return null;
+      const c = await tipos.condicionesVigentesEn(tipoTramiteId, fecha);
+      return c ? aCondicionesPublicas(c) : null;
+    },
+  };
+
   const leerArea = (areaId: string) =>
     FORMATO_UUID.test(areaId) ? areas.obtener(areaId) : Promise.resolve(null);
   const consultaAreas: ConsultaAreas = {
@@ -208,6 +302,8 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     verificadorSesion,
     /** Consulta de áreas para otros módulos (T111; contracts/api-publica-modulos.md). */
     areas: consultaAreas,
+    /** Catálogo para Recepción (T125; contracts/api-publica-modulos.md). */
+    catalogo,
     /** Comando de instalación `crear-admin-inicial` (T044). */
     crearAdministradorInicial: (cmd: CrearAdministradorInicialCommand) =>
       crearAdministradorInicial.ejecutar(cmd),

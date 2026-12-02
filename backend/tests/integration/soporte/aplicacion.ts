@@ -10,6 +10,7 @@ import request from 'supertest';
 import type { Express } from 'express';
 import { construirAplicacion } from '../../../src/aplicacion.js';
 import { Argon2HashContrasena } from '../../../src/modules/administracion/infrastructure/argon2-hash-contrasena.js';
+import type { AlmacenCache } from '../../../src/shared/cache.js';
 import { cargarConfig } from '../../../src/shared/config.js';
 import { CLAVE_APP, type BaseDePruebas } from './base-de-datos.js';
 
@@ -22,6 +23,8 @@ const ARGON2_PRUEBAS = { memoriaKib: 8192, iteraciones: 1 };
 export interface OpcionesAplicacionDePruebas {
   /** Levanta pg-boss (esquema `pgboss`) y registra las tareas del Historial, como main.ts. */
   tareas?: boolean;
+  /** Caché del catálogo (un cliente de Redis), como en main.ts; sin ella no hay caché. */
+  cache?: AlmacenCache;
 }
 
 export async function iniciarAplicacionDePruebas(
@@ -61,6 +64,7 @@ export async function iniciarAplicacionDePruebas(
       pool: base.app,
       logger,
       tareas,
+      ...(opciones.cache ? { cache: opciones.cache } : {}),
       // Las pruebas no esperan los 2 s de sondeo por defecto.
       sondeoTareasSegundos: 0.5,
     });

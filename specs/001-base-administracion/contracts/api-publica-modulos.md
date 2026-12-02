@@ -97,7 +97,7 @@ export const administracion: {
     condicionesVigentesEn(tipoTramiteId: string, fecha: Date): Promise<CondicionesTipoTramite | null>;
   };
 };
-export function crearModuloAdministracion(deps: { /* pool, uow, historial, config, requerirRol */ }): Promise<{
+export function crearModuloAdministracion(deps: { /* pool, uow, historial, config, requerirRol, cache? (Redis, ADR-006) */ }): Promise<{
   rutasPublicas: import('express').Router;   // POST /sesion: antes de `autenticacion`
   rutas: import('express').Router;           // rutas con sesión: después de `cambioContrasenaObligatorio`
   verificadorSesion: VerificadorSesion;

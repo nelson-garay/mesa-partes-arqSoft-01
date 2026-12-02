@@ -11,6 +11,7 @@ import type { PgBoss } from 'pg-boss';
 import type { Logger } from 'pino';
 import { crearModuloAdministracion } from './modules/administracion/index.js';
 import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/index.js';
+import type { AlmacenCache } from './shared/cache.js';
 import type { Config } from './shared/config.js';
 import { UnidadDeTrabajoPg } from './shared/db/unidad-de-trabajo.js';
 import { crearApp } from './shared/http/app.js';
@@ -29,6 +30,8 @@ export interface DependenciasAplicacion {
   tareas?: PgBoss;
   /** Sondeo del consumidor de pg-boss, en segundos (las pruebas lo acortan). */
   sondeoTareasSegundos?: number;
+  /** Caché del catálogo (Redis, ADR-006). Sin ella se lee siempre de PostgreSQL. */
+  cache?: AlmacenCache;
 }
 
 export async function construirAplicacion(deps: DependenciasAplicacion) {
@@ -81,6 +84,7 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     sesion: config.sesion,
     bloqueo: config.bloqueo,
     requerirRol,
+    ...(deps.cache ? { cache: deps.cache } : {}),
   });
 
   const app = crearApp({

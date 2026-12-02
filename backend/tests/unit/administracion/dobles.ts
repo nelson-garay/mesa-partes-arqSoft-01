@@ -13,6 +13,19 @@ import {
   Asignacion,
   type AsignacionRegistrada,
 } from '../../../src/modules/administracion/domain/asignacion.js';
+import {
+  CondicionesTipoTramite,
+  type NuevaVersionCondiciones,
+} from '../../../src/modules/administracion/domain/condiciones-tipo-tramite.js';
+import {
+  TipoTramite,
+  type EstadoTipoTramite,
+  type NuevoTipoTramite,
+} from '../../../src/modules/administracion/domain/tipo-tramite.js';
+import type {
+  FiltrosTiposTramite,
+  RepositorioTiposTramite,
+} from '../../../src/modules/administracion/domain/tipo-tramite.repository.js';
 import type { HashContrasena } from '../../../src/modules/administracion/domain/hash-contrasena.port.js';
 import type { ListaBloqueadas } from '../../../src/modules/administracion/domain/lista-bloqueadas.port.js';
 import type { EstadoAcceso } from '../../../src/modules/administracion/domain/politica-bloqueo.js';
@@ -396,5 +409,101 @@ export class SesionesEnMemoria implements RepositorioSesiones {
   }
   porId(id: string) {
     return this.sesiones.find((s) => s.sesion.id === id)?.sesion;
+  }
+}
+
+/** Catálogo en memoria: tipos con todas sus versiones de condiciones. */
+export class TiposEnMemoria implements RepositorioTiposTramite {
+  tipos = new Map<
+    string,
+    { id: string; nombre: string; estado: EstadoTipoTramite; version: number }
+  >();
+  condiciones = new Map<string, CondicionesTipoTramite[]>();
+  /** Para simular que la condición vigente apunta a otra área. */
+  areaDestinoDe = new Map<string, string>();
+  private creados = 0;
+  constructor(private readonly areas: AreasEnMemoria) {}
+
+  private armar(id: string): TipoTramite | null {
+    const t = this.tipos.get(id);
+    if (!t) return null;
+    let vigente = this.condiciones.get(id)!.find((c) => c.vigente)!;
+    const otra = this.areaDestinoDe.get(id);
+    if (otra) vigente = new CondicionesTipoTramite({ ...vigente, areaDestinoId: otra });
+    return new TipoTramite(t.id, t.nombre, t.estado, t.version, vigente);
+  }
+
+  async crear(nuevo: NuevoTipoTramite): Promise<TipoTramite> {
+    const clave = normalizarNombre(nuevo.nombre);
+    if ([...this.tipos.values()].some((t) => normalizarNombre(t.nombre) === clave)) {
+      throw new ReglaNegocioError(
+        'Ya existe un tipo de trámite con ese nombre.',
+        'NOMBRE_DUPLICADO',
+      );
+    }
+    this.creados += 1;
+    const id = `0193a5c2-0000-7000-d000-${String(this.creados).padStart(12, '0')}`;
+    this.tipos.set(id, { id, nombre: nuevo.nombre, estado: 'ACTIVO', version: 1 });
+    this.condiciones.set(id, [
+      new CondicionesTipoTramite({
+        ...nuevo.condiciones,
+        id: `${id}-v1`,
+        tipoTramiteId: id,
+        numeroVersion: 1,
+        vigenteHasta: null,
+      }),
+    ]);
+    return this.armar(id)!;
+  }
+  async obtener(id: string) {
+    return this.armar(id);
+  }
+  async listar(filtros: FiltrosTiposTramite) {
+    return [...this.tipos.keys()]
+      .map((id) => this.armar(id)!)
+      .filter((t) => !filtros.estado || t.estado === filtros.estado)
+      .filter(
+        (t) => !filtros.areaDestinoId || t.condicionVigente.areaDestinoId === filtros.areaDestinoId,
+      );
+  }
+  async versiones(id: string) {
+    return [...(this.condiciones.get(id) ?? [])].sort((a, b) => b.numeroVersion - a.numeroVersion);
+  }
+  async condicionesVigentesEn(id: string, fecha: Date) {
+    return (this.condiciones.get(id) ?? []).find((c) => c.vigenteEn(fecha)) ?? null;
+  }
+  async ofrecibles() {
+    const resultado: TipoTramite[] = [];
+    for (const t of await this.listar({ estado: 'ACTIVO' })) {
+      const area = await this.areas.obtener(t.condicionVigente.areaDestinoId);
+      if (t.esOfrecible(area?.activa ?? false)) resultado.push(t);
+    }
+    return resultado;
+  }
+  async actualizar(tipo: TipoTramite) {
+    const actual = this.tipos.get(tipo.id);
+    if (!actual || actual.version !== tipo.version) throw new ConflictoVersionError();
+    this.tipos.set(tipo.id, {
+      id: tipo.id,
+      nombre: tipo.nombre,
+      estado: tipo.estado,
+      version: tipo.version + 1,
+    });
+    return this.armar(tipo.id)!;
+  }
+  async registrarCondiciones(
+    tipoId: string,
+    cambio: { cerrada: CondicionesTipoTramite; nueva: NuevaVersionCondiciones },
+  ) {
+    const lista = this.condiciones.get(tipoId)!.map((c) => (c.vigente ? cambio.cerrada : c));
+    lista.push(
+      new CondicionesTipoTramite({
+        ...cambio.nueva,
+        id: `${tipoId}-v${cambio.nueva.numeroVersion}`,
+        tipoTramiteId: tipoId,
+        vigenteHasta: null,
+      }),
+    );
+    this.condiciones.set(tipoId, lista);
   }
 }

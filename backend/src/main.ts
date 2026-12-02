@@ -30,8 +30,11 @@ const pool = crearPool(
 );
 
 // Redis es una caché prescindible (ADR-006): si no responde, el sistema sigue con PostgreSQL.
+// Sin cola de comandos mientras no hay conexión: así una caché caída falla de inmediato y la
+// lectura va a PostgreSQL en lugar de esperar a que Redis vuelva.
 const redis = createClient({
   url: config.redisUrl,
+  disableOfflineQueue: true,
   socket: { reconnectStrategy: (intentos) => Math.min(intentos * 500, 5_000) },
 });
 redis.on('error', (error: unknown) => logger.warn({ err: error }, 'Redis no disponible'));
@@ -54,7 +57,13 @@ const tareas = new PgBoss({
 tareas.on('error', (error: unknown) => logger.error({ err: error }, 'Error en pg-boss'));
 await tareas.start();
 
-const { app, historial } = await construirAplicacion({ config, pool, logger, tareas });
+const { app, historial } = await construirAplicacion({
+  config,
+  pool,
+  logger,
+  tareas,
+  cache: redis,
+});
 // Verificación diaria del historial y consumidor de pg-boss, en este mismo proceso (research D3).
 await historial.registrarTareas();
 

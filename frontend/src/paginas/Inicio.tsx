@@ -12,6 +12,7 @@ import { useSesion } from '../sesion/contexto';
 import {
   RUTA_AREAS,
   RUTA_CAMBIO_CONTRASENA,
+  RUTA_TIPOS_TRAMITE,
   RUTA_USUARIOS,
   RUTA_VERIFICACION,
 } from '../sesion/Guardas';
@@ -44,6 +45,9 @@ export default function Inicio() {
               </li>
               <li>
                 <Link to={RUTA_AREAS}>Gestionar áreas</Link>
+              </li>
+              <li>
+                <Link to={RUTA_TIPOS_TRAMITE}>Gestionar tipos de trámite</Link>
               </li>
               <li>
                 <Link to={RUTA_VERIFICACION}>Verificar la integridad del historial</Link>

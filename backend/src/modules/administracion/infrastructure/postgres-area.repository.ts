@@ -54,7 +54,7 @@ export class PostgresAreaRepository implements RepositorioAreas {
 
   async listarActivas(): Promise<Area[]> {
     const { rows } = await clienteActual(this.pool).query<FilaArea>(
-      `SELECT ${COLUMNAS} FROM administracion.area WHERE estado = 'ACTIVA' ORDER BY nombre`,
+      `SELECT ${COLUMNAS} FROM administracion.area WHERE estado = 'ACTIVA' ORDER BY nombre_normalizado`,
     );
     return rows.map(aArea);
   }
