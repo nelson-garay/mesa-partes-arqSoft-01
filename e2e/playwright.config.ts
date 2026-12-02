@@ -7,9 +7,12 @@ const ALTERA_HISTORIAL = 'alerta-integridad.spec.ts';
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.ts',
+  // Crea el administrador inicial de prueba (requiere el sistema levantado con una base nueva).
+  globalSetup: './soporte/preparar.ts',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  // Sin reintentos: las pruebas son secuenciales y con estado (intentos, cambio de contraseña).
+  retries: 0,
   workers: 1,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {

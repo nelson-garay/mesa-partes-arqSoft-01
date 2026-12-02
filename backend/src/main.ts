@@ -1,20 +1,15 @@
 /**
- * Punto de entrada del backend (T043). Solo arma la configuración, el pool, la unidad de
- * trabajo, Redis y pg-boss, junta los módulos y registra los middlewares comunes en el orden de
- * contracts/api-publica-modulos.md. Los workers de pg-boss corren en este mismo proceso.
+ * Punto de entrada del backend (T043). Solo arma la configuración, el pool, Redis y pg-boss,
+ * compone la API con `construirAplicacion` (src/aplicacion.ts) y la pone a escuchar. Los
+ * workers de pg-boss corren en este mismo proceso.
  */
 import { PgBoss } from 'pg-boss';
 import { pino } from 'pino';
 import { createClient } from 'redis';
-import { crearModuloAdministracion } from './modules/administracion/index.js';
-import { crearModuloHistorial } from './modules/historial/index.js';
+import { construirAplicacion } from './aplicacion.js';
 import { cargarConfig } from './shared/config.js';
 import { crearPool } from './shared/db/pool.js';
-import { UnidadDeTrabajoPg } from './shared/db/unidad-de-trabajo.js';
-import { RUTAS_REDACTADAS, crearApp } from './shared/http/app.js';
-import { crearRequerirRol } from './shared/http/autorizacion.middleware.js';
-import { proteccionCsrf } from './shared/http/csrf.middleware.js';
-import { relojDelSistema } from './shared/reloj.js';
+import { RUTAS_REDACTADAS } from './shared/http/app.js';
 
 const config = cargarConfig();
 const logger = pino({
@@ -33,7 +28,6 @@ const pool = crearPool({
 pool.on('error', (error) =>
   logger.error({ err: error }, 'Error en una conexión inactiva del pool'),
 );
-const uow = new UnidadDeTrabajoPg(pool, logger);
 
 // Redis es una caché prescindible (ADR-006): si no responde, el sistema sigue con PostgreSQL.
 const redis = createClient({
@@ -60,48 +54,7 @@ const tareas = new PgBoss({
 tareas.on('error', (error: unknown) => logger.error({ err: error }, 'Error en pg-boss'));
 await tareas.start();
 
-const historial = crearModuloHistorial({
-  pool,
-  uow,
-  rutaAncla: config.historial.anclaRuta,
-  logger,
-});
-
-const requerirRol = crearRequerirRol(async ({ usuario, metodo, ruta, rolesPermitidos }) => {
-  await historial.registrarEvento({
-    actor: {
-      tipo: 'USUARIO',
-      id: usuario.id,
-      nombreUsuario: usuario.nombreUsuario,
-      rol: usuario.rol,
-      areaId: usuario.areaId,
-      areaNombre: usuario.areaNombre,
-    },
-    accion: 'ACCESO_DENEGADO',
-    entidad: { tipo: 'USUARIO', id: usuario.id, etiqueta: usuario.nombreUsuario },
-    detalle: { metodo, ruta, rolesPermitidos, rolActual: usuario.rol },
-  });
-}, logger);
-
-const administracion = await crearModuloAdministracion({
-  pool,
-  uow,
-  historial,
-  reloj: relojDelSistema,
-  logger,
-  contrasena: config.contrasena,
-  requerirRol,
-});
-
-const app = crearApp({
-  logger,
-  configurar(app) {
-    // CSRF una sola vez y de forma global, antes de las rutas (T043, research D2).
-    app.use('/api/v1', proteccionCsrf(config.origenPermitido));
-    // Autenticación y cambio obligatorio de contraseña: US1 (T063, T065).
-    app.use('/api/v1', administracion.rutas);
-  },
-});
+const { app } = await construirAplicacion({ config, pool, logger });
 
 const servidor = app.listen(config.puerto, () => {
   logger.info({ puerto: config.puerto }, 'API de Mesa de Partes escuchando');

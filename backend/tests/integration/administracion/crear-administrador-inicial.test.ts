@@ -42,6 +42,8 @@ beforeAll(async () => {
     logger,
     // Parámetros mínimos de Argon2id para que la prueba sea rápida.
     contrasena: { minimo: 15, argon2: { memoriaKib: 8192, iteraciones: 1 } },
+    sesion: { inactividadMinutos: 30, duracionMaximaHoras: 12, limitePorIp: 30 },
+    bloqueo: { intentos: 5, minutos: 15 },
   });
 });
 

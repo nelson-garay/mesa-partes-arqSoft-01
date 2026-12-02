@@ -7,6 +7,7 @@ import type pg from 'pg';
 import { clienteActual } from '../../../shared/db/pool.js';
 import { ConflictoVersionError, ReglaNegocioError } from '../../../shared/errores.js';
 import { Asignacion } from '../domain/asignacion.js';
+import type { EstadoAcceso } from '../domain/politica-bloqueo.js';
 import type { Rol } from '../domain/rol.js';
 import { Usuario, type EstadoUsuario, type NuevoUsuario } from '../domain/usuario.js';
 import type { RepositorioUsuarios } from '../domain/usuario.repository.js';
@@ -65,12 +66,31 @@ function aUsuario(f: FilaUsuario): Usuario {
 export class PostgresUsuarioRepository implements RepositorioUsuarios {
   constructor(private readonly pool: pg.Pool) {}
 
-  async buscarPorNombreUsuario(nombreUsuario: string): Promise<Usuario | null> {
+  async buscarPorNombreUsuario(
+    nombreUsuario: string,
+    opciones: { bloquear?: boolean } = {},
+  ): Promise<Usuario | null> {
     const { rows } = await clienteActual(this.pool).query<FilaUsuario>(
-      `${SELECCION} WHERE u.nombre_usuario_normalizado = lower(btrim($1))`,
+      `${SELECCION} WHERE u.nombre_usuario_normalizado = lower(btrim($1))${
+        opciones.bloquear ? ' FOR UPDATE OF u' : ''
+      }`,
       [nombreUsuario],
     );
     return rows[0] ? aUsuario(rows[0]) : null;
+  }
+
+  async guardarAcceso(
+    id: string,
+    estado: EstadoAcceso & { hashContrasena?: string },
+  ): Promise<void> {
+    await clienteActual(this.pool).query(
+      `UPDATE administracion.usuario
+          SET intentos_fallidos = $2,
+              bloqueado_hasta = $3,
+              hash_contrasena = COALESCE($4, hash_contrasena)
+        WHERE id = $1`,
+      [id, estado.intentosFallidos, estado.bloqueadoHasta, estado.hashContrasena ?? null],
+    );
   }
 
   async obtener(id: string): Promise<Usuario | null> {

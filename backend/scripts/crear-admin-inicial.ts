@@ -132,6 +132,8 @@ try {
     reloj: relojDelSistema,
     logger,
     contrasena: config.contrasena,
+    sesion: config.sesion,
+    bloqueo: config.bloqueo,
   });
 
   const { usuarioId, areaId } = await administracion.crearAdministradorInicial(datos);

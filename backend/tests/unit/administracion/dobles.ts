@@ -1,0 +1,251 @@
+// Dobles en memoria para probar los casos de uso de Administración sin base de datos
+// (plan, "Estrategia de pruebas": repositorios en memoria, principio de Liskov).
+import type { UnidadDeTrabajo } from '../../../src/shared/db/unidad-de-trabajo.js';
+import type { Reloj } from '../../../src/shared/reloj.js';
+import { ConflictoVersionError } from '../../../src/shared/errores.js';
+import { Area } from '../../../src/modules/administracion/domain/area.js';
+import { Asignacion } from '../../../src/modules/administracion/domain/asignacion.js';
+import type { HashContrasena } from '../../../src/modules/administracion/domain/hash-contrasena.port.js';
+import type { ListaBloqueadas } from '../../../src/modules/administracion/domain/lista-bloqueadas.port.js';
+import type { EstadoAcceso } from '../../../src/modules/administracion/domain/politica-bloqueo.js';
+import type {
+  EventoAdministracion,
+  RegistroHistorial,
+} from '../../../src/modules/administracion/domain/registro-historial.port.js';
+import type { Rol } from '../../../src/modules/administracion/domain/rol.js';
+import {
+  Sesion,
+  type MotivoCierre,
+  type NuevaSesion,
+  type SesionConUsuario,
+} from '../../../src/modules/administracion/domain/sesion.js';
+import type { RepositorioSesiones } from '../../../src/modules/administracion/domain/sesion.repository.js';
+import {
+  Usuario,
+  type DatosUsuario,
+  type NuevoUsuario,
+} from '../../../src/modules/administracion/domain/usuario.js';
+import type { RepositorioUsuarios } from '../../../src/modules/administracion/domain/usuario.repository.js';
+
+export class RelojFijo implements Reloj {
+  constructor(public actual = new Date('2026-12-01T14:00:00.000Z')) {}
+  ahora(): Date {
+    return new Date(this.actual);
+  }
+  avanzar(ms: number): void {
+    this.actual = new Date(this.actual.getTime() + ms);
+  }
+}
+
+export const MINUTO = 60_000;
+export const HORA = 60 * MINUTO;
+
+/** Hash falso y determinista: `hash:<contraseña>`. Cuenta las verificaciones. */
+export class HashFalso implements HashContrasena {
+  verificaciones: string[] = [];
+  recalcular = false;
+  async calcular(contrasena: string) {
+    return `hash:${contrasena.normalize('NFKC')}`;
+  }
+  async verificar(hash: string, contrasena: string) {
+    this.verificaciones.push(hash);
+    return hash === `hash:${contrasena.normalize('NFKC')}`;
+  }
+  necesitaRecalculo(hash: string) {
+    return this.recalcular && !hash.endsWith('#nuevo');
+  }
+}
+
+export const listaVacia: ListaBloqueadas = {
+  esComun: () => false,
+  terminosInstitucionales: () => [],
+};
+
+export class HistorialEnMemoria implements RegistroHistorial {
+  eventos: EventoAdministracion[] = [];
+  async registrar(evento: EventoAdministracion) {
+    this.eventos.push(structuredClone(evento));
+  }
+  acciones() {
+    return this.eventos.map((e) => e.accion);
+  }
+}
+
+/** Ejecuta la función y luego las acciones posteriores, como una transacción confirmada. */
+export class UowEnMemoria implements UnidadDeTrabajo {
+  private pendientes: Array<() => Promise<void>> | null = null;
+  async ejecutar<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.pendientes) return fn();
+    this.pendientes = [];
+    try {
+      const resultado = await fn();
+      const acciones = this.pendientes;
+      this.pendientes = null;
+      for (const accion of acciones) await accion();
+      return resultado;
+    } finally {
+      this.pendientes = null;
+    }
+  }
+  despuesDeConfirmar(accion: () => Promise<void>) {
+    if (this.pendientes) this.pendientes.push(accion);
+    else void accion();
+  }
+}
+
+export const AREA_TI = new Area(
+  '0193a5c2-0000-7000-8000-0000000000a1',
+  'Tecnologías de la Información',
+  'ACTIVA',
+  1,
+);
+
+export function crearUsuario(datos: Partial<DatosUsuario> & { rol?: Rol } = {}): Usuario {
+  const { rol = 'OPERADOR_MESA_PARTES', ...resto } = datos;
+  return Usuario.reconstruir({
+    id: '0193a5c2-0000-7000-8000-000000000001',
+    nombreUsuario: 'operador1',
+    nombreCompleto: 'Operador Uno',
+    hashContrasena: 'hash:una frase larga y segura',
+    hashContrasenaAsignada: null,
+    debeCambiarContrasena: false,
+    estado: 'ACTIVO',
+    intentosFallidos: 0,
+    bloqueadoHasta: null,
+    version: 1,
+    asignacion: new Asignacion(rol, AREA_TI.id, AREA_TI.nombre, new Date('2026-01-01'), null, null),
+    ...resto,
+  });
+}
+
+export class UsuariosEnMemoria implements RepositorioUsuarios {
+  porId = new Map<string, Usuario>();
+  constructor(...usuarios: Usuario[]) {
+    for (const u of usuarios) this.porId.set(u.id, u);
+  }
+  async buscarPorNombreUsuario(nombreUsuario: string) {
+    const clave = nombreUsuario.trim().toLowerCase();
+    return [...this.porId.values()].find((u) => u.nombreUsuario.toLowerCase() === clave) ?? null;
+  }
+  async obtener(id: string) {
+    return this.porId.get(id) ?? null;
+  }
+  async crear(_nuevo: NuevoUsuario): Promise<Usuario> {
+    throw new Error('No se usa en estas pruebas');
+  }
+  async actualizar(usuario: Usuario) {
+    const actual = this.porId.get(usuario.id);
+    if (!actual || actual.version !== usuario.version) throw new ConflictoVersionError();
+    const guardado = Usuario.reconstruir({ ...datosDe(usuario), version: usuario.version + 1 });
+    this.porId.set(usuario.id, guardado);
+    return guardado;
+  }
+  async guardarAcceso(id: string, estado: EstadoAcceso & { hashContrasena?: string }) {
+    const actual = this.porId.get(id)!;
+    this.porId.set(id, actual.con(estado));
+  }
+  async existeAdministrador() {
+    return [...this.porId.values()].some((u) => u.asignacion.rol === 'ADMINISTRADOR_SISTEMA');
+  }
+}
+
+function datosDe(u: Usuario): DatosUsuario {
+  return {
+    id: u.id,
+    nombreUsuario: u.nombreUsuario,
+    nombreCompleto: u.nombreCompleto,
+    hashContrasena: u.hashContrasena,
+    hashContrasenaAsignada: u.hashContrasenaAsignada,
+    debeCambiarContrasena: u.debeCambiarContrasena,
+    estado: u.estado,
+    intentosFallidos: u.intentosFallidos,
+    bloqueadoHasta: u.bloqueadoHasta,
+    version: u.version,
+    asignacion: u.asignacion,
+  };
+}
+
+export class SesionesEnMemoria implements RepositorioSesiones {
+  sesiones: Array<{ sesion: Sesion; tokenHash: Buffer }> = [];
+  tocadas = 0;
+  constructor(private readonly usuarios: UsuariosEnMemoria) {}
+
+  async crear(nueva: NuevaSesion) {
+    const sesion = new Sesion(
+      `0193a5c2-0000-7000-9000-${String(this.sesiones.length + 1).padStart(12, '0')}`,
+      nueva.usuarioId,
+      nueva.creadaEn,
+      nueva.creadaEn,
+      nueva.expiraAbsoluta,
+      null,
+      null,
+    );
+    this.sesiones.push({ sesion, tokenHash: nueva.tokenHash });
+    return sesion;
+  }
+  async buscarPorTokenHash(tokenHash: Buffer): Promise<SesionConUsuario | null> {
+    const fila = this.sesiones.find((s) => s.tokenHash.equals(tokenHash));
+    if (!fila) return null;
+    const usuario = await this.usuarios.obtener(fila.sesion.usuarioId);
+    return usuario ? { sesion: fila.sesion, usuario } : null;
+  }
+  async tocar(id: string, ahora: Date) {
+    this.tocadas += 1;
+    this.reemplazar(
+      id,
+      (s) =>
+        new Sesion(
+          s.id,
+          s.usuarioId,
+          s.creadaEn,
+          ahora,
+          s.expiraAbsoluta,
+          s.cerradaEn,
+          s.motivoCierre,
+        ),
+    );
+  }
+  async cerrar(id: string, motivo: MotivoCierre, ahora: Date) {
+    const fila = this.sesiones.find((s) => s.sesion.id === id);
+    if (!fila || fila.sesion.cerradaEn) return false;
+    this.reemplazar(
+      id,
+      (s) =>
+        new Sesion(
+          s.id,
+          s.usuarioId,
+          s.creadaEn,
+          s.ultimaActividad,
+          s.expiraAbsoluta,
+          ahora,
+          motivo,
+        ),
+    );
+    return true;
+  }
+  async cerrarTodasDelUsuario(
+    usuarioId: string,
+    motivo: MotivoCierre,
+    ahora: Date,
+    excepto?: string,
+  ) {
+    let cerradas = 0;
+    for (const { sesion } of [...this.sesiones]) {
+      if (
+        sesion.usuarioId === usuarioId &&
+        sesion.id !== excepto &&
+        (await this.cerrar(sesion.id, motivo, ahora))
+      ) {
+        cerradas += 1;
+      }
+    }
+    return cerradas;
+  }
+  private reemplazar(id: string, cambio: (s: Sesion) => Sesion) {
+    const fila = this.sesiones.find((s) => s.sesion.id === id);
+    if (fila) fila.sesion = cambio(fila.sesion);
+  }
+  porId(id: string) {
+    return this.sesiones.find((s) => s.sesion.id === id)?.sesion;
+  }
+}

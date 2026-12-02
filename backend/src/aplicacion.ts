@@ -1,0 +1,82 @@
+/**
+ * Composición de la API (T043, T065): une los módulos y registra los middlewares comunes en el
+ * orden de contracts/api-publica-modulos.md. La usan main.ts (con pg-boss, Redis y el servidor)
+ * y las pruebas de integración y de contrato (con la misma composición, sin servidor).
+ *
+ *   helmet → pino-http → JSON → contexto → /salud → CSRF → POST /sesion → autenticación
+ *   → cambio obligatorio de contraseña → rutas de los módulos → 404 → errores
+ */
+import type pg from 'pg';
+import type { Logger } from 'pino';
+import { crearModuloAdministracion } from './modules/administracion/index.js';
+import { crearModuloHistorial } from './modules/historial/index.js';
+import type { Config } from './shared/config.js';
+import { UnidadDeTrabajoPg } from './shared/db/unidad-de-trabajo.js';
+import { crearApp } from './shared/http/app.js';
+import { autenticacion } from './shared/http/autenticacion.middleware.js';
+import { crearRequerirRol } from './shared/http/autorizacion.middleware.js';
+import { cambioContrasenaObligatorio } from './shared/http/cambio-contrasena.middleware.js';
+import { proteccionCsrf } from './shared/http/csrf.middleware.js';
+import { relojDelSistema, type Reloj } from './shared/reloj.js';
+
+export interface DependenciasAplicacion {
+  config: Config;
+  pool: pg.Pool;
+  logger: Logger;
+  reloj?: Reloj;
+}
+
+export async function construirAplicacion(deps: DependenciasAplicacion) {
+  const { config, pool, logger } = deps;
+  const reloj = deps.reloj ?? relojDelSistema;
+  const uow = new UnidadDeTrabajoPg(pool, logger);
+  const historial = crearModuloHistorial({
+    pool,
+    uow,
+    rutaAncla: config.historial.anclaRuta,
+    logger,
+  });
+
+  // FR-015: todo acceso denegado por el rol queda en el historial.
+  const requerirRol = crearRequerirRol(async ({ usuario, metodo, ruta, rolesPermitidos }) => {
+    await historial.registrarEvento({
+      actor: {
+        tipo: 'USUARIO',
+        id: usuario.id,
+        nombreUsuario: usuario.nombreUsuario,
+        rol: usuario.rol,
+        areaId: usuario.areaId,
+        areaNombre: usuario.areaNombre,
+      },
+      accion: 'ACCESO_DENEGADO',
+      entidad: { tipo: 'USUARIO', id: usuario.id, etiqueta: usuario.nombreUsuario },
+      detalle: { metodo, ruta, rolesPermitidos, rolActual: usuario.rol },
+    });
+  }, logger);
+
+  const administracion = await crearModuloAdministracion({
+    pool,
+    uow,
+    historial,
+    reloj,
+    logger,
+    contrasena: config.contrasena,
+    sesion: config.sesion,
+    bloqueo: config.bloqueo,
+    requerirRol,
+  });
+
+  const app = crearApp({
+    logger,
+    configurar(app) {
+      // CSRF una sola vez y de forma global, antes de las rutas (T043, research D2).
+      app.use('/api/v1', proteccionCsrf(config.origenPermitido));
+      app.use('/api/v1', administracion.rutasPublicas);
+      app.use('/api/v1', autenticacion(administracion.verificadorSesion));
+      app.use('/api/v1', cambioContrasenaObligatorio());
+      app.use('/api/v1', administracion.rutas);
+    },
+  });
+
+  return { app, uow, historial, administracion };
+}

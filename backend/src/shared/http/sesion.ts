@@ -18,7 +18,12 @@ export interface UsuarioEnSesion {
   areaId: string;
   areaNombre: string;
   debeCambiarContrasena: boolean;
+  /** Sesión de la petición: la cierra DELETE /sesion y la conserva el cambio de contraseña. */
+  sesionId: string;
 }
+
+/** Cookie de sesión (research D2): HttpOnly, Secure, SameSite=Strict, Path=/ y sin dominio. */
+export const NOMBRE_COOKIE_SESION = '__Host-sesion';
 
 export interface VerificadorSesion {
   /** Aplica inactividad, duración máxima y estado del usuario; `null` si la sesión no vale. */

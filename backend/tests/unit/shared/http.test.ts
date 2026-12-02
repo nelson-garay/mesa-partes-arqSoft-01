@@ -140,6 +140,7 @@ describe('requerirRol', () => {
     areaId: '0193a5c2-0000-7000-8000-0000000000a1',
     areaNombre: 'Mesa de Partes',
     debeCambiarContrasena: false,
+    sesionId: '0193a5c2-0000-7000-9000-000000000001',
   };
   const admin: UsuarioEnSesion = {
     ...operador,

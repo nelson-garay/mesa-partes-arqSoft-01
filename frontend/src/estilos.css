@@ -1,0 +1,168 @@
+/* Estilos base: legibles, con buen contraste y foco visible (personal con nivel básico de computación, SC-006). */
+:root {
+  --color-fondo: #f4f6f8;
+  --color-superficie: #ffffff;
+  --color-texto: #1d2733;
+  --color-secundario: #556270;
+  --color-primario: #0b4f8a;
+  --color-primario-oscuro: #083b67;
+  --color-error: #a4161a;
+  --color-error-fondo: #fdecec;
+  --color-aviso-fondo: #fff6dd;
+  --color-borde: #cfd6de;
+  font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--color-texto);
+  background: var(--color-fondo);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 0 0 0.5rem;
+}
+
+.tarjeta {
+  max-width: 26rem;
+  margin: 4rem auto;
+  padding: 2rem;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: 8px;
+}
+
+.subtitulo,
+.ayuda {
+  color: var(--color-secundario);
+  margin-top: 0;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+label {
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+
+input {
+  font: inherit;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-borde);
+  border-radius: 6px;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.65rem 1rem;
+  margin-top: 1rem;
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  background: var(--color-primario);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--color-primario-oscuro);
+}
+
+button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+button.secundario {
+  color: var(--color-primario);
+  background: transparent;
+  border: 1px solid var(--color-primario);
+}
+
+input:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #f0a500;
+  outline-offset: 2px;
+}
+
+.error {
+  color: var(--color-error);
+  background: var(--color-error-fondo);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0 0;
+}
+
+.error p,
+.error ul {
+  margin: 0;
+}
+
+.aviso {
+  background: var(--color-aviso-fondo);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+.cargando {
+  text-align: center;
+  margin-top: 4rem;
+  color: var(--color-secundario);
+}
+
+.cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1.5rem;
+  background: var(--color-primario);
+  color: #fff;
+}
+
+.cabecera .marca {
+  font-weight: 700;
+}
+
+.cabecera .usuario {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.cabecera button.secundario {
+  margin: 0;
+  color: #fff;
+  border-color: #fff;
+}
+
+.contenido {
+  max-width: 60rem;
+  margin: 2rem auto;
+  padding: 0 1.5rem;
+}
+
+.datos {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+
+.datos dt {
+  font-weight: 600;
+}
+
+.datos dd {
+  margin: 0;
+}

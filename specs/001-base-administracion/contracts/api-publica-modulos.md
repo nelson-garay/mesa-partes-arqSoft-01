@@ -19,6 +19,7 @@ export interface UsuarioEnSesion {
   rol: 'OPERADOR_MESA_PARTES' | 'USUARIO_AREA' | 'DIRECCION_GENERAL' | 'ADMINISTRADOR_SISTEMA';
   areaId: string; areaNombre: string;
   debeCambiarContrasena: boolean;
+  sesionId: string;                     // la cierra DELETE /sesion; la conserva el cambio de contraseña
 }
 export interface VerificadorSesion {
   verificar(token: string): Promise<UsuarioEnSesion | null>;   // aplica inactividad, duración máxima y estado
@@ -87,9 +88,12 @@ export const administracion: {
     condicionesVigentesEn(tipoTramiteId: string, fecha: Date): Promise<CondicionesTipoTramite | null>;
   };
 };
-export function crearModuloAdministracion(deps: { /* pool, uow, redis, historial adapter, config, requerirRol */ }): {
-  rutas: import('express').Router;
-};
+export function crearModuloAdministracion(deps: { /* pool, uow, historial, config, requerirRol */ }): Promise<{
+  rutasPublicas: import('express').Router;   // POST /sesion: antes de `autenticacion`
+  rutas: import('express').Router;           // rutas con sesión: después de `cambioContrasenaObligatorio`
+  verificadorSesion: VerificadorSesion;
+  crearAdministradorInicial(cmd: CrearAdministradorInicialCommand): Promise<{ usuarioId: string; areaId: string }>;
+}>;
 
 export interface CondicionesTipoTramite {
   id: string; tipoTramiteId: string; numeroVersion: number;

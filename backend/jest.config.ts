@@ -28,7 +28,13 @@ const config: Config = {
       // Levantar los contenedores de Testcontainers puede tardar: límite de 120 s por prueba y hook.
       setupFilesAfterEnv: ['<rootDir>/tests/integration/soporte/tiempo-limite.ts'],
     },
-    { ...comun, displayName: 'contract', testMatch: ['<rootDir>/tests/contract/**/*.test.ts'] },
+    {
+      ...comun,
+      displayName: 'contract',
+      testMatch: ['<rootDir>/tests/contract/**/*.test.ts'],
+      // Las pruebas de contrato también levantan PostgreSQL con Testcontainers.
+      setupFilesAfterEnv: ['<rootDir>/tests/integration/soporte/tiempo-limite.ts'],
+    },
   ],
 };
 
