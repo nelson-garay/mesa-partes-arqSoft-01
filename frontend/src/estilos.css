@@ -203,3 +203,123 @@ a:focus-visible {
   display: grid;
   gap: 0.5rem;
 }
+
+/* Gestión de usuarios (T100, T101). */
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+select {
+  font: inherit;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-borde);
+  border-radius: 6px;
+  background: var(--color-superficie);
+}
+
+select:focus-visible {
+  outline: 3px solid #f0a500;
+  outline-offset: 2px;
+}
+
+a.boton {
+  display: inline-block;
+  font-weight: 600;
+  padding: 0.6rem 1rem;
+  border-radius: 6px;
+  color: #fff;
+  background: var(--color-primario);
+  text-decoration: none;
+}
+
+a.boton:hover {
+  background: var(--color-primario-oscuro);
+}
+
+.filtros {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin: 1rem 0;
+}
+
+.filtros > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.filtros label {
+  margin-top: 0;
+}
+
+.filtros button {
+  margin-top: 0;
+}
+
+.tabla {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+}
+
+.tabla th,
+.tabla td {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.tabla th {
+  background: var(--color-fondo);
+}
+
+.paginacion {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.seccion {
+  margin-top: 1.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: 8px;
+}
+
+.seccion h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.5rem;
+}
+
+.seccion form {
+  max-width: 28rem;
+}
+
+.confirmacion {
+  border: 2px solid var(--color-error);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  background: var(--color-aviso-fondo);
+}
+
+.confirmacion p {
+  margin: 0 0 0.5rem;
+}
+
+.confirmacion .acciones {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.confirmacion .acciones button {
+  margin-top: 0;
+}

@@ -1,4 +1,7 @@
-/** PostgresAreaRepository (T041): crear, obtener y listar activas. T107 (US4) lo amplía. */
+/**
+ * PostgresAreaRepository (T041): crear, obtener y listar. US3 agrega la lectura con FOR SHARE
+ * (mientras se asigna un área nadie la desactiva) y el listado por estado; T107 (US4) lo amplía.
+ */
 import type pg from 'pg';
 import { clienteActual } from '../../../shared/db/pool.js';
 import { ReglaNegocioError } from '../../../shared/errores.js';
@@ -33,9 +36,11 @@ export class PostgresAreaRepository implements RepositorioAreas {
     }
   }
 
-  async obtener(id: string): Promise<Area | null> {
+  async obtener(id: string, opciones: { bloquear?: boolean } = {}): Promise<Area | null> {
     const { rows } = await clienteActual(this.pool).query<FilaArea>(
-      `SELECT ${COLUMNAS} FROM administracion.area WHERE id = $1`,
+      `SELECT ${COLUMNAS} FROM administracion.area WHERE id = $1${
+        opciones.bloquear ? ' FOR SHARE' : ''
+      }`,
       [id],
     );
     return rows[0] ? aArea(rows[0]) : null;
@@ -44,6 +49,16 @@ export class PostgresAreaRepository implements RepositorioAreas {
   async listarActivas(): Promise<Area[]> {
     const { rows } = await clienteActual(this.pool).query<FilaArea>(
       `SELECT ${COLUMNAS} FROM administracion.area WHERE estado = 'ACTIVA' ORDER BY nombre`,
+    );
+    return rows.map(aArea);
+  }
+
+  async listar(estado?: EstadoArea): Promise<Area[]> {
+    const { rows } = await clienteActual(this.pool).query<FilaArea>(
+      `SELECT ${COLUMNAS} FROM administracion.area
+        WHERE $1::text IS NULL OR estado = $1
+        ORDER BY nombre_normalizado`,
+      [estado ?? null],
     );
     return rows.map(aArea);
   }

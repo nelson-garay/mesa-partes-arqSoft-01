@@ -129,9 +129,11 @@ test('con el cambio pendiente solo se permite la sesión y el cambio de contrase
     .send({ contrasenaActual: CLAVES.nuevo, contrasenaNueva: CLAVES.elegida });
   expect(cambio.status).toBe(204);
 
-  // La sesión actual sigue y ya no está restringida (la ruta aún no existe: 404).
+  // La sesión actual sigue y ya no la restringe el cambio pendiente: ahora decide su rol
+  // (un operador no gestiona usuarios).
   const despues = await request(entorno.app).get('/api/v1/usuarios').set('Cookie', cookie);
-  expect(despues.status).toBe(404);
+  expect(despues.status).toBe(403);
+  expect(despues.body.codigo).toBe('ACCESO_DENEGADO');
   const sesion = await request(entorno.app).get('/api/v1/sesion').set('Cookie', cookie);
   expect(sesion.body.debeCambiarContrasena).toBe(false);
 

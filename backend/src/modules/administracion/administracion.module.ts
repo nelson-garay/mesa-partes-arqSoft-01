@@ -1,7 +1,8 @@
 /**
- * Raíz de composición del módulo Administración (T043, T065). Crea las implementaciones
+ * Raíz de composición del módulo Administración (T043, T065, T099). Crea las implementaciones
  * concretas (repositorios PostgreSQL, Argon2id, lista de bloqueadas, adaptador del historial) y
- * las inyecta en los casos de uso. Las rutas de usuarios, áreas y catálogo llegan en US3 a US5.
+ * las inyecta en los casos de uso. Rutas: sesión (US1), usuarios (US3) y el listado de áreas que
+ * usa el formulario de usuarios; la gestión de áreas y el catálogo llegan en US4 y US5.
  */
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
@@ -12,8 +13,14 @@ import type { RequerirRol } from '../../shared/http/autorizacion.middleware.js';
 import type { VerificadorSesion } from '../../shared/http/sesion.js';
 import type { Reloj } from '../../shared/reloj.js';
 import type { ModuloHistorial } from '../historial/index.js';
+import { CambiarAsignacionUseCase } from './application/cambiar-asignacion.use-case.js';
 import { CambiarContrasenaUseCase } from './application/cambiar-contrasena.use-case.js';
+import { CambiarEstadoUsuarioUseCase } from './application/cambiar-estado-usuario.use-case.js';
 import { CerrarSesionUseCase } from './application/cerrar-sesion.use-case.js';
+import { ConsultarUsuariosUseCase } from './application/consultar-usuarios.use-case.js';
+import { CrearUsuarioUseCase } from './application/crear-usuario.use-case.js';
+import { EditarUsuarioUseCase } from './application/editar-usuario.use-case.js';
+import { ReasignarContrasenaUseCase } from './application/reasignar-contrasena.use-case.js';
 import {
   CrearAdministradorInicialUseCase,
   type CrearAdministradorInicialCommand,
@@ -28,8 +35,12 @@ import { HistorialAdapter } from './infrastructure/historial.adapter.js';
 import { PostgresAreaRepository } from './infrastructure/postgres-area.repository.js';
 import { PostgresSesionRepository } from './infrastructure/postgres-sesion.repository.js';
 import { PostgresUsuarioRepository } from './infrastructure/postgres-usuario.repository.js';
+import { AreasController } from './presentation/areas.controller.js';
+import { crearRutasAreas } from './presentation/areas.routes.js';
 import { SesionController } from './presentation/sesion.controller.js';
 import { crearRutasSesion } from './presentation/sesion.routes.js';
+import { UsuariosController } from './presentation/usuarios.controller.js';
+import { crearRutasUsuarios } from './presentation/usuarios.routes.js';
 
 export interface DependenciasAdministracion {
   pool: pg.Pool;
@@ -101,12 +112,54 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     reloj: deps.reloj,
   });
 
+  // Gestión de usuarios (T099, US3).
+  const usuariosController = new UsuariosController({
+    consultar: new ConsultarUsuariosUseCase({ usuarios, historial, uow: deps.uow }),
+    crear: new CrearUsuarioUseCase({
+      usuarios,
+      areas,
+      historial,
+      politica,
+      hash,
+      uow: deps.uow,
+      reloj: deps.reloj,
+    }),
+    editar: new EditarUsuarioUseCase({ usuarios, historial, uow: deps.uow }),
+    cambiarAsignacion: new CambiarAsignacionUseCase({
+      usuarios,
+      areas,
+      historial,
+      uow: deps.uow,
+      reloj: deps.reloj,
+    }),
+    cambiarEstado: new CambiarEstadoUsuarioUseCase({
+      usuarios,
+      sesiones,
+      historial,
+      uow: deps.uow,
+      reloj: deps.reloj,
+    }),
+    reasignarContrasena: new ReasignarContrasenaUseCase({
+      usuarios,
+      sesiones,
+      historial,
+      politica,
+      hash,
+      uow: deps.uow,
+      reloj: deps.reloj,
+    }),
+  });
+
   const rutasSesion = crearRutasSesion(
     new SesionController(iniciarSesion, cerrarSesion, cambiarContrasena, historial),
     { limitePorIp: deps.sesion.limitePorIp },
   );
   const rutas = Router();
   rutas.use(rutasSesion.protegidas);
+  // Listar áreas: cualquier usuario autenticado (lo usa el formulario de usuarios).
+  rutas.use(crearRutasAreas(new AreasController(areas)));
+  // Sin `requerirRol` (p. ej., el comando crear-admin-inicial) no hay rutas protegidas por rol.
+  if (deps.requerirRol) rutas.use(crearRutasUsuarios(usuariosController, deps.requerirRol));
 
   const verificadorSesion: VerificadorSesion = {
     verificar: (token) => verificarSesion.verificar(token),

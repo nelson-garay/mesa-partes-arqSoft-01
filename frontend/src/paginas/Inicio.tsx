@@ -9,7 +9,7 @@ import { NOMBRES_DE_ROL } from '../api/sesion';
 import AvisoAlertas from '../componentes/AlertaIntegridad';
 import Cabecera from '../componentes/Cabecera';
 import { useSesion } from '../sesion/contexto';
-import { RUTA_CAMBIO_CONTRASENA, RUTA_VERIFICACION } from '../sesion/Guardas';
+import { RUTA_CAMBIO_CONTRASENA, RUTA_USUARIOS, RUTA_VERIFICACION } from '../sesion/Guardas';
 
 export default function Inicio() {
   const { sesion, recargar } = useSesion();
@@ -33,9 +33,14 @@ export default function Inicio() {
         </dl>
         <ul className="enlaces">
           {usuario.rol === 'ADMINISTRADOR_SISTEMA' && (
-            <li>
-              <Link to={RUTA_VERIFICACION}>Verificar la integridad del historial</Link>
-            </li>
+            <>
+              <li>
+                <Link to={RUTA_USUARIOS}>Gestionar usuarios</Link>
+              </li>
+              <li>
+                <Link to={RUTA_VERIFICACION}>Verificar la integridad del historial</Link>
+              </li>
+            </>
           )}
           <li>
             <Link to={RUTA_CAMBIO_CONTRASENA}>Cambiar mi contraseña</Link>

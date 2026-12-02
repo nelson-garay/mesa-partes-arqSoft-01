@@ -2,9 +2,13 @@
 // (plan, "Estrategia de pruebas": repositorios en memoria, principio de Liskov).
 import type { UnidadDeTrabajo } from '../../../src/shared/db/unidad-de-trabajo.js';
 import type { Reloj } from '../../../src/shared/reloj.js';
-import { ConflictoVersionError } from '../../../src/shared/errores.js';
+import { ConflictoVersionError, ReglaNegocioError } from '../../../src/shared/errores.js';
 import { Area } from '../../../src/modules/administracion/domain/area.js';
-import { Asignacion } from '../../../src/modules/administracion/domain/asignacion.js';
+import type { RepositorioAreas } from '../../../src/modules/administracion/domain/area.repository.js';
+import {
+  Asignacion,
+  type AsignacionRegistrada,
+} from '../../../src/modules/administracion/domain/asignacion.js';
 import type { HashContrasena } from '../../../src/modules/administracion/domain/hash-contrasena.port.js';
 import type { ListaBloqueadas } from '../../../src/modules/administracion/domain/lista-bloqueadas.port.js';
 import type { EstadoAcceso } from '../../../src/modules/administracion/domain/politica-bloqueo.js';
@@ -27,7 +31,11 @@ import {
   type DatosUsuario,
   type NuevoUsuario,
 } from '../../../src/modules/administracion/domain/usuario.js';
-import type { RepositorioUsuarios } from '../../../src/modules/administracion/domain/usuario.repository.js';
+import type {
+  FiltrosUsuarios,
+  PaginaUsuarios,
+  RepositorioUsuarios,
+} from '../../../src/modules/administracion/domain/usuario.repository.js';
 
 export class RelojFijo implements Reloj {
   constructor(public actual = new Date('2026-12-01T14:00:00.000Z')) {}
@@ -131,6 +139,11 @@ export function crearUsuario(datos: Partial<DatosUsuario> & { rol?: Rol } = {}):
 
 export class UsuariosEnMemoria implements RepositorioUsuarios {
   porId = new Map<string, Usuario>();
+  /** Asignaciones cerradas de cada usuario (la vigente está en el usuario). */
+  cerradas = new Map<string, Asignacion[]>();
+  /** Cuántas veces se bloquearon los administradores vigentes (FOR UPDATE). */
+  bloqueosDeAdministradores = 0;
+  private creados = 0;
   constructor(...usuarios: Usuario[]) {
     for (const u of usuarios) this.porId.set(u.id, u);
   }
@@ -141,13 +154,38 @@ export class UsuariosEnMemoria implements RepositorioUsuarios {
   async obtener(id: string) {
     return this.porId.get(id) ?? null;
   }
-  async crear(_nuevo: NuevoUsuario): Promise<Usuario> {
-    throw new Error('No se usa en estas pruebas');
+  async crear(nuevo: NuevoUsuario): Promise<Usuario> {
+    if (await this.buscarPorNombreUsuario(nuevo.nombreUsuario)) {
+      throw new ReglaNegocioError(
+        'Ya existe un usuario con ese nombre de usuario.',
+        'NOMBRE_DUPLICADO',
+      );
+    }
+    this.creados += 1;
+    const usuario = Usuario.reconstruir({
+      id: `0193a5c2-0000-7000-a000-${String(this.creados).padStart(12, '0')}`,
+      nombreUsuario: nuevo.nombreUsuario,
+      nombreCompleto: nuevo.nombreCompleto,
+      hashContrasena: nuevo.hashContrasena,
+      hashContrasenaAsignada: nuevo.hashContrasena,
+      debeCambiarContrasena: true,
+      estado: 'ACTIVO',
+      intentosFallidos: 0,
+      bloqueadoHasta: null,
+      version: 1,
+      asignacion: nuevo.asignacion,
+    });
+    this.porId.set(usuario.id, usuario);
+    return usuario;
   }
   async actualizar(usuario: Usuario) {
     const actual = this.porId.get(usuario.id);
     if (!actual || actual.version !== usuario.version) throw new ConflictoVersionError();
-    const guardado = Usuario.reconstruir({ ...datosDe(usuario), version: usuario.version + 1 });
+    const guardado = Usuario.reconstruir({
+      ...datosDe(usuario),
+      asignacion: actual.asignacion,
+      version: usuario.version + 1,
+    });
     this.porId.set(usuario.id, guardado);
     return guardado;
   }
@@ -155,8 +193,75 @@ export class UsuariosEnMemoria implements RepositorioUsuarios {
     const actual = this.porId.get(id)!;
     this.porId.set(id, actual.con(estado));
   }
+  async guardarContrasenaPropia(id: string, hashContrasena: string) {
+    const actual = this.porId.get(id)!;
+    this.porId.set(
+      id,
+      actual.con({ hashContrasena, hashContrasenaAsignada: null, debeCambiarContrasena: false }),
+    );
+  }
   async existeAdministrador() {
     return [...this.porId.values()].some((u) => u.asignacion.rol === 'ADMINISTRADOR_SISTEMA');
+  }
+  async listar(filtros: FiltrosUsuarios): Promise<PaginaUsuarios> {
+    const todos = [...this.porId.values()]
+      .filter((u) => !filtros.estado || u.estado === filtros.estado)
+      .filter((u) => !filtros.rol || u.asignacion.rol === filtros.rol)
+      .filter((u) => !filtros.areaId || u.asignacion.areaId === filtros.areaId)
+      .sort((a, b) => a.nombreUsuario.localeCompare(b.nombreUsuario));
+    const desde = (filtros.pagina - 1) * filtros.tamanoPagina;
+    return { elementos: todos.slice(desde, desde + filtros.tamanoPagina), total: todos.length };
+  }
+  async historialAsignaciones(usuarioId: string): Promise<AsignacionRegistrada[]> {
+    const usuario = this.porId.get(usuarioId);
+    if (!usuario) return [];
+    return [usuario.asignacion, ...(this.cerradas.get(usuarioId) ?? []).toReversed()].map(
+      (asignacion) => ({ asignacion, registradaPorNombreUsuario: null }),
+    );
+  }
+  async asignacionVigenteEn(usuarioId: string, fecha: Date) {
+    const usuario = this.porId.get(usuarioId);
+    if (!usuario) return null;
+    return (
+      [usuario.asignacion, ...(this.cerradas.get(usuarioId) ?? [])].find((a) =>
+        a.vigenteEn(fecha),
+      ) ?? null
+    );
+  }
+  async cambiarAsignacion(usuarioId: string, cambio: { cerrada: Asignacion; nueva: Asignacion }) {
+    const usuario = this.porId.get(usuarioId)!;
+    this.cerradas.set(usuarioId, [...(this.cerradas.get(usuarioId) ?? []), cambio.cerrada]);
+    this.porId.set(
+      usuarioId,
+      Usuario.reconstruir({ ...datosDe(usuario), asignacion: cambio.nueva }),
+    );
+  }
+  async contarAdministradoresActivos() {
+    this.bloqueosDeAdministradores += 1;
+    return [...this.porId.values()].filter(
+      (u) => u.activo && u.asignacion.rol === 'ADMINISTRADOR_SISTEMA',
+    ).length;
+  }
+}
+
+export class AreasEnMemoria implements RepositorioAreas {
+  porId = new Map<string, Area>();
+  constructor(...areas: Area[]) {
+    for (const a of areas) this.porId.set(a.id, a);
+  }
+  async crear(nombre: string): Promise<Area> {
+    const area = new Area(`0193a5c2-0000-7000-b000-${this.porId.size}`, nombre, 'ACTIVA', 1);
+    this.porId.set(area.id, area);
+    return area;
+  }
+  async obtener(id: string) {
+    return this.porId.get(id) ?? null;
+  }
+  async listar(estado?: 'ACTIVA' | 'DESACTIVADA') {
+    return [...this.porId.values()].filter((a) => !estado || a.estado === estado);
+  }
+  async listarActivas() {
+    return this.listar('ACTIVA');
   }
 }
 

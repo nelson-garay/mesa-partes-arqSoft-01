@@ -56,7 +56,8 @@ export function hashArgon2(clave: string): string {
 
 /**
  * Crea un Administrador del sistema sin cambio de contraseña pendiente, en el área del
- * administrador inicial. La gestión de usuarios llega con US3; mientras tanto se inserta por SQL.
+ * administrador inicial. Se inserta por SQL para preparar datos: así cada prueba tiene su propio
+ * administrador sin depender del cambio de contraseña ni del bloqueo de las demás.
  */
 export function crearAdministrador(usuario: string, nombre: string, clave: string, areaDe: string) {
   const hash = hashArgon2(clave);

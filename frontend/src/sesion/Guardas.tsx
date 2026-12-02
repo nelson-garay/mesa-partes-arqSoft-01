@@ -13,6 +13,8 @@ import { useSesion } from './contexto';
 export const RUTA_INICIO_SESION = '/iniciar-sesion';
 export const RUTA_CAMBIO_CONTRASENA = '/cambiar-contrasena';
 export const RUTA_VERIFICACION = '/historial/verificacion';
+/** Sin guarda de rol: el servidor responde 403 y registra el intento (FR-015). */
+export const RUTA_USUARIOS = '/administracion/usuarios';
 
 function Cargando() {
   return (

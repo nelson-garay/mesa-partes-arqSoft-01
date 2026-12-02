@@ -101,7 +101,7 @@ export interface UsuarioDePrueba {
   estado?: 'ACTIVO' | 'DESACTIVADO';
 }
 
-/** Inserta un usuario directamente (la gestión de usuarios llega con US3). */
+/** Inserta un usuario directamente por SQL, para preparar datos sin pasar por la API. */
 export async function crearUsuarioDePrueba(
   base: BaseDePruebas,
   u: UsuarioDePrueba,

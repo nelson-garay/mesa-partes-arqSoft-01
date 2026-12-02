@@ -49,13 +49,8 @@ export class CambiarContrasenaUseCase {
     const nuevoHash = await this.d.hash.calcular(cmd.contrasenaNueva);
 
     await this.d.uow.ejecutar(async () => {
-      await this.d.usuarios.actualizar(
-        usuario.con({
-          hashContrasena: nuevoHash,
-          hashContrasenaAsignada: null,
-          debeCambiarContrasena: false,
-        }),
-      );
+      // Sin cambiar la versión: no invalida la ficha que un administrador tenga abierta (D6).
+      await this.d.usuarios.guardarContrasenaPropia(usuario.id, nuevoHash);
       const sesionesCerradas = await this.d.sesiones.cerrarTodasDelUsuario(
         usuario.id,
         'CONTRASENA_CAMBIADA',
