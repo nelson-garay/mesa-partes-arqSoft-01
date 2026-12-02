@@ -1,0 +1,138 @@
+# Sistema de Gestión Documentaria – Mesa de Partes (ADR-007, C4 nivel 2).
+# 5 servicios en una red interna; solo Caddy publica los puertos 80 y 443 (T012).
+#
+#   cp .env.example .env    # completar los secretos
+#   docker compose up -d --build
+
+name: mesa-partes
+
+x-comun: &comun
+  restart: unless-stopped
+  networks: [interna]
+
+services:
+  postgres:
+    <<: *comun
+    image: postgres:18
+    environment:
+      TZ: America/Lima
+      PGTZ: America/Lima
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${DB_NOMBRE:-mesa_partes}
+      # Solo los usa postgres/initdb/01-roles.sh la primera vez (volumen vacío).
+      DB_MIGRADOR_PASSWORD: ${DB_MIGRADOR_PASSWORD:?Falta DB_MIGRADOR_PASSWORD en .env}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Falta DB_APP_PASSWORD en .env}
+    volumes:
+      # PostgreSQL 18: el volumen se monta en /var/lib/postgresql (no en .../data).
+      - pg-datos:/var/lib/postgresql
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  redis:
+    <<: *comun
+    image: redis:8
+    environment:
+      TZ: America/Lima
+    volumes:
+      - redis-datos:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    <<: *comun
+    build: ./backend
+    # Cada variable se pasa explícitamente con su valor por defecto, para que un --env-file
+    # adicional (p. ej., perf/.env.k6) también llegue al contenedor (T012).
+    environment:
+      TZ: America/Lima
+      NODE_ENV: production
+      DB_SERVIDOR: ${DB_SERVIDOR:-postgres}
+      DB_PUERTO: ${DB_PUERTO:-5432}
+      DB_NOMBRE: ${DB_NOMBRE:-mesa_partes}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Falta DB_APP_PASSWORD en .env}
+      DB_MIGRADOR_PASSWORD: ${DB_MIGRADOR_PASSWORD:?Falta DB_MIGRADOR_PASSWORD en .env}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      SESION_INACTIVIDAD_MINUTOS: ${SESION_INACTIVIDAD_MINUTOS:-30}
+      SESION_DURACION_MAXIMA_HORAS: ${SESION_DURACION_MAXIMA_HORAS:-12}
+      RATE_LIMIT_SESION: ${RATE_LIMIT_SESION:-30}
+      BLOQUEO_INTENTOS: ${BLOQUEO_INTENTOS:-5}
+      BLOQUEO_MINUTOS: ${BLOQUEO_MINUTOS:-15}
+      CONTRASENA_MINIMO: ${CONTRASENA_MINIMO:-15}
+      ARGON2_MEMORIA_KIB: ${ARGON2_MEMORIA_KIB:-19456}
+      ARGON2_ITERACIONES: ${ARGON2_ITERACIONES:-2}
+      HISTORIAL_VERIFICACION_CRON: ${HISTORIAL_VERIFICACION_CRON:-0 2 * * *}
+      HISTORIAL_ANCLA_RUTA: ${HISTORIAL_ANCLA_RUTA:-/datos/historial/anclas.log}
+      DOMINIO: ${DOMINIO:-localhost}
+      ORIGEN_PERMITIDO: ${ORIGEN_PERMITIDO:-https://${DOMINIO:-localhost}}
+      # Solo para la prueba k6 (T127); en producción vale 0.
+      PERF_SIEMBRA: ${PERF_SIEMBRA:-0}
+    volumes:
+      - archivos:/datos
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/v1/salud').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 40s
+
+  frontend:
+    <<: *comun
+    build: ./frontend
+    environment:
+      TZ: America/Lima
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:80/']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    <<: *comun
+    image: caddy:2
+    environment:
+      TZ: America/Lima
+      DOMINIO: ${DOMINIO:-localhost}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-datos:/data
+    depends_on:
+      backend:
+        condition: service_started
+      frontend:
+        condition: service_started
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:2019/config/']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+networks:
+  interna:
+    driver: bridge
+
+volumes:
+  pg-datos:
+  redis-datos:
+  archivos: # ancla del historial y, más adelante, documentos adjuntos
+  caddy-datos:

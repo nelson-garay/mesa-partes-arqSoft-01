@@ -1,0 +1,218 @@
+# Integración continua (T014, Principio VII y puertas 1, 3 y 5 de la constitución).
+# Un cambio con la CI en rojo no se integra a main.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '26'
+
+jobs:
+  # 1. Tipos, estilo, reglas de dependencia y pruebas unitarias (backend y frontend).
+  calidad:
+    name: Calidad y pruebas unitarias
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        working-directory: backend
+        run: npm ci
+      - name: Instalar dependencias del frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Backend · tipos
+        working-directory: backend
+        run: npm run typecheck
+      - name: Backend · lint
+        working-directory: backend
+        run: npm run lint
+      - name: Backend · formato
+        working-directory: backend
+        run: npx prettier --check .
+      - name: Backend · reglas de dependencia
+        working-directory: backend
+        run: npm run depcruise
+      - name: Backend · pruebas unitarias
+        working-directory: backend
+        run: npm run test:unit
+
+      - name: Frontend · tipos
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Frontend · lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Frontend · formato
+        working-directory: frontend
+        run: npx prettier --check .
+      - name: Frontend · pruebas de componentes
+        working-directory: frontend
+        run: npm test
+
+  # 2. Pruebas de integración y de contrato con PostgreSQL 18 y Redis 8 reales (Testcontainers).
+  integracion:
+    name: Integración y contrato
+    runs-on: ubuntu-latest
+    needs: calidad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Instalar dependencias
+        working-directory: backend
+        run: npm ci
+      - name: Pruebas de integración
+        working-directory: backend
+        run: npm run test:integration
+      - name: Pruebas de contrato
+        working-directory: backend
+        run: npm run test:contract
+
+  # 3. Construcción de imágenes y pruebas end-to-end con Playwright contra Docker Compose.
+  e2e:
+    name: Imágenes y end-to-end
+    runs-on: ubuntu-latest
+    needs: calidad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Crear .env con secretos aleatorios (solo para esta ejecución)
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+          sed -i "s/^DB_APP_PASSWORD=$/DB_APP_PASSWORD=$(openssl rand -hex 24)/" .env
+          sed -i "s/^DB_MIGRADOR_PASSWORD=$/DB_MIGRADOR_PASSWORD=$(openssl rand -hex 24)/" .env
+
+      - name: Validar docker-compose.yml
+        run: docker compose config --quiet
+      - name: Construir imágenes
+        run: docker compose build
+
+      - name: Comprobar si hay pruebas end-to-end
+        id: hay-e2e
+        run: |
+          if ls e2e/*.spec.ts >/dev/null 2>&1; then echo "si=true" >> "$GITHUB_OUTPUT"; else echo "si=false" >> "$GITHUB_OUTPUT"; echo "Todavía no hay pruebas end-to-end; se omite Playwright."; fi
+
+      - name: Levantar el sistema
+        if: steps.hay-e2e.outputs.si == 'true'
+        run: docker compose up -d --wait --wait-timeout 180
+      - name: Instalar Playwright
+        if: steps.hay-e2e.outputs.si == 'true'
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Pruebas end-to-end
+        if: steps.hay-e2e.outputs.si == 'true'
+        working-directory: e2e
+        run: npm test
+      # Evidencia (Principio VII): capturas y videos de cada prueba, aprobada o no, y el informe
+      # HTML que los muestra junto a cada paso. Se publican siempre, no solo si algo falla.
+      - name: Evidencia · capturas y videos de las pruebas end-to-end
+        if: always() && steps.hay-e2e.outputs.si == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-e2e-capturas-y-videos
+          path: e2e/test-results/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Evidencia · informe HTML de Playwright
+        if: always() && steps.hay-e2e.outputs.si == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-e2e-informe-html
+          path: e2e/playwright-report/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Registros de los contenedores
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+      - name: Bajar el sistema
+        if: always()
+        run: docker compose down -v
+
+  # 4. Ningún secreto en el repositorio (puerta 3).
+  secretos:
+    name: Búsqueda de secretos (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "${{ github.workspace }}:/repo" \
+            ghcr.io/gitleaks/gitleaks:latest git --redact --verbose /repo
+
+  # 5. Rendimiento con k6 (puerta 5): solo a pedido y antes de cada entrega.
+  rendimiento:
+    name: Rendimiento (k6)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    needs: [integracion, e2e]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar si hay pruebas k6
+        id: hay-k6
+        run: |
+          if ls perf/*.k6.js >/dev/null 2>&1; then echo "si=true" >> "$GITHUB_OUTPUT"; else echo "si=false" >> "$GITHUB_OUTPUT"; echo "Todavía no hay pruebas k6; se omite."; fi
+      - name: Crear .env con secretos aleatorios
+        if: steps.hay-k6.outputs.si == 'true'
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+          sed -i "s/^DB_APP_PASSWORD=$/DB_APP_PASSWORD=$(openssl rand -hex 24)/" .env
+          sed -i "s/^DB_MIGRADOR_PASSWORD=$/DB_MIGRADOR_PASSWORD=$(openssl rand -hex 24)/" .env
+      - name: Levantar el sistema con el entorno de la prueba (RATE_LIMIT_SESION elevado)
+        if: steps.hay-k6.outputs.si == 'true'
+        run: docker compose --env-file .env --env-file perf/.env.k6 up -d --build --wait --wait-timeout 180
+      - name: Sembrar usuarios de prueba (T127)
+        if: steps.hay-k6.outputs.si == 'true'
+        run: docker compose exec -T backend npm run --silent sembrar-perf > perf/credenciales.json
+      - uses: grafana/setup-k6-action@v1
+        if: steps.hay-k6.outputs.si == 'true'
+      - name: k6 · inicio de sesión
+        if: steps.hay-k6.outputs.si == 'true' && hashFiles('perf/inicio-sesion.k6.js') != ''
+        run: k6 run --summary-export perf/resumen-inicio-sesion.json perf/inicio-sesion.k6.js
+      - name: k6 · administración
+        if: steps.hay-k6.outputs.si == 'true' && hashFiles('perf/administracion.k6.js') != ''
+        run: k6 run --summary-export perf/resumen-administracion.json perf/administracion.k6.js
+      - name: Evidencia · resúmenes de k6
+        if: always() && steps.hay-k6.outputs.si == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-k6
+          path: perf/resumen-*.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Bajar el sistema
+        if: always() && steps.hay-k6.outputs.si == 'true'
+        run: docker compose down -v

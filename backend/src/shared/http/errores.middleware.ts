@@ -1,0 +1,113 @@
+/**
+ * Traducción de errores a problem+json (T036, RFC 9457; contracts/openapi.yaml › Problema).
+ * Los errores inesperados responden 500 sin revelar su mensaje y se registran en el log.
+ */
+import type { ErrorRequestHandler, Response } from 'express';
+import type { Logger } from 'pino';
+import {
+  AccesoDenegadoError,
+  ConflictoVersionError,
+  ContrasenaRechazadaError,
+  DatosInvalidosError,
+  ErrorDelSistema,
+  FaltaIfMatchError,
+  NoAutenticadoError,
+  NoEncontradoError,
+  ReglaNegocioError,
+} from '../errores.js';
+
+const TITULOS: Record<number, string> = {
+  400: 'Entrada inválida',
+  401: 'No autenticado',
+  403: 'Acceso denegado',
+  404: 'No encontrado',
+  409: 'Conflicto con una regla de negocio',
+  412: 'El registro fue modificado',
+  413: 'La petición es demasiado grande',
+  422: 'Contraseña rechazada',
+  428: 'Falta la versión del registro',
+  429: 'Demasiadas peticiones',
+  500: 'Error interno',
+};
+
+export function responderProblema(
+  res: Response,
+  status: number,
+  codigo: string,
+  detail: string,
+  extra: Record<string, unknown> = {},
+): void {
+  res
+    .status(status)
+    .type('application/problem+json')
+    .json({
+      type: `urn:mesa-partes:problema:${codigo.toLowerCase()}`,
+      title: TITULOS[status] ?? 'Error',
+      status,
+      detail,
+      codigo,
+      ...extra,
+    });
+}
+
+function estadoHttp(error: ErrorDelSistema): number {
+  if (error instanceof DatosInvalidosError) return 400;
+  if (error instanceof NoAutenticadoError) return 401;
+  if (error instanceof AccesoDenegadoError) return 403;
+  if (error instanceof NoEncontradoError) return 404;
+  if (error instanceof ReglaNegocioError) return 409;
+  if (error instanceof ConflictoVersionError) return 412;
+  if (error instanceof ContrasenaRechazadaError) return 422;
+  if (error instanceof FaltaIfMatchError) return 428;
+  return 500;
+}
+
+export function manejadorErrores(logger?: Pick<Logger, 'error'>): ErrorRequestHandler {
+  return (error: unknown, _req, res, next) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+
+    if (error instanceof ErrorDelSistema) {
+      const extra: Record<string, unknown> = {};
+      if (error instanceof DatosInvalidosError) extra.errores = error.errores;
+      if (error instanceof ContrasenaRechazadaError) {
+        extra.motivos = error.motivos;
+        extra.minimo = error.minimo;
+      }
+      if (error instanceof ReglaNegocioError && error.detalle) extra.detalle = error.detalle;
+      responderProblema(res, estadoHttp(error), error.codigo, error.message, extra);
+      return;
+    }
+
+    // Errores de express.json(): JSON mal formado o cuerpo demasiado grande.
+    const conEstado = error as { status?: number; type?: string };
+    if (conEstado.type === 'entity.parse.failed') {
+      responderProblema(
+        res,
+        400,
+        'ENTRADA_INVALIDA',
+        'El cuerpo de la petición no es un JSON válido.',
+      );
+      return;
+    }
+    if (conEstado.type === 'entity.too.large') {
+      responderProblema(
+        res,
+        413,
+        'PETICION_MUY_GRANDE',
+        'El cuerpo de la petición es demasiado grande.',
+      );
+      return;
+    }
+
+    logger?.error({ err: error }, 'Error no controlado');
+    responderProblema(
+      res,
+      500,
+      'ERROR_INTERNO',
+      'Ocurrió un error inesperado. Intente nuevamente.',
+    );
+  };
+}

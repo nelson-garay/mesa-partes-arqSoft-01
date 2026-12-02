@@ -1,0 +1,875 @@
+openapi: 3.1.0
+info:
+  title: Mesa de Partes – Base y administración
+  version: 1.0.0
+  description: |
+    Contrato de la funcionalidad 001-base-administracion (ADR-009).
+    Todas las rutas internas requieren la cookie de sesión `__Host-sesion`, salvo `POST /sesion`.
+    Toda petición que modifica datos debe enviar `X-Requested-With: mesa-partes` (protección CSRF).
+    Los errores usan application/problem+json (RFC 9457) con mensajes en español.
+servers:
+  - url: /api/v1
+security:
+  - cookieSesion: []
+
+tags:
+  - name: Sesión
+  - name: Usuarios
+  - name: Áreas
+  - name: Tipos de trámite
+  - name: Historial
+
+paths:
+  /sesion:
+    post:
+      tags: [Sesión]
+      summary: Iniciar sesión (FR-001, FR-004, FR-006, FR-007)
+      security: []
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombreUsuario, contrasena]
+              properties:
+                nombreUsuario: { type: string, minLength: 1, maxLength: 50 }
+                contrasena: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Sesión iniciada. Se envía la cookie `__Host-sesion` (HttpOnly, Secure, SameSite=Strict).
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SesionActual' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401':
+          description: >
+            Credenciales inválidas, usuario desactivado o cuenta bloqueada.
+            El mensaje es siempre el mismo (FR-006).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticiones' }
+    get:
+      tags: [Sesión]
+      summary: Obtener la sesión actual
+      responses:
+        '200':
+          description: Sesión vigente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SesionActual' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+    delete:
+      tags: [Sesión]
+      summary: Cerrar sesión (FR-002)
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      responses:
+        '204': { description: Sesión cerrada y cookie eliminada }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+
+  /sesion/contrasena:
+    put:
+      tags: [Sesión]
+      summary: Cambiar la propia contraseña (FR-032, FR-033)
+      description: >
+        Es obligatorio si `debeCambiarContrasena` es verdadero. Mientras no se cambie, cualquier
+        otra ruta responde 403 con `codigo = CAMBIO_CONTRASENA_REQUERIDO`. Al cambiarla se cierran
+        las demás sesiones del usuario.
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contrasenaActual, contrasenaNueva]
+              properties:
+                contrasenaActual: { type: string, maxLength: 128 }
+                contrasenaNueva: { type: string, maxLength: 128 }
+      responses:
+        '204': { description: Contraseña cambiada }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '422': { $ref: '#/components/responses/ContrasenaRechazada' }
+
+  /usuarios:
+    get:
+      tags: [Usuarios]
+      summary: Listar usuarios (solo el Administrador del sistema)
+      parameters:
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoUsuario' } }
+        - { name: rol, in: query, schema: { $ref: '#/components/schemas/Rol' } }
+        - { name: areaId, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, description: Busca en el usuario o el nombre, schema: { type: string, maxLength: 100 } }
+        - { $ref: '#/components/parameters/Pagina' }
+        - { $ref: '#/components/parameters/TamanoPagina' }
+      responses:
+        '200':
+          description: Página de usuarios
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elementos, total]
+                properties:
+                  elementos: { type: array, items: { $ref: '#/components/schemas/Usuario' } }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+    post:
+      tags: [Usuarios]
+      summary: Crear usuario (FR-009, FR-010)
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombreUsuario, nombreCompleto, rol, areaId, contrasenaInicial]
+              properties:
+                nombreUsuario: { type: string, pattern: '^[A-Za-z0-9._-]{3,50}$' }
+                nombreCompleto: { type: string, minLength: 3, maxLength: 150 }
+                rol: { $ref: '#/components/schemas/Rol' }
+                areaId: { type: string, format: uuid }
+                contrasenaInicial: { type: string, maxLength: 128 }
+      responses:
+        '201':
+          description: Usuario creado (activo, debe cambiar su contraseña)
+          headers:
+            ETag: { schema: { type: string } }
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/ContrasenaRechazada' }
+
+  /usuarios/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Usuarios]
+      summary: Obtener usuario
+      responses:
+        '200':
+          description: Usuario
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    patch:
+      tags: [Usuarios]
+      summary: Editar los datos del usuario (FR-009)
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                nombreCompleto: { type: string, minLength: 3, maxLength: 150 }
+      responses:
+        '200':
+          description: Usuario actualizado
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '412': { $ref: '#/components/responses/RegistroModificado' }
+        '428': { $ref: '#/components/responses/FaltaIfMatch' }
+
+  /usuarios/{id}/asignacion:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Usuarios]
+      summary: Cambiar el rol y/o el área (FR-012, FR-016)
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rol, areaId]
+              properties:
+                rol: { $ref: '#/components/schemas/Rol' }
+                areaId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Asignación cambiada; rige desde ahora
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '412': { $ref: '#/components/responses/RegistroModificado' }
+        '428': { $ref: '#/components/responses/FaltaIfMatch' }
+
+  /usuarios/{id}/asignaciones:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Usuarios]
+      summary: Historial de asignaciones del usuario (SC-008)
+      responses:
+        '200':
+          description: Asignaciones ordenadas de la más reciente a la más antigua
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Asignacion' } }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /usuarios/{id}/estado:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Usuarios]
+      summary: Activar o desactivar usuario (FR-008, FR-016)
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { $ref: '#/components/schemas/EstadoUsuario' }
+      responses:
+        '200':
+          description: Estado cambiado (al desactivar se cierran sus sesiones)
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: Es el último administrador activo o el administrador intenta desactivarse a sí mismo
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '412': { $ref: '#/components/responses/RegistroModificado' }
+        '428': { $ref: '#/components/responses/FaltaIfMatch' }
+
+  /usuarios/{id}/contrasena:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Usuarios]
+      summary: Reasignar la contraseña (el administrador; FR-032, FR-033)
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contrasenaNueva]
+              properties:
+                contrasenaNueva: { type: string, maxLength: 128 }
+      responses:
+        '204': { description: Contraseña reasignada; el usuario deberá cambiarla y sus sesiones se cierran }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '412': { $ref: '#/components/responses/RegistroModificado' }
+        '422': { $ref: '#/components/responses/ContrasenaRechazada' }
+        '428': { $ref: '#/components/responses/FaltaIfMatch' }
+
+  /areas:
+    get:
+      tags: [Áreas]
+      summary: Listar áreas
+      description: Cualquier usuario autenticado puede listarlas; las modificaciones son solo del administrador.
+      parameters:
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoArea' } }
+      responses:
+        '200':
+          description: Áreas
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Area' } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+    post:
+      tags: [Áreas]
+      summary: Registrar área (FR-017, FR-018)
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre]
+              properties:
+                nombre: { type: string, minLength: 3, maxLength: 120 }
+      responses:
+        '201':
+          description: Área creada (activa)
+          headers: { ETag: { schema: { type: string } }, Location: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Area' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+
+  /areas/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Áreas]
+      summary: Obtener área
+      responses:
+        '200':
+          description: Área
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Area' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    patch:
+      tags: [Áreas]
+      summary: Editar área
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre]
+              properties:
+                nombre: { type: string, minLength: 3, maxLength: 120 }
+      responses:
+        '200':
+          description: Área actualizada
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Area' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '412': { $ref: '#/components/responses/RegistroModificado' }
+        '428': { $ref: '#/components/responses/FaltaIfMatch' }
+
+  /areas/{id}/estado:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Áreas]
+      summary: Activar o desactivar área (FR-019, FR-020)
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { $ref: '#/components/schemas/EstadoArea' }
+      responses:
+        '200':
+          description: Estado cambiado
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Area' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: El área está en uso; `detalle` informa cuántos usuarios activos y cuántos tipos de trámite activos la usan, sin nombres (FR-020, minimización de datos)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemaAreaEnUso' }
+        '412': { $ref: '#/components/responses/RegistroModificado' }
+        '428': { $ref: '#/components/responses/FaltaIfMatch' }
+
+  /tipos-tramite:
+    get:
+      tags: [Tipos de trámite]
+      summary: Listar tipos de trámite con su condición vigente (solo el administrador)
+      parameters:
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoTipoTramite' } }
+        - { name: areaDestinoId, in: query, description: 'Solo los tipos cuya condición vigente tiene esta área como destino (FR-020)', schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Tipos de trámite
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TipoTramite' } }
+        '403': { $ref: '#/components/responses/Prohibido' }
+    post:
+      tags: [Tipos de trámite]
+      summary: Registrar tipo de trámite (FR-021, FR-022)
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [nombre]
+                  properties:
+                    nombre: { type: string, minLength: 3, maxLength: 200 }
+                - { $ref: '#/components/schemas/CondicionesEntrada' }
+      responses:
+        '201':
+          description: Tipo creado (activo) con su versión 1 de condiciones
+          headers: { ETag: { schema: { type: string } }, Location: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TipoTramite' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+
+  /tipos-tramite/ofrecibles:
+    get:
+      tags: [Tipos de trámite]
+      summary: Tipos que se ofrecerán al presentar un trámite (FR-025)
+      description: >
+        Solo los activos cuya área destino está activa. En esta funcionalidad requiere sesión;
+        la exposición pública al administrado se decide en la spec de Recepción.
+      responses:
+        '200':
+          description: Tipos ofrecibles
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TipoTramite' } }
+
+  /tipos-tramite/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Tipos de trámite]
+      summary: Obtener tipo de trámite con su condición vigente
+      responses:
+        '200':
+          description: Tipo de trámite
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TipoTramite' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    patch:
+      tags: [Tipos de trámite]
+      summary: Cambiar el nombre (no crea una versión de condiciones)
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre]
+              properties:
+                nombre: { type: string, minLength: 3, maxLength: 200 }
+      responses:
+        '200':
+          description: Actualizado
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TipoTramite' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '412': { $ref: '#/components/responses/RegistroModificado' }
+        '428': { $ref: '#/components/responses/FaltaIfMatch' }
+
+  /tipos-tramite/{id}/condiciones:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Tipos de trámite]
+      summary: Versiones de condiciones (FR-023, SC-008)
+      parameters:
+        - name: vigenteEn
+          in: query
+          description: Si se indica, devuelve solo la versión vigente en esa fecha y hora
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Versiones, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Condiciones' } }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [Tipos de trámite]
+      summary: Registrar nuevas condiciones; rigen desde ahora (FR-023, FR-024)
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CondicionesEntrada' }
+      responses:
+        '200':
+          description: Nueva versión vigente
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TipoTramite' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '412': { $ref: '#/components/responses/RegistroModificado' }
+        '428': { $ref: '#/components/responses/FaltaIfMatch' }
+
+  /tipos-tramite/{id}/estado:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Tipos de trámite]
+      summary: Activar o desactivar tipo de trámite
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { $ref: '#/components/schemas/EstadoTipoTramite' }
+      responses:
+        '200':
+          description: Estado cambiado
+          headers: { ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TipoTramite' }
+        '409':
+          description: No se puede activar porque su área destino está desactivada
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '412': { $ref: '#/components/responses/RegistroModificado' }
+        '428': { $ref: '#/components/responses/FaltaIfMatch' }
+
+  /historial/verificaciones:
+    post:
+      tags: [Historial]
+      summary: Solicitar una verificación de integridad a pedido (FR-029)
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      responses:
+        '202':
+          description: Verificación encolada
+          headers: { Location: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Verificacion' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409':
+          description: Ya hay una verificación en curso
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+  /historial/verificaciones/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Historial]
+      summary: Consultar el estado y el resultado de una verificación
+      responses:
+        '200':
+          description: Verificación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Verificacion' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /historial/alertas/{id}/revision:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Historial]
+      summary: Marcar una alerta de integridad como revisada
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      responses:
+        '204': { description: Alerta revisada (se registra el evento ALERTA_INTEGRIDAD_REVISADA) }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: __Host-sesion
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag recibido en la lectura (bloqueo optimista, research D6)
+      schema: { type: string }
+    XRequestedWith:
+      name: X-Requested-With
+      in: header
+      required: true
+      schema: { type: string, const: mesa-partes }
+    Pagina:
+      name: pagina
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    TamanoPagina:
+      name: tamanoPagina
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    EntradaInvalida:
+      description: La entrada no cumple el esquema
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NoAutenticado:
+      description: No hay una sesión válida
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    Prohibido:
+      description: >
+        El rol no permite la operación, falta la protección CSRF o se debe cambiar la contraseña
+        (`codigo = CAMBIO_CONTRASENA_REQUERIDO`). El intento se registra (FR-015).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NoEncontrado:
+      description: El recurso no existe
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    Conflicto:
+      description: Se viola una regla de negocio (nombre duplicado, área desactivada, último administrador, etc.)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    RegistroModificado:
+      description: Otro administrador modificó el registro (`codigo = REGISTRO_MODIFICADO`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    FaltaIfMatch:
+      description: Falta la cabecera If-Match
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ContrasenaRechazada:
+      description: La contraseña no cumple FR-033
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemaContrasena' }
+    DemasiadasPeticiones:
+      description: Se superó el límite de intentos por IP
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+
+  schemas:
+    Rol:
+      type: string
+      enum: [OPERADOR_MESA_PARTES, USUARIO_AREA, DIRECCION_GENERAL, ADMINISTRADOR_SISTEMA]
+    EstadoUsuario: { type: string, enum: [ACTIVO, DESACTIVADO] }
+    EstadoArea: { type: string, enum: [ACTIVA, DESACTIVADA] }
+    EstadoTipoTramite: { type: string, enum: [ACTIVO, DESACTIVADO] }
+
+    AreaResumen:
+      type: object
+      required: [id, nombre]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+
+    SesionActual:
+      type: object
+      required: [usuario, debeCambiarContrasena]
+      properties:
+        usuario:
+          type: object
+          required: [id, nombreUsuario, nombreCompleto, rol, area]
+          properties:
+            id: { type: string, format: uuid }
+            nombreUsuario: { type: string }
+            nombreCompleto: { type: string }
+            rol: { $ref: '#/components/schemas/Rol' }
+            area: { $ref: '#/components/schemas/AreaResumen' }
+        debeCambiarContrasena: { type: boolean }
+        alertasIntegridad:
+          description: Solo para el Administrador del sistema; alertas sin revisar (FR-029)
+          type: array
+          items: { $ref: '#/components/schemas/AlertaIntegridad' }
+
+    Usuario:
+      type: object
+      required: [id, nombreUsuario, nombreCompleto, rol, area, estado, debeCambiarContrasena, bloqueadoHasta, version]
+      properties:
+        id: { type: string, format: uuid }
+        nombreUsuario: { type: string }
+        nombreCompleto: { type: string }
+        rol: { $ref: '#/components/schemas/Rol' }
+        area: { $ref: '#/components/schemas/AreaResumen' }
+        estado: { $ref: '#/components/schemas/EstadoUsuario' }
+        debeCambiarContrasena: { type: boolean }
+        bloqueadoHasta: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+
+    Asignacion:
+      type: object
+      required: [rol, area, vigenteDesde, vigenteHasta, registradaPor]
+      properties:
+        rol: { $ref: '#/components/schemas/Rol' }
+        area: { $ref: '#/components/schemas/AreaResumen' }
+        vigenteDesde: { type: string, format: date-time }
+        vigenteHasta: { type: [string, 'null'], format: date-time }
+        registradaPor: { type: [string, 'null'], description: Nombre de usuario, o null si fue SISTEMA }
+
+    Area:
+      type: object
+      required: [id, nombre, estado, version]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        estado: { $ref: '#/components/schemas/EstadoArea' }
+        version: { type: integer }
+
+    CondicionesEntrada:
+      type: object
+      required: [requisitos, costo, plazoDiasHabiles, areaDestinoId]
+      properties:
+        requisitos:
+          description: Cero o más requisitos (FR-022)
+          type: array
+          maxItems: 50
+          items: { type: string, minLength: 1, maxLength: 500 }
+        costo:
+          description: Monto en soles con 2 decimales; "0.00" significa gratuito
+          type: string
+          pattern: '^\d{1,8}(\.\d{1,2})?$'
+        plazoDiasHabiles: { type: integer, minimum: 1, maximum: 365 }
+        areaDestinoId: { type: string, format: uuid }
+
+    Condiciones:
+      type: object
+      required: [id, numeroVersion, requisitos, costo, gratuito, plazoDiasHabiles, areaDestino, vigenteDesde, vigenteHasta]
+      properties:
+        id: { type: string, format: uuid }
+        numeroVersion: { type: integer }
+        requisitos: { type: array, items: { type: string } }
+        costo: { type: string }
+        gratuito: { type: boolean }
+        plazoDiasHabiles: { type: integer }
+        areaDestino: { $ref: '#/components/schemas/AreaResumen' }
+        vigenteDesde: { type: string, format: date-time }
+        vigenteHasta: { type: [string, 'null'], format: date-time }
+
+    TipoTramite:
+      type: object
+      required: [id, nombre, estado, version, condicionVigente]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        estado: { $ref: '#/components/schemas/EstadoTipoTramite' }
+        version: { type: integer }
+        condicionVigente: { $ref: '#/components/schemas/Condiciones' }
+
+    Verificacion:
+      type: object
+      required: [id, origen, estado]
+      properties:
+        id: { type: string, format: uuid }
+        origen: { type: string, enum: [PROGRAMADA, MANUAL] }
+        estado: { type: string, enum: [PENDIENTE, EN_CURSO, CORRECTA, ALTERADA, ERROR] }
+        iniciadaEn: { type: [string, 'null'], format: date-time }
+        finalizadaEn: { type: [string, 'null'], format: date-time }
+        eventosVerificados: { type: integer }
+        primeraSecuenciaAfectada: { type: [integer, 'null'] }
+
+    AlertaIntegridad:
+      type: object
+      required: [id, verificacionId, creadaEn, estado, primeraSecuenciaAfectada, hallazgos]
+      properties:
+        id: { type: string, format: uuid }
+        verificacionId: { type: string, format: uuid }
+        creadaEn: { type: string, format: date-time }
+        estado: { type: string, enum: [ALTERADA, ERROR], description: Resultado de la verificación que generó la alerta (FR-029) }
+        primeraSecuenciaAfectada: { type: [integer, 'null'] }
+        hallazgos:
+          type: array
+          description: Tipos de hallazgo; con ERROR, el motivo (por ejemplo SIN_ANCLA)
+          items: { type: string, enum: [HUELLA_INVALIDA, SECUENCIA_FALTANTE, NO_COINCIDE_CON_ANCLA, SIN_ANCLA] }
+
+    Problema:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        codigo: { type: string, description: 'Código estable para la interfaz, p. ej. REGISTRO_MODIFICADO' }
+        errores:
+          type: array
+          items:
+            type: object
+            required: [campo, mensaje]
+            properties:
+              campo: { type: string }
+              mensaje: { type: string }
+
+    ProblemaContrasena:
+      allOf:
+        - { $ref: '#/components/schemas/Problema' }
+        - type: object
+          properties:
+            motivos:
+              type: array
+              items:
+                type: string
+                enum: [MUY_CORTA, MUY_LARGA, BLOQUEADA, IGUAL_AL_USUARIO, IGUAL_A_LA_ASIGNADA, CONTRASENA_ACTUAL_INCORRECTA]
+            minimo: { type: integer }
+
+    ProblemaAreaEnUso:
+      allOf:
+        - { $ref: '#/components/schemas/Problema' }
+        - type: object
+          properties:
+            detalle:
+              type: object
+              required: [usuariosActivos, tiposTramiteActivos]
+              properties:
+                usuariosActivos: { type: integer, minimum: 0, description: 'Usuarios con asignación vigente en el área; para verlos, GET /usuarios?areaId= (registrado, FR-035)' }
+                tiposTramiteActivos: { type: integer, minimum: 0, description: 'Tipos activos cuya condición vigente la tiene como destino; para verlos, GET /tipos-tramite?areaDestinoId=' }

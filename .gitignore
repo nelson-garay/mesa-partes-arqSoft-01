@@ -1,0 +1,35 @@
+# Secretos (Principio VII): nunca se versionan
+.env
+.env.*
+!.env.example
+# Entorno de la prueba k6: sin secretos (T127), sí se versiona
+!perf/.env.k6
+perf/.env.k6.local
+perf/credenciales.json
+
+# Dependencias y compilación
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Informes de Playwright
+e2e/test-results/
+e2e/playwright-report/
+e2e/blob-report/
+e2e/playwright/.cache/
+
+# Registros y temporales
+*.log
+npm-debug.log*
+*.tmp
+*.swp
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.idea/
+
+# Resúmenes de k6 (evidencia que publica la CI)
+perf/resumen-*.json

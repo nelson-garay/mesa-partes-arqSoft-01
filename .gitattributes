@@ -1,0 +1,10 @@
+# Fin de línea LF en el directorio de trabajo, también en Windows: los scripts de shell,
+# los Caddyfile y los Dockerfile se usan dentro de contenedores Linux, donde CRLF los rompe.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
