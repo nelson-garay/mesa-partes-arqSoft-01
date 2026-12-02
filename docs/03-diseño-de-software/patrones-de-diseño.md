@@ -16,12 +16,12 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 |---|---|---|---|---|
 | Repository | Todos los módulos → Base de datos | El negocio no debe conocer SQL | PostgreSQL (librería `pg`) | `derivacion.repository.ts`, `postgres-derivacion.repository.ts` |
 | Adapter | Firma → Firma Perú | El firmador de Firma Perú tiene su propia forma de comunicarse | HTTPS, según la documentación técnica de Firma Perú | `solicitud-firma.port.ts`, `firma-peru.adapter.ts` |
-| Adapter | Notificaciones → Servicio de correo | El servidor de correo usa su propio protocolo | SMTP (librería por definir en el plan) | `envio-correo.port.ts`, `correo-smtp.adapter.ts` |
+| Adapter | Notificaciones → Servicio de correo | El servidor de correo usa su propio protocolo | SMTP con `nodemailer` (ADR-013) | `envio-correo.port.ts`, `correo-smtp.adapter.ts` |
 | Adapter | Derivación → otros módulos | Cada módulo expone sus datos en su propio lenguaje | API pública (`index.ts`) del otro módulo | `consulta-expedientes.port.ts`, `recepcion-expedientes.adapter.ts` |
 | Facade | `index.ts` de cada módulo | Otros módulos no deben entrar a las clases ni a las tablas internas | Exportaciones de TypeScript | `index.ts` |
 | Inyección de dependencias + Composition Root | `x.module.ts` de cada módulo | Los casos de uso no deben crear sus propias dependencias | Inyección por constructor, sin contenedor externo | `derivacion.module.ts` |
 | Decorator | Administración → Caché | Consultar los catálogos de áreas y tipos de trámite más rápido sin modificar el repositorio | Redis | `cached-catalogo.repository.ts` (`CachedCatalogoRepository` y `CachedAreasRepository`) |
-| Cola de trabajos (productor–consumidor) | Módulos → Notificaciones | Un fallo del correo no debe detener el trámite | pg-boss sobre PostgreSQL | `encolar-notificacion.ts`, `notificacion.worker.ts` |
+| Cola de trabajos (productor–consumidor) | Módulos → Notificaciones | Un fallo del correo no debe detener el trámite | pg-boss sobre PostgreSQL, encolado en la misma transacción (ADR-013) | `programar-envio.use-case.ts`, `pgboss-cola-envios.ts`, `enviar-correo.worker.ts` |
 | Unit of Work | Todos los módulos → Historial (ADR-011) | Guardar una actuación y registrarla en el historial deben ir en una sola transacción | Transacción de `pg` compartida mediante `AsyncLocalStorage` | `src/shared/db/unidad-de-trabajo.ts` |
 
 ## Cómo funciona cada patrón

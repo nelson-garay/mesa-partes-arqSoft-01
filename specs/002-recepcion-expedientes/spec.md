@@ -268,12 +268,17 @@ documentos, lo marca como revisado y comprueba que:
   - su contenido.
 
   Se admiten PDF y ZIP:
-  - **PDF**: debe ser un documento legible y no estar protegido con contraseña.
+  - **PDF**: debe ser un documento legible, no estar protegido con contraseña y no tener
+    contenido activo: código que se ejecuta al abrirlo, acciones que abren otros programas ni
+    archivos incrustados dentro del PDF.
   - **ZIP**: debe ser íntegro y no estar cifrado. Solo puede contener PDF, sin archivos
     comprimidos dentro, y su tamaño descomprimido y su número de archivos deben respetar los
-    límites configurables.
+    límites configurables. Cada PDF del ZIP cumple las mismas reglas que un PDF suelto.
 
-  Un archivo inválido no se acepta, y se indica el motivo en lenguaje sencillo.
+  Un archivo inválido no se acepta, y se indica el motivo en lenguaje sencillo. Para un PDF con
+  contenido activo, el mensaje explica que el archivo tiene elementos que no se aceptan por
+  seguridad y que puede guardarlo de nuevo como PDF (por ejemplo, con "Imprimir como PDF") y
+  volver a adjuntarlo.
 - **FR-008**: Cada documento aceptado DEBE guardarse fuera de la base de datos, con:
   - su huella (resumen criptográfico);
   - su nombre original, su tamaño y su tipo;

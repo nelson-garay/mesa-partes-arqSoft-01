@@ -55,7 +55,9 @@ Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: l
 | Derivación | Firma | Solicita la firma de la derivación | Llamada en memoria |
 | Observaciones | Recepción | Registra los documentos de subsanación | Llamada en memoria |
 | Observaciones | Notificaciones | Comunica la observación | Llamada en memoria + cola |
-| Recepción | Notificaciones | Envía el cargo | Llamada en memoria + cola |
+| Recepción | Notificaciones | Envía el código de verificación y el cargo | Llamada en memoria + cola de pg-boss encolada en la misma transacción (ADR-013) |
+| Recepción | Administración | Consulta los tipos ofrecibles y la condición ofrecible vigente para congelarla en el expediente | Llamada en memoria (API pública del módulo) |
+| Notificaciones | Historial | Registra el resultado de cada envío | Llamada en memoria |
 | Respuestas y Consulta | Firma | Solicita la firma de la respuesta | Llamada en memoria |
 | Respuestas y Consulta | Notificaciones | Comunica la respuesta | Llamada en memoria + cola |
 | Respuestas y Consulta | Historial | Lee el historial para el seguimiento | Llamada en memoria |

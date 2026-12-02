@@ -34,7 +34,7 @@ Abrir la caja «Sistema de Gestión Documentaria» del nivel 1 y mostrar los **c
 | **API Backend** | Node.js + Express + TypeScript | Expone la API REST, aplica las reglas del proceso documentario e integra los sistemas externos. Es un **monolito modular**: un solo proceso con 9 módulos internos y el worker de pg-boss (notificaciones y verificación diaria de integridad del historial) | Ninguno propio; usa la base de datos, la caché y el almacenamiento de archivos |
 | **Base de datos** | PostgreSQL | Almacena de forma permanente la información del sistema y las colas de pg-boss (notificaciones y tareas programadas) | Expedientes, derivaciones, observaciones, respuestas, historial, usuarios y cola de correos |
 | **Caché** | Redis | Guarda en memoria los catálogos más consultados para responder más rápido | Copia temporal de áreas y tipos de trámite |
-| **Almacenamiento de archivos** | Volumen del servidor | Guarda los documentos fuera de la base de datos; nunca se sobrescriben | Documentos adjuntos, respuestas y documentos firmados, con su hash; y el ancla del historial (huella de cada evento), que se respalda junto con la base de datos |
+| **Almacenamiento de archivos** | Volumen del servidor | Guarda los documentos fuera de la base de datos; nunca se sobrescriben (ADR-012) | Documentos adjuntos, respuestas y documentos firmados, con su hash, en `documentos/` (solo lectura); adjuntos aún no confirmados en `temporal/` (se limpian solos); y el ancla del historial (huella de cada evento). Todo se respalda junto con la base de datos |
 
 ---
 
@@ -74,10 +74,15 @@ Abrir la caja «Sistema de Gestión Documentaria» del nivel 1 y mostrar los **c
 | Comunicación | Medida |
 |---|---|
 | Navegador → Servidor web | Tráfico cifrado con HTTPS (certificado automático de Caddy) |
-| Aplicación web → API | Autenticación del personal en cada petición y autorización por rol y área (ADR-004); el administrado consulta con el número de expediente y la clave de consulta |
+| Aplicación web → API | Autenticación del personal en cada petición y autorización por rol y área (ADR-004); el administrado consulta con el número de expediente y la clave de consulta. Para presentar sin cuenta, verifica su correo con un código de un solo uso y usa un token de envío, con límites por IP y por correo (ADR-014) |
 | Servidor web → API, API → Base de datos y caché | Solo dentro de la red interna de Docker; credenciales en variables de entorno |
 | API → Almacenamiento de archivos | Los archivos solo se sirven a través de la API, después de verificar el permiso |
 | API → Sistemas externos | Credenciales de Firma Perú y del correo guardadas solo en el servidor |
+
+> **Servidor de correo de pruebas (ADR-013)**: en desarrollo y en la CI, el backend envía el
+> correo a Mailpit, que guarda los mensajes sin entregarlos. Mailpit está solo en
+> `docker-compose.pruebas.yml` y en las pruebas con Testcontainers; **no** es un contenedor del
+> despliegue de producción, que sigue teniendo los cinco contenedores de esta tabla.
 
 ### Pendientes por definir
 
