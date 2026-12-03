@@ -49,7 +49,7 @@ La columna "Spec" usa la forma **Hn-Ek**: historia *n*, escenario de aceptación
 | 3 | Escribir un código de verificación incorrecto; luego pedir otro | Mensaje del motivo y de los intentos que quedan; los datos y los archivos ya subidos se conservan | H1-E4, FR-004 |
 | 4 | Adjuntar un `.exe` renombrado como `.pdf`, un PDF con contraseña, un PDF con JavaScript o con un archivo incrustado, un ZIP con un ZIP dentro, un ZIP con ese PDF con JavaScript y un archivo de 11 MB | Cada uno se rechaza con su motivo en lenguaje sencillo; el del PDF con contenido activo sugiere "Imprimir como PDF" (en el ZIP, nombra la entrada); el de 11 MB lo corta Caddy (413) con el mismo mensaje que el límite de la aplicación; el formulario sigue abierto | H1-E5, FR-007 |
 | 5 | Presentar el trámite con costo sin voucher | El formulario no se envía y explica que el voucher es obligatorio | H1-E3, FR-005 |
-| 6 | Presentar "Otro documento (fuera del catálogo)" con la clase "Denuncia", un asunto y un PDF | Expediente con código y cargo, sin condiciones ni voucher; aparece en la bandeja | H1-E7, FR-011 |
+| 6 | Presentar "Otro documento (fuera del catálogo)" con la clase "Denuncia", un asunto y un PDF; repetir con la clase "Oficio" en nombre de una entidad, con razón social y RUC | Expedientes con código y cargo, sin condiciones ni voucher; el segundo muestra la razón social y el RUC; los dos aparecen en la bandeja | H1-E7, FR-011, FR-019 |
 | 7 | Enviar dos veces el mismo formulario (doble clic o recargar) | Un solo expediente; el segundo envío devuelve el mismo, sin la clave | Caso límite, research D8 |
 | 8 | Cambiar el costo del tipo con costo (001) y abrir un expediente anterior | Muestra el costo de cuando se presentó | H1-E6, FR-018 |
 | 9 | `docker compose stop mailpit` y presentar un trámite; volver a levantar Mailpit | El registro y el cargo en pantalla funcionan; el envío queda PENDIENTE, se reintenta solo y termina ENVIADO. El historial muestra los intentos | H1-E8, FR-023 |
@@ -65,6 +65,21 @@ La columna "Spec" usa la forma **Hn-Ek**: historia *n*, escenario de aceptación
 | 19 | Con una clave SMTP errónea (`SMTP_CLAVE=mala` y Mailpit con autenticación, `MP_SMTP_AUTH`) presentar un trámite | El envío **no** queda FALLIDO: sigue PENDIENTE y se reintenta; el log muestra `alerta: "SMTP_CONFIGURACION"` y el detalle del expediente dice "Problema del servidor de correo: avise a TI" | research D7 |
 | 20 | Con sesión de operador abierta en el mismo navegador, presentar un trámite por `/tramites` | El expediente es VIRTUAL y sus eventos tienen actor `ADMINISTRADO`/`ANONIMO`, nunca el operador | research D12 |
 | 21 | Presentar un trámite con nombres `Łukasz Ğüneş` y asunto con un emoji | El registro no falla; el cargo PDF muestra `Lukasz Günes` y `?` en lugar del emoji; los datos guardados siguen intactos | research D3 |
+| 22 | Abrir el portal (`/tramites/presentar`) y el registro presencial | Antes de pedir los datos se muestra el aviso de finalidad del tratamiento de los datos, con la marca "Texto pendiente de validación institucional" mientras `AVISO_DATOS_VALIDADO=false`. Cambiar el texto en `backend/config/aviso-finalidad-datos.txt`, reconstruir el backend y comprobar que se ve el texto nuevo | FR-019, research D12 |
+| 23 | `docker compose stop mailpit` y pedir un código de verificación | La petición responde igual (el envío es asíncrono); el formulario muestra el aviso "si el código no llega en unos minutos, … pida otro código más tarde o presente su trámite en ventanilla" | Caso límite "correo caído al pedir el código", research D6 |
+
+### 2.1 Registro presencial cronometrado (SC-002, manual)
+
+Un operador que conoce el sistema hace **10 registros presenciales** seguidos, cada uno con datos
+distintos y un PDF ya escaneado (el escaneo no se cronometra). Para cada registro se anota el
+tiempo desde que abre el formulario vacío hasta que ve el cargo en pantalla:
+
+| Registro | Tipo (catálogo / fuera del catálogo) | Con correo | Tiempo (s) |
+|---|---|---|---|
+| 1 a 10 | Mezclar al menos 3 fuera del catálogo y 3 sin correo | | |
+
+**Resultado esperado**: los 10 tiempos son de 60 s o menos (SC-002). La tabla completa se copia
+en `validacion.md`.
 
 ## 3. Comprobaciones en la base, en el disco y en el historial
 

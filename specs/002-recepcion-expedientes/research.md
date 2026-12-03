@@ -394,6 +394,13 @@ solicitada", pero no la confirmación. Por eso:
 - Como máximo 3 códigos por correo cada hora, contados en la base.
 - Un número máximo de solicitudes por IP (D8).
 
+**Si el correo no responde al pedir el código** (caso límite de la spec): el código se envía en
+segundo plano, así que la respuesta `202` no sabe si el servidor de correo está caído. Por eso
+el formulario **siempre** muestra, después de pedir el código, el aviso: *"Si el código no llega
+en unos minutos, revise su carpeta de correo no deseado, pida otro código más tarde o presente su
+trámite en ventanilla."* Así se cumple lo que pide la spec sin cambiar el envío asíncrono ni el
+contrato.
+
 **Motivo**:
 
 - El HMAC con un secreto del servidor impide recuperar el código desde la base. Un hash sin
@@ -448,7 +455,7 @@ genera en la instalación (README).
   Con la decisión, un correo que no se puede entregar queda `FALLIDO` entre unas 12 y 18 horas
   después del registro, dentro del mismo día hábil siguiente, y el operador puede reenviarlo
   (FR-024). A eso se suma la latencia de sondeo de pg-boss (segundos), despreciable.
-- **Prueba de integración del tiempo real** (`reintentos-pgboss.int.test.ts`): con pg-boss real
+- **Prueba de integración del tiempo real** (`tests/integration/notificaciones/reintentos-pgboss.test.ts`): con pg-boss real
   (Testcontainers), `retryDelay` = 1 s, `retryLimit` = 4 y un servidor SMTP de prueba que
   siempre responde un error temporal, se registra la hora de cada intento. La prueba comprueba
   que cada espera *n* cae entre `2ⁿ⁻¹` y `2ⁿ` segundos (más un margen por el sondeo), que el
@@ -531,13 +538,17 @@ genera en la instalación (README).
 
 **Límites** (`express-rate-limit`, en la memoria del único proceso; ADR-001):
 
-| Ruta | Límite inicial (configurable) |
-|---|---|
-| Pedir un código | 10 por IP cada hora y 3 por correo cada hora (este último, en la base) |
-| Confirmar un código | 30 por IP cada 15 minutos, además de los 5 intentos por verificación |
-| Subir adjuntos | 60 por IP cada hora y 20 por token de envío |
-| Enviar el trámite | 10 por IP cada hora |
-| Catálogo público | Sin límite propio (está en caché, ADR-006) |
+| Ruta | Límite inicial (configurable) | Variable |
+|---|---|---|
+| Pedir un código | 10 por IP cada hora y 3 por correo cada hora (este último, en la base) | `RATE_LIMIT_PUBLICO_CODIGOS_IP`, `RATE_LIMIT_PUBLICO_CODIGOS_CORREO` |
+| Confirmar un código | 30 por IP cada 15 minutos, además de los 5 intentos por verificación | `RATE_LIMIT_PUBLICO_CONFIRMACIONES_IP` |
+| Subir adjuntos | 60 por IP cada hora y 20 por token de envío | `RATE_LIMIT_PUBLICO_ADJUNTOS_IP`, `RATE_LIMIT_PUBLICO_ADJUNTOS_TOKEN` |
+| Enviar el trámite | 10 por IP cada hora | `RATE_LIMIT_PUBLICO_ENVIOS_IP` |
+| Descargar el cargo con la clave | 20 por IP cada hora: frena los intentos repetidos de adivinar una clave, aunque sus 60 bits ya lo hacen inviable | `RATE_LIMIT_PUBLICO_CARGO_IP` |
+| Catálogo público y aviso de datos | Sin límite propio (están en caché o son un archivo fijo, ADR-006) | — |
+
+Las ventanas (una hora; 15 minutos para confirmar) son fijas en el código, con un comentario;
+lo configurable es el número máximo.
 
 Al superar un límite se responde 429 con un mensaje en español que indica cuándo reintentar.
 Todos los valores son variables de entorno (`RATE_LIMIT_PUBLICO_*`).
@@ -720,6 +731,10 @@ transacción, el registro comprueba:
   `ANONIMO`, y en `actor_nombre_usuario` el correo **enmascarado** (`j***@gmail.com`).
 - **Ningún evento** lleva la clave de consulta, el código de verificación, el token ni el
   contenido de los documentos (FR-027).
+- **"Envío reintentado" (FR-027)**: no tiene una acción propia. Cada intento fallido que no es
+  definitivo queda como `NOTIFICACION_FALLIDA` con `definitivo: false` e `intento: n`, y el
+  intento siguiente vuelve a registrar `NOTIFICACION_ENVIADA` o `NOTIFICACION_FALLIDA` con
+  `intento: n + 1`. Así cada reintento queda en el historial.
 
 **Motivo**: la huella de cada evento ya incluye el tipo de actor (JCS de 001), así que un valor
 nuevo no afecta a los eventos anteriores. El número de documento identifica al administrado sin
@@ -745,6 +760,13 @@ cuenta y es lo mínimo necesario (Ley 29733).
     revisión y cargo.
 - **Rutas del personal**: siguen en `/` y en `/recepcion/*`, con sesión.
 - **Enlace entre ambos**: la página de inicio de sesión muestra un enlace al portal.
+- **Aviso de finalidad del tratamiento de datos (FR-019, Ley N.° 29733)**: el portal y el
+  registro presencial muestran el aviso antes de pedir los datos. El texto **no** está en el
+  código: sale de `backend/config/aviso-finalidad-datos.txt`, que el instituto edita sin cambiar
+  el sistema, y se entrega por `GET /api/v1/publico/aviso-datos` con `pendienteValidacion`.
+  Hasta que el instituto lo valide, el archivo trae un texto **provisional** marcado
+  "PENDIENTE DE VALIDACIÓN INSTITUCIONAL" (`AVISO_DATOS_VALIDADO=false`), y el formulario
+  lo indica. Esta funcionalidad no redacta el texto legal definitivo (Principio III).
 - **Cabeceras**: el `Caddyfile` del frontend no cambia, salvo la CSP. La CSP estricta de la Fase
   8 de 001 ya permite todo lo necesario (`connect-src 'self'`, sin recursos externos).
 
@@ -761,7 +783,7 @@ garantiza la separación es el servidor:
   desde el contexto de la petición;
 - la cookie tampoco da ningún permiso en esas rutas: la autorización es el token de envío.
 
-**Prueba de integración** (`rutas-publicas-sin-sesion.int.test.ts`): con la cookie válida de un
+**Prueba de integración** (`tests/integration/recepcion/rutas-publicas-sin-sesion.test.ts`): con la cookie válida de un
 operador, se pide un código, se confirma, se sube un adjunto y se envía un trámite por
 `/api/v1/publico/*`. Se comprueba que todos los eventos tienen actor `ANONIMO` o
 `ADMINISTRADO`, **nunca** `USUARIO` ni el id del operador, que el expediente tiene canal

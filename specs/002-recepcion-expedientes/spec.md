@@ -517,8 +517,8 @@ el instituto** (Principio III).
 - **Horario de atención** *(configurable)*: de lunes a viernes, de 8:00 a 16:00 (America/Lima).
   Los días no hábiles (feriados) se configuran. Solo se usan con el modo "siguiente día hábil" de
   FR-015.
-- **Reintentos del correo** *(configurable)*: hasta 8 intentos con esperas crecientes durante 24
-  horas.
+- **Reintentos del correo** *(configurable)*: hasta 8 intentos con esperas crecientes, en un
+  plazo máximo de 24 horas.
 - **Revisión de los ingresos virtuales**: "revisar" es dejar constancia de que Mesa de Partes vio
   el ingreso. No cambia lo presentado ni puede rechazarlo; la derivación queda para 003.
 - **Roles**: registra y revisa el Operador de Mesa de Partes. El Administrador del sistema no

@@ -105,7 +105,7 @@ Vite (frontend). Sin cambios respecto de 001 (ADR-008).
 
 - La meta de AC06 son 180 000 expedientes en varios años, con búsquedas de 1 s o menos. La
   bandeja tiene un índice por canal, revisión y fecha.
-- 13 rutas REST nuevas (6 públicas y 7 del personal).
+- 14 rutas REST nuevas (7 públicas, incluido el aviso de finalidad de los datos, y 7 del personal).
 - 7 pantallas: catálogo público, asistente de presentación, cargo, registro presencial,
   bandeja, detalle del expediente y cargo para imprimir.
 
@@ -145,6 +145,8 @@ Este plan modifica `docs/` **solo** en estos puntos:
 | `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md` | Relaciones nuevas: Recepción → Administración (catálogo y condición ofrecible) y Notificaciones → Historial (resultado de cada envío). Se aclara que Recepción → Notificaciones es "llamada en memoria + cola en la misma transacción" | Las relaciones nuevas de esta funcionalidad |
 | `docs/02-arquitectura-software/componentes-arquitectonicos.md` | La fila de Recepción agrega su relación con Administración (consulta del catálogo) | Igual que en el C4 nivel 3 |
 | `docs/03-diseño-de-software/patrones-de-diseño.md` | El Adapter de correo pasa de "librería por definir en el plan" a `nodemailer`. Se precisan los archivos de la cola de trabajos (`programar-envio.use-case.ts`, `enviar-correo.worker.ts`) y del puerto y el adaptador (`envio-correo.port.ts`, `correo-smtp.adapter.ts`) | El documento dejaba la librería al plan |
+| `img/componentes-arquitectonicos.drawio.svg` (lo incrustan Nivel 3 y componentes) | Se **regenera** fuera de este flujo con las relaciones nuevas del texto: Recepción → Administración (catálogo y condición ofrecible), Notificaciones → Historial (resultado de cada envío) y el rótulo de Recepción → Notificaciones "Envía el código de verificación y el cargo" | El diagrama debe coincidir con el texto que lo incrusta (Principio VIII; hallazgo C2 de `docs/05-evidencias/reportes/002-analyze-pasada-1.md`) |
+| `img/nivel2-contenedores.drawio.svg` (lo incrusta Nivel 2) | Se **regenera** fuera de este flujo: se quita la nota "El worker de notificaciones corre dentro del proceso de la API Backend [PENDIENTE: se confirma en el plan]", que ya está resuelta (corre en el proceso de la API, ADR-005, research D7); opcionalmente, el almacenamiento rotula sus áreas `documentos/` y `temporal/`. Mailpit **no** se dibuja, porque no es parte de producción | Hallazgo C4 de la pasada 1 del análisis |
 
 No cambian el estilo, los contenedores de producción ni el diseño interno: Recepción y
 Notificaciones ya figuran en el C4 nivel 3.
@@ -161,7 +163,7 @@ specs/002-recepcion-expedientes/
 ├── data-model.md              # Fase 1: esquemas recepcion y notificaciones; cambios en historial
 ├── quickstart.md              # Fase 1: guía de validación
 ├── contracts/
-│   ├── openapi.yaml           # Fase 1: 13 rutas nuevas (/publico/*, /recepcion/*)
+│   ├── openapi.yaml           # Fase 1: 14 rutas nuevas (/publico/*, /recepcion/*)
 │   └── api-publica-modulos.md # Fase 1: index.ts de Recepción y Notificaciones; cambios en Administración e Historial
 ├── checklists/
 │   └── requirements.md
@@ -188,6 +190,7 @@ specs/002-recepcion-expedientes/
 │   └── bandeja-virtual.spec.ts      # NUEVO
 ├── backend/
 │   ├── config/dias-no-habiles.txt   # NUEVO (research D9)
+│   ├── config/aviso-finalidad-datos.txt   # NUEVO: texto provisional, PENDIENTE DE VALIDACIÓN INSTITUCIONAL (FR-019, research D12)
 │   ├── migrations/
 │   │   ├── 005_historial-actor-administrado.sql   # solo la restricción de actor_tipo
 │   │   ├── 006_recepcion.sql                      # expediente, administrado, documento, correlativo, temporales; permisos y disparadores
@@ -208,6 +211,7 @@ specs/002-recepcion-expedientes/
 │   │       │   ├── domain/
 │   │       │   │   ├── envio.ts · mensaje-correo.ts
 │   │       │   │   ├── clasificar-error-smtp.ts           # DESTINATARIO | CONFIGURACION | TEMPORAL (D7)
+│   │       │   │   ├── intervalo-reintentos.ts            # tiempo total de reintentos según la configuración (D7)
 │   │       │   │   ├── envio.repository.ts · envio-correo.port.ts · cifrador.port.ts
 │   │       │   │   └── cola-envios.port.ts · registro-historial.port.ts
 │   │       │   ├── application/
@@ -267,7 +271,7 @@ specs/002-recepcion-expedientes/
 │       ├── unit/recepcion/ · unit/notificaciones/
 │       ├── integration/recepcion/ · integration/notificaciones/   # + soporte/correo.ts (Mailpit)
 │       ├── contract/publico.contract.test.ts · contract/recepcion.contract.test.ts
-│       └── fixtures/archivos/        # PDF válido, con contraseña, dañado, con JavaScript, con /Launch, con archivo incrustado, con formulario sin JS; ZIP válido, cifrado, anidado, con PDF con JS, zip bomb; ejecutable renombrado
+│       └── fixtures/archivos/fabrica.ts   # genera EN MEMORIA (sin binarios en el repositorio): PDF válido, con contraseña, dañado, con JavaScript (también /J#61vaScript y en object stream), con /Launch, con archivo incrustado, con formulario sin JS; ZIP válido, cifrado, anidado, con PDF con JS, zip bomb; ejecutable renombrado
 └── frontend/
     └── src/
         ├── api/publico.ts · api/recepcion.ts
@@ -303,7 +307,8 @@ nuevos:
   | Verificación del correo | `VERIFICACION_CODIGO_MINUTOS=10`, `VERIFICACION_INTENTOS=5`, `TOKEN_ENVIO_MINUTOS=60` |
   | Adjuntos | `ADJUNTO_MAXIMO_MB=10`, `ADJUNTO_MAXIMO_CUERPO=11MB` (servicio `caddy`),  `ENVIO_MAXIMO_MB=30`, `ZIP_DESCOMPRIMIDO_MAXIMO_MB=50`, `ZIP_ARCHIVOS_MAXIMO=50`, `ADJUNTO_TEMPORAL_HORAS=2` |
   | Código y fecha | `CODIGO_EXPEDIENTE_FORMATO=EXP-{AAAA}-{NNNNNN}`, `FECHA_PRESENTACION_MODO=MISMA_FECHA`, `HORARIO_ATENCION_DIAS=1-5`, `HORARIO_ATENCION_INICIO=08:00`, `HORARIO_ATENCION_FIN=16:00` |
-  | Límites (FR-022) | `RATE_LIMIT_PUBLICO_CODIGOS_IP=10`, `RATE_LIMIT_PUBLICO_CODIGOS_CORREO=3`, `RATE_LIMIT_PUBLICO_ADJUNTOS_IP=60`, `RATE_LIMIT_PUBLICO_ENVIOS_IP=10` |
+  | Límites (FR-022) | Por hora: `RATE_LIMIT_PUBLICO_CODIGOS_IP=10`, `RATE_LIMIT_PUBLICO_CODIGOS_CORREO=3`, `RATE_LIMIT_PUBLICO_ADJUNTOS_IP=60`, `RATE_LIMIT_PUBLICO_ENVIOS_IP=10`, `RATE_LIMIT_PUBLICO_CARGO_IP=20`; cada 15 minutos: `RATE_LIMIT_PUBLICO_CONFIRMACIONES_IP=30`; por token de envío: `RATE_LIMIT_PUBLICO_ADJUNTOS_TOKEN=20` (research D8; las ventanas son fijas, lo configurable es el máximo) |
+  | Aviso de datos (FR-019) | `AVISO_DATOS_RUTA=/app/config/aviso-finalidad-datos.txt`, `AVISO_DATOS_VALIDADO=false` (pasa a `true` cuando el instituto valide el texto) |
   | Documentos | `DOCUMENTOS_VERIFICACION_CRON=0 3 * * 0` |
   | Secretos | `SECRETO_VERIFICACION`, `CLAVE_CIFRADO_NOTIFICACIONES` (obligatorios: `${VAR:?…}`) |
 
@@ -340,7 +345,7 @@ respalda.
 | Unitarias (dominio y casos de uso) | Formato del código (`{AAAA}`, `{N…}`); fecha de presentación en los dos modos (15:59, 16:00, viernes 23:00, feriado + fin de semana); verificación del correo (vigencia, 5 intentos, token de un solo uso); reglas de adjuntos (voucher obligatorio si hay costo en el canal virtual, `sin_voucher` en el presencial, tamaño total, huella repetida); clave de consulta (alfabeto, formato, comparación sin guiones ni mayúsculas); expediente del catálogo o fuera del catálogo; ninguna operación de rechazo; estados del envío y `clasificarErrorSmtp` (rechazo del destinatario → FALLIDO; `EAUTH`, 535, `ECONNECTION`, `ETIMEDOUT` → reintento con alerta; 4xx y 554 en `DATA` → reintento); intervalo total de reintentos calculado desde la configuración; plantillas (escapado del HTML); `aWinAnsi` con `"Łódź Ğüneş 中文 😀 Ñandú"` y un cargo generado con esos datos que no lanza; registro que termina bien aunque el generador del PDF falle (correo sin adjunto, `cargoPdf: NO_GENERADO`); AES-GCM que falla al descifrar con otro id como AAD; censura de `pino` (ningún valor de `x-token-envio`, `claveConsulta`, `codigoVerificacion` ni `tokenEnvio` en la salida); orden del registro (Argon2 antes de abrir la transacción, correlativo después de las validaciones) | Jest con repositorios y puertos en memoria |
 | Validación de archivos | Contra fixtures reales: PDF válido, PDF con contraseña, PDF dañado, PDF con JavaScript (`/OpenAction`), con `/Launch`, con archivo incrustado → `PDF_CONTENIDO_ACTIVO`; PDF con formulario sin JavaScript → aceptado; ZIP con un PDF con JavaScript → `PDF_CONTENIDO_ACTIVO` con la entrada; ejecutable renombrado, ZIP válido, ZIP cifrado, ZIP con un ZIP dentro, ZIP con un archivo no PDF y zip bomb (10 KB que se expanden a 1 GB): cada uno con su motivo | Jest (integración liviana, sin base) |
 | Integración | Migraciones, permisos y disparadores (sin `UPDATE` ni `DELETE` sobre documentos y expedientes); correlativo con 20 registros simultáneos sin huecos ni repetidos, y un registro fallido que no consume número; `link` que falla si el destino existe; reversión que no deja ni el expediente, ni el documento, ni el envío, ni el trabajo de pg-boss; envío real a Mailpit con el PDF adjunto; reintento con Mailpit detenido; rechazo del destinatario en `RCPT TO` → FALLIDO al primer intento; credenciales SMTP erróneas → sigue PENDIENTE, reintenta y alerta; **tiempo real de reintentos de pg-boss** (`retryDelay` 1 s, 4 reintentos: cada espera entre 2ⁿ⁻¹ y 2ⁿ s, total entre 15 y 30 s más el sondeo, research D7); contenido cifrado borrado al terminar; condición congelada tras cambiar el catálogo; tipo desactivado durante el envío → 409; idempotencia; límites (429); limpieza de temporales; verificación de documentos con un archivo alterado, uno faltante y uno huérfano (que se reporta y sigue en el disco); descarga de un documento alterado → 500 sin enviar ningún byte; **cookie válida de un operador en las rutas `/publico/*`**: el expediente es VIRTUAL y ningún evento tiene actor `USUARIO` (research D12); eventos con su actor (FR-028) sin la clave; la cadena del historial sigue verificando CORRECTA | Jest + Testcontainers (PostgreSQL 18, Redis 8, Mailpit) |
-| Contrato | Las 13 rutas nuevas, incluidos los `multipart`, las respuestas `application/pdf` y el campo `codigoVerificacion` | Jest + supertest + Ajv 2020 (soporte de 001) |
+| Contrato | Las 14 rutas nuevas, incluidos los `multipart`, las respuestas `application/pdf` y el campo `codigoVerificacion` | Jest + supertest + Ajv 2020 (soporte de 001) |
 | Proxy | Con el sistema de Compose, un `POST /api/v1/publico/adjuntos` de 12 MB recibe 413 de Caddy sin llegar al backend | Playwright (petición de API) o `curl` en la CI |
 | Componentes | Catálogo público; asistente (pasos, código incorrecto, conservar los datos y los archivos, voucher obligatorio, mensajes por motivo de rechazo); cargo con la clave y aviso de guardarla; registro presencial (sin correo, sin voucher, fuera del catálogo con entidad); bandeja (orden, filtros, revisado, sin acción de rechazo) | Jest + Testing Library |
 | End-to-end | Presentación virtual (gratuito y con voucher, código leído en Mailpit, correo con el cargo); registro presencial (cargo con clave, reimpresión sin clave, sin voucher); bandeja (pendientes, descargar, revisar, acceso denegado a otro rol) | Playwright + Mailpit |

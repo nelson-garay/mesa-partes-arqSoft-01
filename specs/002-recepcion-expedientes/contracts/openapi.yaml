@@ -26,6 +26,22 @@ tags:
 
 paths:
   # ------------------------------------------------------------------ Portal público (sin sesión)
+  /publico/aviso-datos:
+    get:
+      tags: [Portal público]
+      summary: Aviso de finalidad del tratamiento de los datos personales (FR-019, Ley N.° 29733)
+      description: |
+        Texto que el formulario muestra antes de pedir los datos. Sale de un archivo de
+        configuración que el instituto edita sin cambiar el sistema. Mientras el instituto no lo
+        valide, `pendienteValidacion` es true y el texto es provisional (Principio III).
+      security: []
+      responses:
+        '200':
+          description: Aviso vigente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvisoDatos' }
+
   /publico/tipos-tramite:
     get:
       tags: [Portal público]
@@ -159,11 +175,16 @@ paths:
         '400': { $ref: '#/components/responses/EntradaInvalida' }
         '401': { $ref: '#/components/responses/TokenInvalido' }
         '409':
-          description: El tipo ya no es ofrecible (`codigo` = TIPO_NO_OFRECIBLE) o faltan adjuntos obligatorios (`codigo` = VOUCHER_OBLIGATORIO | SIN_DOCUMENTOS)
+          description: El tipo ya no es ofrecible (`codigo` = TIPO_NO_OFRECIBLE) o no hay documentos (`codigo` = SIN_DOCUMENTOS)
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
         '413': { $ref: '#/components/responses/ArchivoMuyGrande' }
+        '422':
+          description: Falta el voucher de pago en un trámite con costo (`codigo` = VOUCHER_OBLIGATORIO, FR-005). No es un rechazo del ingreso; el trámite aún no se presentó
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
         '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
         '429': { $ref: '#/components/responses/DemasiadasPeticiones' }
 
@@ -172,7 +193,7 @@ paths:
     post:
       tags: [Portal público]
       summary: Descargar el cargo con la clave de consulta (FR-016, FR-017, research D3)
-      description: Quien conoce la clave la entrega para obtener el PDF que la incluye; el servidor la verifica contra su hash.
+      description: Quien conoce la clave la entrega para obtener el PDF que la incluye; el servidor la verifica contra su hash. Limitado por IP con `RATE_LIMIT_PUBLICO_CARGO_IP` (research D8).
       security: []
       parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
       requestBody:
@@ -190,7 +211,7 @@ paths:
           content:
             application/pdf: { schema: { type: string, format: binary } }
         '404':
-          description: El expediente no existe o la clave no corresponde (mismo mensaje, para no revelar cuál)
+          description: El expediente no existe o la clave no corresponde (mismo estado y mismo cuerpo, para no revelar cuál)
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
@@ -453,6 +474,13 @@ components:
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
 
   schemas:
+    AvisoDatos:
+      type: object
+      required: [texto, pendienteValidacion]
+      properties:
+        texto: { type: string, description: "Texto del aviso, en párrafos separados por una línea en blanco" }
+        pendienteValidacion: { type: boolean, description: "true mientras el instituto no valide el texto" }
+
     Problema:
       type: object
       required: [type, title, status]
