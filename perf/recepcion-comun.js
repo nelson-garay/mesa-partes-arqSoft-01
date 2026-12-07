@@ -11,17 +11,21 @@ import { BASE, CABECERAS, CREDENCIALES } from './comun.js';
 export const MAILPIT = (__ENV.MAILPIT_API || 'http://127.0.0.1:8025/api/v1').replace(/\/+$/, '');
 
 /**
- * Opciones de una petición con su nombre y su etiqueta `subida` ("si" para la carga de archivos,
- * "no" para el resto, "n/a" para Mailpit): el umbral de SC-008 mide solo `subida:no`.
+ * Opciones de una petición con su nombre y su etiqueta `subida` ("no" salvo en las subidas
+ * (que usan `subidaMultipart`), "n/a" para Mailpit): el umbral de SC-008 mide solo `subida:no`.
  */
 export function peticion(nombre, subida = 'no', headers = {}) {
   return { headers: { ...CABECERAS, ...headers }, tags: { name: nombre, subida } };
 }
 
-/** Cabeceras sin `Content-Type`: k6 pone el suyo (con el límite) en las peticiones multipart. */
-export function cabecerasMultipart(extra = {}) {
-  const { 'Content-Type': _omitido, ...resto } = CABECERAS;
-  return { ...resto, ...extra };
+/**
+ * Opciones de una subida de archivo (etiqueta `subida:si`). No usa `peticion`, que pone
+ * `Content-Type: application/json`: la petición no debe llevar ningún `Content-Type`, para que
+ * k6 ponga `multipart/form-data` con su `boundary` al recibir un cuerpo con `http.file`.
+ */
+export function subidaMultipart(nombre, headers = {}) {
+  const { 'Content-Type': _json, ...comunes } = CABECERAS;
+  return { headers: { ...comunes, ...headers }, tags: { name: nombre, subida: 'si' } };
 }
 
 /** Identificador aleatorio con forma de UUID v4 (para `Idempotency-Key`). */

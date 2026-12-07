@@ -38,6 +38,8 @@ export interface DependenciasNotificaciones {
   nombreCola?: string;
   /** Sondeo del worker, en segundos (por defecto 2). */
   sondeoSegundos?: number;
+  /** Envíos simultáneos del worker (NOTIFICACIONES_CONCURRENCIA; sin indicar, 1). */
+  concurrencia?: number;
   /** Solo pruebas: reemplaza al adaptador SMTP. */
   envioCorreo?: EnvioCorreo;
 }
@@ -103,6 +105,7 @@ export function crearModuloNotificaciones(deps: DependenciasNotificaciones) {
       await cola.asegurarCola();
       await registrarWorkerEnvios(deps.tareas, cola.nombre, enviar, {
         ...(deps.sondeoSegundos === undefined ? {} : { sondeoSegundos: deps.sondeoSegundos }),
+        ...(deps.concurrencia === undefined ? {} : { concurrencia: deps.concurrencia }),
       });
     },
   };

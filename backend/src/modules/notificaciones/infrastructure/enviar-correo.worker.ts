@@ -11,10 +11,13 @@ export async function registrarWorkerEnvios(
   tareas: PgBoss,
   cola: string,
   enviar: Pick<EnviarCorreoUseCase, 'ejecutar'>,
-  opciones: { sondeoSegundos?: number } = {},
+  opciones: { sondeoSegundos?: number; concurrencia?: number } = {},
 ): Promise<void> {
   const opcionesWorker = {
     batchSize: 1,
+    // Trabajadores en paralelo (NOTIFICACIONES_CONCURRENCIA): cada uno atiende a lo sumo un correo
+    // por sondeo, así que la capacidad solo crece con ellos (research D7).
+    localConcurrency: opciones.concurrencia ?? 1,
     pollingIntervalSeconds: opciones.sondeoSegundos ?? 2,
     includeMetadata: true,
   } as const;

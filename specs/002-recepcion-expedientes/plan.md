@@ -43,7 +43,8 @@ Usa por su `index.ts` los módulos **Administración** (catálogo y condición o
 - **Correo** (D7, D13): `nodemailer` + pg-boss, encolado en la misma transacción del registro y
   contenido cifrado con AES-256-GCM (AAD = id del envío), que se borra al terminar. Solo el
   rechazo del destinatario es definitivo; los errores de configuración SMTP se reintentan y
-  alertan. Reintentos durante 12,3 a 18,2 h. Mailpit solo en desarrollo y CI (ADR-013).
+  alertan. Reintentos durante 12,3 a 18,2 h. Concurrencia del worker configurable
+  (`NOTIFICACIONES_CONCURRENCIA`, D7). Mailpit solo en desarrollo y CI (ADR-013).
 - **Fecha de presentación** (D9): regla configurable con dos modos (inicial `MISMA_FECHA`,
   pendiente de D-01), horario de atención y archivo de días no hábiles.
 
@@ -303,7 +304,7 @@ nuevos:
   | Grupo | Variables y valores iniciales |
   |---|---|
   | Correo | `SMTP_SERVIDOR`, `SMTP_PUERTO=587`, `SMTP_SEGURO=false`, `SMTP_USUARIO`, `SMTP_CLAVE`, `CORREO_REMITENTE` |
-  | Notificaciones | `NOTIFICACION_REINTENTOS=7`, `NOTIFICACION_ESPERA_SEGUNDOS=360`, `NOTIFICACION_ESPERA_MAXIMA_SEGUNDOS=21600` (total de 12,3 a 18,2 h, D7) |
+  | Notificaciones | `NOTIFICACION_REINTENTOS=7`, `NOTIFICACION_ESPERA_SEGUNDOS=360`, `NOTIFICACION_ESPERA_MAXIMA_SEGUNDOS=21600` (total de 12,3 a 18,2 h, D7), `NOTIFICACIONES_CONCURRENCIA=3` (envíos simultáneos del worker; el sondeo no es despreciable bajo carga: ~0,5 correos/s medidos con concurrencia 1, D7) |
   | Verificación del correo | `VERIFICACION_CODIGO_MINUTOS=10`, `VERIFICACION_INTENTOS=5`, `TOKEN_ENVIO_MINUTOS=60` |
   | Adjuntos | `ADJUNTO_MAXIMO_MB=10`, `ADJUNTO_MAXIMO_CUERPO=11MB` (servicio `caddy`),  `ENVIO_MAXIMO_MB=30`, `ZIP_DESCOMPRIMIDO_MAXIMO_MB=50`, `ZIP_ARCHIVOS_MAXIMO=50`, `ADJUNTO_TEMPORAL_HORAS=2` |
   | Código y fecha | `CODIGO_EXPEDIENTE_FORMATO=EXP-{AAAA}-{NNNNNN}`, `FECHA_PRESENTACION_MODO=MISMA_FECHA`, `HORARIO_ATENCION_DIAS=1-5`, `HORARIO_ATENCION_INICIO=08:00`, `HORARIO_ATENCION_FIN=16:00` |

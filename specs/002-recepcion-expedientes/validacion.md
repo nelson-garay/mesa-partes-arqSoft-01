@@ -15,7 +15,7 @@ funcionalidad hasta cerrar esos puntos.
 | Backend: integración (PostgreSQL, Redis y Mailpit reales) | **251/251** (27 archivos) | última corrida completa de la fase 5, con Docker |
 | Backend: contrato (contra `openapi.yaml`) | **55/55** (8 archivos) | ídem |
 | End-to-end (002 y 001) | **36** pruebas; tras corregir los operadores duplicados y el límite de inicio de sesión de las pruebas (ver evidencias), la corrida completa está **PENDIENTE** de repetirse | — |
-| Rendimiento (k6) | Scripts listos; **PENDIENTE** de ejecución ([resultados-rendimiento.md](resultados-rendimiento.md)) | — |
+| Rendimiento (k6) | SC-008 cumplido en el entorno de desarrollo (p95 194,19 ms y 820,27 ms, 0 % de errores); SC-007 cumplido (870 cargos, p95 11,17 s); **PENDIENTE** de repetir en el servidor del instituto ([resultados-rendimiento.md](resultados-rendimiento.md)) | 2026-12-07 |
 | Seguridad | Revisión hecha con puntos pendientes ([checklists/seguridad.md](checklists/seguridad.md)) | 2026-12-07 |
 | `gitleaks` y `npm audit` | `npm audit --omit=dev --audit-level=high`: 0 altas (backend: 2 moderadas transitivas, ver seguridad); `gitleaks`: **PENDIENTE** en el primer push de la fase 6 | 2026-12-07 |
 | CI en verde | **PENDIENTE**: la fase 6 todavía no se ha subido | — |
@@ -105,5 +105,4 @@ al primer intento.
 
 ## Pendiente de la persona responsable
 
-- Ejecutar el recorrido de la guía, los k6 y la prueba de usabilidad; subir la fase 6 y confirmar
-  la CI.
+- Ejecutar el recorrido de la guía y la prueba de usabilidad; subir la fase 6 y confirmar la CI.

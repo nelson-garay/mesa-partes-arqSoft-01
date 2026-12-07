@@ -10,12 +10,12 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { BASE, DURACION } from './comun.js';
 import {
-  cabecerasMultipart,
   crearTipoGratuito,
   dniAleatorio,
   leerCodigo,
   pdfDe200Kb,
   peticion,
+  subidaMultipart,
   uuid,
 } from './recepcion-comun.js';
 
@@ -74,10 +74,7 @@ export default function (datos) {
       clase: 'SOLICITUD',
       archivo: http.file(pdfDe200Kb(marca), `solicitud-${marca}.pdf`, 'application/pdf'),
     },
-    peticion('POST /publico/adjuntos', 'si', {
-      ...cabecerasMultipart(),
-      'X-Token-Envio': tokenEnvio,
-    }),
+    subidaMultipart('POST /publico/adjuntos', { 'X-Token-Envio': tokenEnvio }),
   );
   if (!check(subida, { 'adjunto subido 201': (r) => r.status === 201 })) return;
 

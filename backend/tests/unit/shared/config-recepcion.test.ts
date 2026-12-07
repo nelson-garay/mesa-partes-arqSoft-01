@@ -101,3 +101,27 @@ test('salvaguarda: en producción el backend no arranca apuntando a Mailpit (ADR
     cargarConfig({ ...base, NODE_ENV: 'test', SMTP_SERVIDOR: 'mailpit' }).correo.servidor,
   ).toBe('mailpit');
 });
+
+describe('NOTIFICACIONES_CONCURRENCIA (research D7)', () => {
+  test('vale 3 si no se define y acepta un entero desde 1', () => {
+    expect(cargarConfig(base).notificaciones.concurrencia).toBe(3);
+    for (const [texto, valor] of [
+      ['1', 1],
+      ['10', 10],
+    ] as const) {
+      const c = cargarConfig({ ...base, NOTIFICACIONES_CONCURRENCIA: texto });
+      expect(c.notificaciones.concurrencia).toBe(valor);
+    }
+  });
+
+  test('una variable vacía cuenta como no definida', () => {
+    const c = cargarConfig({ ...base, NOTIFICACIONES_CONCURRENCIA: '' });
+    expect(c.notificaciones.concurrencia).toBe(3);
+  });
+
+  test.each(['0', '-1', '2.5', 'muchos'])('no arranca con «%s»', (valor) => {
+    expect(() => cargarConfig({ ...base, NOTIFICACIONES_CONCURRENCIA: valor })).toThrow(
+      /NOTIFICACIONES_CONCURRENCIA/,
+    );
+  });
+});

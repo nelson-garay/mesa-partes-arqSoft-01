@@ -454,7 +454,21 @@ genera en la instalación (README).
 
   Con la decisión, un correo que no se puede entregar queda `FALLIDO` entre unas 12 y 18 horas
   después del registro, dentro del mismo día hábil siguiente, y el operador puede reenviarlo
-  (FR-024). A eso se suma la latencia de sondeo de pg-boss (segundos), despreciable.
+  (FR-024). A eso se suma la latencia de sondeo de pg-boss, que **no es despreciable bajo carga**
+  (ver "Concurrencia del worker").
+- **Concurrencia del worker (revisión tras medir con k6)**: con `batchSize` 1, sondeo de 2 s y
+  concurrencia 1, el worker atiende como máximo **un correo cada 2 s**, aunque haya cola, porque
+  pg-boss espera el resto del intervalo antes de pedir otro trabajo. Medido con
+  `perf/presentacion-virtual.k6.js` (30 usuarios virtuales, Mailpit, equipo de desarrollo):
+  66 correos en 134 s, **~0,5 correos/s**; ninguno se perdió, pero el código no llegaba a tiempo
+  (la comprobación "el código llegó al correo" fallaba, 7/66; ver
+  `resultados-rendimiento.md`). Códigos y cargos comparten la cola, así que el atraso afecta
+  también a SC-007. **Decisión**: la concurrencia del worker (`localConcurrency`) es configurable
+  con `NOTIFICACIONES_CONCURRENCIA` (entero ≥ 1, por defecto **3**, es decir, hasta ~1,5
+  correos/s con envíos de menos de 2 s). No cambian `batchSize` ni el sondeo, y **no** se usa
+  `pool: true` en nodemailer: cada envío abre su conexión. El valor depende del límite de envío
+  de la cuenta SMTP del instituto, **pendiente de confirmar**: subirlo sin saberlo puede hacer que
+  el proveedor rechace o bloquee envíos.
 - **Prueba de integración del tiempo real** (`tests/integration/notificaciones/reintentos-pgboss.test.ts`): con pg-boss real
   (Testcontainers), `retryDelay` = 1 s, `retryLimit` = 4 y un servidor SMTP de prueba que
   siempre responde un error temporal, se registra la hora de cada intento. La prueba comprueba

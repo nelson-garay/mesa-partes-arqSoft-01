@@ -1,9 +1,7 @@
 # Resultados de rendimiento (T111, SC-008 y SC-007)
 
-**Estado**: **PENDIENTE DE EJECUCIÓN.** Los cuatro scripts existen y están en el job `rendimiento`
-de la CI, pero **no se han ejecutado todavía**: esta fase se preparó sin levantar Docker en la
-máquina de desarrollo y `k6` no está instalado en ella. Este documento fija el método y deja las
-tablas por completar; **no contiene mediciones**. La tarea T111 sigue abierta hasta llenarlas.
+**Estado**: SC-008 y SC-007 **medidos en el entorno de desarrollo** (2026-12-07) y cumplidos. Todo
+queda **pendiente de repetir en el servidor del instituto**.
 
 ## Criterios
 
@@ -49,21 +47,84 @@ docker compose exec -T postgres psql -U postgres -d mesa_partes -At -c \
      FROM notificaciones.envio WHERE plantilla = 'CARGO_RECEPCION' AND estado = 'ENVIADO'"
 ```
 
+## Hallazgo: la cola de correo se atrasaba (corregido; **pendiente de repetir en el servidor del instituto**)
+
+Corrida de humo de `presentacion-virtual.k6.js` con 30 usuarios virtuales, en el equipo de
+desarrollo y con Mailpit (no es la medición de SC-008 ni de SC-007):
+
+| Medida | Valor medido |
+|---|---|
+| Correos recibidos por Mailpit | 66 en 134 s (13:11:39 a 13:13:53): **~0,5 correos/s** |
+| Pedidos que generaba la prueba | ~2 por segundo |
+| Comprobación "el código llegó al correo" | fallaba (7/66) |
+| Correos perdidos | ninguno |
+
+**Causa**: el worker pedía un trabajo (`batchSize` 1) cada 2 s con concurrencia 1, así que enviaba
+como máximo 0,5 correos/s aunque hubiera cola (research D7). **Corrección**:
+`NOTIFICACIONES_CONCURRENCIA` (por defecto 3; **10** en `perf/.env.k6`).
+
+**Después de la corrección**, en la corrida oficial de presentación virtual (ver "Resultados") pasó
+el 100 % de las comprobaciones, incluida "el código llegó al correo". La tasa de envío del worker
+**no se midió** por separado.
+
+**PENDIENTE de repetir en el servidor del instituto**, con el valor de concurrencia que corresponda
+al límite de envío de su cuenta SMTP: con un SMTP real el resultado dependerá además de lo que tarde
+cada envío (una conexión por mensaje).
+
+## Arreglo del script: subidas multipart (corregido)
+
+Las subidas de los scripts de Recepción respondían **413** porque la petición llevaba
+`Content-Type: application/json`. Ahora usan `subidaMultipart`
+([`perf/recepcion-comun.js`](../../perf/recepcion-comun.js)), que no fija `Content-Type` para que
+k6 envíe `multipart/form-data` con su `boundary`. Era un defecto del script, no del sistema.
+
 ## Resultados
 
-**Fecha de la corrida**: PENDIENTE · **Equipo**: PENDIENTE
+**Fecha**: 2026-12-07 · **k6**: 2.4.0 · **Duración configurada**: 5 min, 30 usuarios virtuales
 
-| Prueba | Carga | Peticiones | p(95) sin subida | Errores | Umbral |
-|---|---|---|---|---|---|
-| Inicio de sesión (001) | 30 usuarios, 5 min | PENDIENTE | PENDIENTE | PENDIENTE | ≤ 2000 ms |
-| Administración (001) | 5 administradores, 5 min | PENDIENTE | PENDIENTE | PENDIENTE | ≤ 2000 ms |
-| Presentación virtual | 30 usuarios, 5 min | PENDIENTE | PENDIENTE | PENDIENTE | ≤ 2000 ms |
-| Registro presencial | 30 operadores, 5 min | PENDIENTE | PENDIENTE | PENDIENTE | ≤ 2000 ms |
+**Son mediciones de un entorno de desarrollo**, no del servidor del instituto:
+
+| Entorno | Valor |
+|---|---|
+| Equipo | Laptop del desarrollador con Docker Desktop |
+| Procesador | PENDIENTE |
+| Memoria RAM | PENDIENTE |
+| Disco | PENDIENTE |
+| Sistema operativo | PENDIENTE |
+| Recursos asignados a Docker Desktop | PENDIENTE |
+| Origen de la carga | Una sola IP, con los límites públicos elevados (`perf/.env.k6`) |
+| Correo | Mailpit |
+| `NOTIFICACIONES_CONCURRENCIA` | 10 |
+
+| Medida | Presentación virtual (SC-008) | Registro presencial (SC-008) |
+|---|---|---|
+| `http_req_duration{subida:no}` p(95) (umbral ≤ 2000 ms) | **194,19 ms** | **820,27 ms** |
+| `http_req_failed` | 0 % (0 de 36 587) | 0 % (0 de 13 580) |
+| Comprobaciones (*checks*) | 100 % (5322/5322) | 100 % (20 354/20 354) |
+| Iteraciones completas | 760 | 6774 |
+| Peticiones por segundo | 118 | 45 |
+| Duración de la corrida | 5m10s | 5m01s |
+| Resultado | Cumple | Cumple |
+
+### Llegada del cargo al correo (SC-007)
+
+Medida en la base de datos, sobre `notificaciones.envio` (plantilla `CARGO_RECEPCION`, estado
+`ENVIADO`), en el mismo entorno de desarrollo (laptop, Mailpit, concurrencia 10):
 
 | Medida | Valor |
 |---|---|
-| Cargos enviados en la corrida | PENDIENTE |
-| p(95) de llegada del cargo (SC-007, ≤ 300 s) | PENDIENTE |
+| Cargos enviados | 870 |
+| p(95) de demora (`enviado_en - creado_en`) | **11,17 s** (criterio: ≤ 300 s). Cumple |
+| Envíos totales (códigos y cargos) | 1740, todos en estado `ENVIADO`: ninguno pendiente ni fallido |
+
+- La base se recreó (`down -v`) después del cambio de concurrencia, así que **no incluye correos del
+  periodo de atraso**.
+- Incluye los cargos de la corrida oficial de presentación virtual (760 trámites) y los de las
+  pruebas de humo posteriores al arreglo.
+- `enviado_en` marca la entrega a Mailpit, no a un buzón real. **PENDIENTE de repetir en el
+  servidor del instituto** con su SMTP.
+
+Los scripts de 001 (inicio de sesión y administración) no forman parte de esta medición.
 
 Las mediciones de 001 (p(95) de 407,64 ms y 56,96 ms, 0 % de errores) están en
 [`resultados-rendimiento.md` de 001](../001-base-administracion/resultados-rendimiento.md).

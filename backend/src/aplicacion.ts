@@ -101,6 +101,7 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     ...(deps.tareas ? { tareas: deps.tareas } : {}),
     correo: config.correo,
     claveCifrado: config.notificaciones.claveCifrado,
+    concurrencia: config.notificaciones.concurrencia,
     reintentos: {
       limite: config.notificaciones.reintentos,
       esperaSegundos: config.notificaciones.esperaSegundos,

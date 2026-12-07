@@ -8,11 +8,11 @@ import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
 import { BASE, CREDENCIALES, DURACION } from './comun.js';
 import {
-  cabecerasMultipart,
   crearTipoGratuito,
   dniAleatorio,
   pdfDe200Kb,
   peticion,
+  subidaMultipart,
   uuid,
 } from './recepcion-comun.js';
 
@@ -62,7 +62,7 @@ export default function (datos) {
       clase: 'DIGITALIZADO',
       archivo: http.file(pdfDe200Kb(marca), `escaneo-${marca}.pdf`, 'application/pdf'),
     },
-    peticion('POST /recepcion/adjuntos', 'si', cabecerasMultipart()),
+    subidaMultipart('POST /recepcion/adjuntos'),
   );
   if (!check(subida, { 'adjunto subido 201': (r) => r.status === 201 })) return;
 

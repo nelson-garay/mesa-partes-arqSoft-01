@@ -97,6 +97,8 @@ const esquema = z.object({
   NOTIFICACION_REINTENTOS: entero(7, 0, 20),
   NOTIFICACION_ESPERA_SEGUNDOS: entero(360),
   NOTIFICACION_ESPERA_MAXIMA_SEGUNDOS: entero(21_600),
+  // Envíos simultáneos del worker de correos (research D7).
+  NOTIFICACIONES_CONCURRENCIA: entero(3),
   VERIFICACION_CODIGO_MINUTOS: entero(10),
   VERIFICACION_INTENTOS: entero(5),
   TOKEN_ENVIO_MINUTOS: entero(60),
@@ -160,6 +162,7 @@ export interface Config {
     reintentos: number;
     esperaSegundos: number;
     esperaMaximaSegundos: number;
+    concurrencia: number;
     claveCifrado: Buffer;
   };
   recepcion: ConfigRecepcion;
@@ -248,6 +251,7 @@ export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
       reintentos: v.NOTIFICACION_REINTENTOS,
       esperaSegundos: v.NOTIFICACION_ESPERA_SEGUNDOS,
       esperaMaximaSegundos: v.NOTIFICACION_ESPERA_MAXIMA_SEGUNDOS,
+      concurrencia: v.NOTIFICACIONES_CONCURRENCIA,
       claveCifrado: Buffer.from(v.CLAVE_CIFRADO_NOTIFICACIONES, 'base64'),
     },
     recepcion: {
