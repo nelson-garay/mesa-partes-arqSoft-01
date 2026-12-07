@@ -17,6 +17,10 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 | Repository | Todos los módulos → Base de datos | El negocio no debe conocer SQL | PostgreSQL (librería `pg`) | `derivacion.repository.ts`, `postgres-derivacion.repository.ts` |
 | Adapter | Firma → Firma Perú | El firmador de Firma Perú tiene su propia forma de comunicarse | HTTPS, según la documentación técnica de Firma Perú | `solicitud-firma.port.ts`, `firma-peru.adapter.ts` |
 | Adapter | Notificaciones → Servicio de correo | El servidor de correo usa su propio protocolo | SMTP con `nodemailer` (ADR-013) | `envio-correo.port.ts`, `correo-smtp.adapter.ts` |
+| Adapter | Recepción → Administración | Recepción necesita el catálogo y la condición ofrecible, pero no debe conocer las tablas de Administración | API pública (`index.ts`) de Administración, traducida a un puerto propio | `catalogo.port.ts`, `catalogo.adapter.ts` |
+| Adapter | Recepción → Notificaciones | Recepción pide un envío sin conocer la cola ni el cifrado de Notificaciones | API pública de Notificaciones, traducida a un puerto propio | `notificador.port.ts`, `notificaciones.adapter.ts` |
+| Adapter | Recepción → Almacenamiento de archivos | El negocio pide "guardar" y "leer verificado" sin saber de rutas, `link` ni permisos | Volumen del servidor: `link` que falla si el destino existe, permiso 0440 y SHA-256 (ADR-012) | `almacen-documentos.port.ts`, `volumen-almacen-documentos.ts` |
+| Adapter | Recepción → Generador del cargo | El cargo en PDF no debe atar el negocio a la librería que lo dibuja | `@cantoo/pdf-lib` | `generador-cargo.port.ts`, `cargo-pdf.ts` |
 | Adapter | Derivación → otros módulos | Cada módulo expone sus datos en su propio lenguaje | API pública (`index.ts`) del otro módulo | `consulta-expedientes.port.ts`, `recepcion-expedientes.adapter.ts` |
 | Facade | `index.ts` de cada módulo | Otros módulos no deben entrar a las clases ni a las tablas internas | Exportaciones de TypeScript | `index.ts` |
 | Inyección de dependencias + Composition Root | `x.module.ts` de cada módulo | Los casos de uso no deben crear sus propias dependencias | Inyección por constructor, sin contenedor externo | `derivacion.module.ts` |
@@ -29,7 +33,7 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 | Patrón | En pocas palabras |
 |---|---|
 | Repository | El negocio dice `guardar(derivacion)`; el repositorio escribe el SQL. |
-| Adapter | Traduce: el sistema dice `solicitarFirma(documento)` u `obtenerResumen(codigo)` y el adaptador lo convierte en la llamada propia de Firma Perú, del servidor de correo o de otro módulo. |
+| Adapter | Traduce: el sistema dice `solicitarFirma(documento)`, `obtenerResumen(codigo)` o `leerVerificado(ruta, huella)` y el adaptador lo convierte en la llamada propia de Firma Perú, del servidor de correo, del volumen de documentos o de otro módulo. |
 | Facade | Cada módulo ofrece una sola puerta de entrada (`index.ts`); lo que no se exporta ahí no se puede usar desde fuera. |
 | Inyección de dependencias + Composition Root | El caso de uso recibe interfaces en su constructor; `x.module.ts` decide qué implementación concreta se entrega. En las pruebas se entregan implementaciones falsas, sin base de datos. |
 | Decorator | Busca primero en Redis; si no está, consulta PostgreSQL y lo guarda en Redis para la próxima vez (5 minutos). Cada cambio borra la copia **después de confirmar** la transacción (gancho de la Unit of Work), y si Redis no responde se consulta PostgreSQL directamente. |
