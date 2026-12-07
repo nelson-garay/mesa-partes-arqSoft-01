@@ -246,8 +246,16 @@ paths:
       tags: [Recepción]
       summary: Bandeja de ingresos (FR-025); por defecto, los virtuales pendientes de revisión
       parameters:
-        - { name: canal, in: query, schema: { type: string, enum: [VIRTUAL, PRESENCIAL], default: VIRTUAL } }
-        - { name: revision, in: query, schema: { type: string, enum: [PENDIENTE, REVISADO, TODOS], default: PENDIENTE } }
+        - {
+            name: canal,
+            in: query,
+            schema: { type: string, enum: [VIRTUAL, PRESENCIAL], default: VIRTUAL },
+          }
+        - {
+            name: revision,
+            in: query,
+            schema: { type: string, enum: [PENDIENTE, REVISADO, TODOS], default: PENDIENTE },
+          }
         - { name: desde, in: query, schema: { type: string, format: date } }
         - { name: hasta, in: query, schema: { type: string, format: date } }
         - { name: tipoTramiteId, in: query, schema: { type: string, format: uuid } }
@@ -263,8 +271,10 @@ paths:
                 type: object
                 required: [elementos, total]
                 properties:
-                  elementos: { type: array, items: { $ref: '#/components/schemas/ResumenExpediente' } }
+                  elementos:
+                    { type: array, items: { $ref: '#/components/schemas/ResumenExpediente' } }
                   total: { type: integer }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/Prohibido' }
     post:
@@ -347,7 +357,7 @@ paths:
       summary: Marcar un ingreso virtual como revisado (FR-026); no modifica lo presentado y no rechaza
       parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
       responses:
-        '204': { description: "Revisado (si ya lo estaba, no cambia nada)" }
+        '204': { description: 'Revisado (si ya lo estaba, no cambia nada)' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/Prohibido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
@@ -427,7 +437,12 @@ components:
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     XRequestedWith:
-      { name: X-Requested-With, in: header, required: true, schema: { type: string, const: mesa-partes } }
+      {
+        name: X-Requested-With,
+        in: header,
+        required: true,
+        schema: { type: string, const: mesa-partes },
+      }
     XTokenEnvio:
       name: X-Token-Envio
       in: header
@@ -442,7 +457,11 @@ components:
       schema: { type: string, format: uuid }
     Pagina: { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
     TamanoPagina:
-      { name: tamanoPagina, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      {
+        name: tamanoPagina,
+        in: query,
+        schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+      }
 
   responses:
     EntradaInvalida:
@@ -462,10 +481,12 @@ components:
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
     ArchivoMuyGrande:
       description: El archivo o el envío supera el tamaño máximo (`codigo` = ARCHIVO_MUY_GRANDE | ENVIO_MUY_GRANDE). En las rutas de adjuntos, Caddy también puede responder 413 (sin cuerpo JSON) si el cuerpo supera `ADJUNTO_MAXIMO_CUERPO` (research D10); la aplicación muestra el mismo mensaje que ARCHIVO_MUY_GRANDE
-      content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaArchivo' } } }
+      content:
+        { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaArchivo' } } }
     ArchivoRechazado:
       description: El archivo no pasó la validación (tipo real, PDF o ZIP; research D1). Si el motivo viene de un PDF dentro de un ZIP, `entrada` indica cuál
-      content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaArchivo' } } }
+      content:
+        { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaArchivo' } } }
     FaltaIdempotencyKey:
       description: Falta la cabecera Idempotency-Key
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
@@ -479,8 +500,13 @@ components:
       type: object
       required: [texto, pendienteValidacion]
       properties:
-        texto: { type: string, description: "Texto del aviso, en párrafos separados por una línea en blanco" }
-        pendienteValidacion: { type: boolean, description: "true mientras el instituto no valide el texto" }
+        texto:
+          {
+            type: string,
+            description: 'Texto del aviso, en párrafos separados por una línea en blanco',
+          }
+        pendienteValidacion:
+          { type: boolean, description: 'true mientras el instituto no valide el texto' }
 
     Problema:
       type: object
@@ -527,7 +553,8 @@ components:
                 - ZIP_CONTENIDO_NO_PERMITIDO
                 - ZIP_DEMASIADO_GRANDE
             maximoMb: { type: integer }
-            entrada: { type: string, description: "Nombre de la entrada del ZIP que falló, si aplica" }
+            entrada:
+              { type: string, description: 'Nombre de la entrada del ZIP que falló, si aplica' }
 
     TipoTramitePublico:
       type: object
@@ -548,7 +575,8 @@ components:
       type: object
       required: [archivo, clase]
       properties:
-        archivo: { type: string, format: binary, description: 'PDF o ZIP; máximo ADJUNTO_MAXIMO_MB' }
+        archivo:
+          { type: string, format: binary, description: 'PDF o ZIP; máximo ADJUNTO_MAXIMO_MB' }
         clase: { $ref: '#/components/schemas/ClaseAdjunto' }
 
     AdjuntoTemporal:
@@ -571,7 +599,13 @@ components:
         numeroDocumento: { type: string, minLength: 6, maxLength: 15 }
         nombres: { type: string, minLength: 1, maxLength: 100 }
         apellidos: { type: string, minLength: 1, maxLength: 100 }
-        correo: { type: string, format: email, maxLength: 254, description: 'En el canal virtual se toma el correo verificado' }
+        correo:
+          {
+            type: string,
+            format: email,
+            maxLength: 254,
+            description: 'En el canal virtual se toma el correo verificado',
+          }
         telefono: { type: string, pattern: '^\+?\d{6,15}$' }
         entidad:
           type: object
@@ -580,7 +614,8 @@ components:
           properties:
             razonSocial: { type: string, minLength: 2, maxLength: 200 }
             ruc: { type: string, pattern: '^\d{11}$' }
-        aceptaTratamientoDatos: { type: boolean, description: 'Constancia de que se informó la finalidad (Ley 29733)' }
+        aceptaTratamientoDatos:
+          { type: boolean, description: 'Constancia de que se informó la finalidad (Ley 29733)' }
 
     ObjetoDelIngreso:
       description: Un tipo ofrecible del catálogo, o un documento fuera del catálogo con su clase y su asunto (FR-011)
@@ -605,7 +640,8 @@ components:
           type: array
           minItems: 1
           maxItems: 30
-          items: { type: string, format: uuid, description: 'Ids de AdjuntoTemporal del mismo token' }
+          items:
+            { type: string, format: uuid, description: 'Ids de AdjuntoTemporal del mismo token' }
 
     RegistroPresencial:
       type: object
@@ -617,7 +653,8 @@ components:
 
     CondicionesCongeladas:
       type: object
-      required: [condicionId, numeroVersion, nombreTipo, requisitos, costo, gratuito, plazoDiasHabiles]
+      required:
+        [condicionId, numeroVersion, nombreTipo, requisitos, costo, gratuito, plazoDiasHabiles]
       properties:
         condicionId: { type: string, format: uuid }
         numeroVersion: { type: integer }
@@ -642,7 +679,8 @@ components:
     Cargo:
       type: object
       description: Datos del cargo de recepción (FR-016); el PDF se pide aparte
-      required: [id, codigo, canal, recibidoEn, fechaPresentacion, administrado, documentos, sinVoucher]
+      required:
+        [id, codigo, canal, recibidoEn, fechaPresentacion, administrado, documentos, sinVoucher]
       properties:
         id: { type: string, format: uuid }
         codigo: { type: string, examples: [EXP-2026-000123] }
@@ -675,8 +713,13 @@ components:
         codigo: { type: string }
         canal: { type: string, enum: [VIRTUAL, PRESENCIAL] }
         recibidoEn: { type: string, format: date-time }
-        tipoTramite: { type: [string, 'null'], description: 'Nombre del tipo, o null si está fuera del catálogo' }
-        claseDocumento: { oneOf: [{ $ref: '#/components/schemas/ClaseDocumento' }, { type: 'null' }] }
+        tipoTramite:
+          {
+            type: [string, 'null'],
+            description: 'Nombre del tipo, o null si está fuera del catálogo',
+          }
+        claseDocumento:
+          { oneOf: [{ $ref: '#/components/schemas/ClaseDocumento' }, { type: 'null' }] }
         administrado: { type: string }
         revisado: { type: boolean }
 

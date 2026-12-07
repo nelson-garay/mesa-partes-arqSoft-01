@@ -116,6 +116,7 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     historial,
     catalogo: administracion.catalogo,
     notificaciones,
+    usuarios: administracion.usuarios,
     config: config.recepcion,
     argon2: config.contrasena.argon2,
     logger,

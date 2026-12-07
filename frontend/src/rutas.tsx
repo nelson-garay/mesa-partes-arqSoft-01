@@ -17,14 +17,20 @@ import Versiones from './paginas/tipos-tramite/Versiones';
 import Asignaciones from './paginas/usuarios/Asignaciones';
 import Formulario from './paginas/usuarios/Formulario';
 import Lista from './paginas/usuarios/Lista';
+import Bandeja from './paginas/recepcion/Bandeja';
+import DetalleExpediente from './paginas/recepcion/DetalleExpediente';
+import RegistroPresencial from './paginas/recepcion/RegistroPresencial';
 import Catalogo from './paginas/tramites/Catalogo';
 import CargoPresentado from './paginas/tramites/CargoPresentado';
 import Presentar from './paginas/tramites/Presentar';
 import {
   RUTA_AREAS,
+  RUTA_BANDEJA,
   RUTA_CAMBIO_CONTRASENA,
+  RUTA_EXPEDIENTES,
   RUTA_INICIO_SESION,
   RUTA_PORTAL,
+  RUTA_REGISTRO_PRESENCIAL,
   RUTA_TIPOS_TRAMITE,
   RUTA_USUARIOS,
   RUTA_VERIFICACION,
@@ -47,6 +53,14 @@ export const enrutador = createBrowserRouter([
     children: [
       { path: '/', element: <Inicio /> },
       { path: RUTA_CAMBIO_CONTRASENA, element: <CambioContrasena /> },
+      {
+        element: <RequiereRol roles={['OPERADOR_MESA_PARTES']} />,
+        children: [
+          { path: RUTA_REGISTRO_PRESENCIAL, element: <RegistroPresencial /> },
+          { path: RUTA_BANDEJA, element: <Bandeja /> },
+          { path: `${RUTA_EXPEDIENTES}/:id`, element: <DetalleExpediente /> },
+        ],
+      },
       {
         element: <RequiereRol roles={['ADMINISTRADOR_SISTEMA']} />,
         children: [{ path: RUTA_VERIFICACION, element: <Verificacion /> }],

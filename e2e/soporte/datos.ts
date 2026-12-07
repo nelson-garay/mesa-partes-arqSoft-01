@@ -29,3 +29,18 @@ export const RAIZ_REPO = fileURLToPath(new URL('../../', import.meta.url));
 export const TIPO_GRATUITO = 'Constancia gratuita E2E';
 export const TIPO_CON_COSTO = 'Duplicado de diploma E2E';
 export const COSTO_DEL_TIPO = 25;
+
+/**
+ * Personal sembrado UNA vez en la preparación global (preparar.ts): un Operador de Mesa de Partes
+ * (registro presencial y bandeja) y un usuario de área, que no puede usar esas funciones.
+ */
+export const OPERADOR = {
+  usuario: 'operador.e2e',
+  nombre: 'Operadora E2E',
+  clave: 'frase larga de la operadora e2e',
+};
+export const USUARIO_AREA = {
+  usuario: 'usuario.area.e2e',
+  nombre: 'Usuario de Área E2E',
+  clave: 'frase larga del usuario de area e2e',
+};

@@ -861,6 +861,7 @@ paths:
                 properties:
                   elementos: { type: array, items: { $ref: '#/components/schemas/ResumenExpediente' } }
                   total: { type: integer }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/Prohibido' }
     post:

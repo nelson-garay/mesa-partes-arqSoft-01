@@ -4,11 +4,22 @@
  * se rechace. El token de envío viene del asistente y no se guarda en ningún otro lado.
  */
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { apiPublico, type AdjuntoTemporal } from '../api/publico';
+import { apiPublico, type AdjuntoTemporal, type ClaseAdjunto } from '../api/publico';
 import { mensajeDeRechazo } from './motivos-archivo';
 
+type SubirArchivo = (
+  clase: ClaseAdjunto,
+  archivo: File,
+  alAvanzar: (fraccion: number) => void,
+) => Promise<AdjuntoTemporal>;
+
 interface Props {
-  token: string;
+  /** Token de envío del portal público; el personal sube con su sesión y no lo necesita. */
+  token?: string;
+  /** Cómo se sube un archivo; por defecto, el portal público con `token`. */
+  subirArchivo?: SubirArchivo;
+  /** Ingreso presencial: el operador sube documentos DIGITALIZADOS y, si lo trae, el voucher. */
+  personal?: boolean;
   /** El trámite tiene costo: el voucher de pago es obligatorio (FR-005). */
   conVoucher: boolean;
   adjuntos: AdjuntoTemporal[];
@@ -17,12 +28,13 @@ interface Props {
   onSubiendo?: (subiendo: boolean) => void;
 }
 
-type ClaseSubida = 'SOLICITUD' | 'DOCUMENTO' | 'VOUCHER';
+type ClaseSubida = ClaseAdjunto;
 
 const NOMBRES_CLASE: Record<string, string> = {
   SOLICITUD: 'Solicitud o documento principal',
   DOCUMENTO: 'Documento adicional',
   VOUCHER: 'Voucher de pago',
+  DIGITALIZADO: 'Documento digitalizado',
 };
 
 const tamano = (bytes: number) =>
@@ -32,6 +44,8 @@ const tamano = (bytes: number) =>
 
 export default function SubidaAdjuntos({
   token,
+  subirArchivo,
+  personal = false,
   conVoucher,
   adjuntos,
   onCambio,
@@ -56,9 +70,16 @@ export default function SubidaAdjuntos({
     for (const archivo of archivos) {
       setSubiendo((s) => [...s, { nombre: archivo.name, fraccion: 0 }]);
       try {
-        const nuevo = await apiPublico.subirAdjunto(token, clase, archivo, (fraccion) =>
-          setSubiendo((s) => s.map((x) => (x.nombre === archivo.name ? { ...x, fraccion } : x))),
-        );
+        const alAvanzar = (fraccion: number) =>
+          setSubiendo((s) => s.map((x) => (x.nombre === archivo.name ? { ...x, fraccion } : x)));
+        const nuevo = subirArchivo
+          ? await subirArchivo(clase, archivo, alAvanzar)
+          : await apiPublico.subirAdjunto(
+              token ?? '',
+              clase as Exclude<ClaseAdjunto, 'DIGITALIZADO'>,
+              archivo,
+              alAvanzar,
+            );
         actuales.current = [...actuales.current, nuevo];
         onCambio(actuales.current);
       } catch (e) {
@@ -85,14 +106,23 @@ export default function SubidaAdjuntos({
   return (
     <div>
       <p className="ayuda">Se aceptan archivos PDF o ZIP de hasta 10 MB cada uno.</p>
-      {campo('SOLICITUD', 'Solicitud o documento principal (PDF o ZIP)', 'adjunto-solicitud')}
-      {campo('DOCUMENTO', 'Documentos adicionales (opcional)', 'adjunto-documento')}
-      {conVoucher &&
-        campo(
-          'VOUCHER',
-          'Voucher de pago (obligatorio: este trámite tiene costo)',
-          'adjunto-voucher',
-        )}
+      {personal ? (
+        <>
+          {campo('DIGITALIZADO', 'Documentos digitalizados (PDF o ZIP)', 'adjunto-digitalizado')}
+          {conVoucher && campo('VOUCHER', 'Voucher de pago (si lo presenta)', 'adjunto-voucher')}
+        </>
+      ) : (
+        <>
+          {campo('SOLICITUD', 'Solicitud o documento principal (PDF o ZIP)', 'adjunto-solicitud')}
+          {campo('DOCUMENTO', 'Documentos adicionales (opcional)', 'adjunto-documento')}
+          {conVoucher &&
+            campo(
+              'VOUCHER',
+              'Voucher de pago (obligatorio: este trámite tiene costo)',
+              'adjunto-voucher',
+            )}
+        </>
+      )}
 
       {subiendo.length > 0 && (
         <ul className="adjuntos" aria-label="Subiendo">

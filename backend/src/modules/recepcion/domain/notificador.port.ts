@@ -12,7 +12,29 @@ export interface MensajeNotificacion {
   incluyeClave: boolean;
 }
 
+/** El estado de un envío, tal como lo ve el personal (FR-024). */
+export interface EnvioDeNotificacion {
+  id: string;
+  estado: 'PENDIENTE' | 'ENVIADO' | 'FALLIDO';
+  intentos: number;
+  ultimoError: string | null;
+  causa: 'DESTINATARIO' | 'CONFIGURACION' | 'TEMPORAL' | 'CONTENIDO_INVALIDO' | null;
+  creadoEn: Date;
+  enviadoEn: Date | null;
+  fallidoEn: Date | null;
+  incluyeClave: boolean;
+  reenvioDe: string | null;
+}
+
 export interface Notificador {
+  /** Envíos de un expediente, del más reciente al más antiguo. */
+  enviosDe(referencia: { tipo: 'EXPEDIENTE'; id: string }): Promise<EnvioDeNotificacion[]>;
+  /** Un envío nuevo de uno FALLIDO, sin la clave (FR-017, FR-024). */
+  reenviar(
+    envioId: string,
+    mensaje: MensajeNotificacion,
+    opciones?: { actor?: ActorRecepcion },
+  ): Promise<{ envioId: string }>;
   programar(
     mensaje: MensajeNotificacion,
     opciones?: { envioId?: string; actor?: ActorRecepcion },

@@ -4,7 +4,24 @@ import type { MensajeNotificacion, Notificador } from '../domain/notificador.por
 import type { ActorRecepcion } from '../domain/registro-historial.port.js';
 
 export class NotificacionesAdapter implements Notificador {
-  constructor(private readonly notificaciones: Pick<ModuloNotificaciones, 'programar'>) {}
+  constructor(
+    private readonly notificaciones: Pick<
+      ModuloNotificaciones,
+      'programar' | 'enviosDe' | 'reenviar'
+    >,
+  ) {}
+
+  enviosDe(referencia: { tipo: 'EXPEDIENTE'; id: string }) {
+    return this.notificaciones.enviosDe(referencia);
+  }
+
+  reenviar(
+    envioId: string,
+    mensaje: MensajeNotificacion,
+    opciones: { actor?: ActorRecepcion } = {},
+  ) {
+    return this.notificaciones.reenviar(envioId, mensaje, opciones);
+  }
 
   programar(
     mensaje: MensajeNotificacion,

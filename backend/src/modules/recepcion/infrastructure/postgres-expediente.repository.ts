@@ -8,8 +8,11 @@ import type { DatosAdministrado } from '../domain/administrado.js';
 import type { NuevoDocumento } from '../domain/documento.js';
 import type { NuevoExpediente } from '../domain/expediente.js';
 import type {
+  DocumentoGuardado,
   ExpedienteCompleto,
   ExpedienteRegistrado,
+  FiltrosBandeja,
+  ItemBandeja,
   RepositorioExpedientes,
   ResumenExpediente,
 } from '../domain/expediente.repository.js';
@@ -156,12 +159,18 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       apellidos: string;
       razon_social: string | null;
       ruc: string | null;
+      correo: string | null;
+      correo_verificado: boolean;
+      telefono: string | null;
+      revisado_en: Date | null;
+      revisado_por: string | null;
     }>(
       `SELECT e.id, e.codigo, e.canal, e.recibido_en,
               to_char(e.fecha_presentacion, 'YYYY-MM-DD') AS fecha_presentacion,
               e.tipo_tramite_id, e.condicion_tipo_tramite_id, e.condiciones, e.clase_documento,
               e.asunto, e.sin_voucher, e.clave_consulta_hash,
-              a.tipo_documento, a.numero_documento, a.nombres, a.apellidos, a.razon_social, a.ruc
+              a.tipo_documento, a.numero_documento, a.nombres, a.apellidos, a.razon_social, a.ruc,
+              a.correo, a.correo_verificado, a.telefono, e.revisado_en, e.revisado_por
          FROM recepcion.expediente e
          JOIN recepcion.administrado a ON a.expediente_id = e.id
         WHERE e.id = $1`,
@@ -201,7 +210,12 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
         nombres: f.nombres,
         apellidos: f.apellidos,
         ...(f.razon_social ? { razonSocial: f.razon_social, ruc: f.ruc! } : {}),
+        ...(f.correo ? { correo: f.correo } : {}),
+        correoVerificado: f.correo_verificado,
+        ...(f.telefono ? { telefono: f.telefono } : {}),
       },
+      revisadoEn: f.revisado_en,
+      revisadoPor: f.revisado_por,
       documentos: docs.map((d) => ({
         id: d.id,
         clase: d.clase,
@@ -212,6 +226,109 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
         incorporadoEn: d.incorporado_en,
       })),
     };
+  }
+
+  async buscarBandeja(f: FiltrosBandeja): Promise<{ elementos: ItemBandeja[]; total: number }> {
+    const condiciones = ['e.canal = $1'];
+    const params: unknown[] = [f.canal];
+    const agregar = (sql: string, valor: unknown) => {
+      params.push(valor);
+      condiciones.push(sql.replace('?', `$${params.length}`));
+    };
+    if (f.revision === 'PENDIENTE') condiciones.push('e.revisado_en IS NULL');
+    if (f.revision === 'REVISADO') condiciones.push('e.revisado_en IS NOT NULL');
+    // La fecha de recepción es la de Lima: un ingreso de las 23:30 no pasa al día siguiente.
+    if (f.desde) agregar("(e.recibido_en AT TIME ZONE 'America/Lima')::date >= ?::date", f.desde);
+    if (f.hasta) agregar("(e.recibido_en AT TIME ZONE 'America/Lima')::date <= ?::date", f.hasta);
+    if (f.tipoTramiteId) agregar('e.tipo_tramite_id = ?::uuid', f.tipoTramiteId);
+    if (f.codigo) agregar('position(upper(?) in e.codigo) > 0', f.codigo.trim());
+    const donde = condiciones.join(' AND ');
+    const { rows: conteo } = await this.db.query<{ total: string }>(
+      `SELECT count(*) AS total FROM recepcion.expediente e WHERE ${donde}`,
+      params,
+    );
+    const { rows } = await this.db.query<{
+      id: string;
+      codigo: string;
+      canal: 'VIRTUAL' | 'PRESENCIAL';
+      recibido_en: Date;
+      tipo_tramite: string | null;
+      clase_documento: ItemBandeja['claseDocumento'];
+      nombres: string;
+      apellidos: string;
+      revisado: boolean;
+    }>(
+      `SELECT e.id, e.codigo, e.canal, e.recibido_en, (e.condiciones ->> 'nombreTipo') AS tipo_tramite,
+              e.clase_documento, a.nombres, a.apellidos, (e.revisado_en IS NOT NULL) AS revisado
+         FROM recepcion.expediente e
+         JOIN recepcion.administrado a ON a.expediente_id = e.id
+        WHERE ${donde}
+        ORDER BY e.recibido_en ASC, e.id ASC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, f.tamano, (f.pagina - 1) * f.tamano],
+    );
+    return {
+      total: Number(conteo[0]!.total),
+      elementos: rows.map((r) => ({
+        id: r.id,
+        codigo: r.codigo,
+        canal: r.canal,
+        recibidoEn: r.recibido_en,
+        tipoTramite: r.tipo_tramite,
+        claseDocumento: r.clase_documento,
+        administrado: `${r.nombres} ${r.apellidos}`,
+        revisado: r.revisado,
+      })),
+    };
+  }
+
+  async marcarRevisado(id: string, usuarioId: string, en: Date): Promise<void> {
+    await this.db.query(
+      `UPDATE recepcion.expediente SET revisado_en = $2, revisado_por = $3
+        WHERE id = $1 AND canal = 'VIRTUAL' AND revisado_en IS NULL`,
+      [id, en, usuarioId],
+    );
+  }
+
+  async obtenerDocumento(
+    expedienteId: string,
+    documentoId: string,
+  ): Promise<DocumentoGuardado | null> {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuid.test(expedienteId) || !uuid.test(documentoId)) return null;
+    const { rows } = await this.db.query<{
+      id: string;
+      expediente_id: string;
+      codigo: string;
+      nombre_original: string;
+      tipo_mime: DocumentoGuardado['tipoMime'];
+      sha256: Buffer;
+      ruta: string;
+    }>(
+      `SELECT d.id, d.expediente_id, e.codigo, d.nombre_original, d.tipo_mime, d.sha256, d.ruta
+         FROM recepcion.documento d JOIN recepcion.expediente e ON e.id = d.expediente_id
+        WHERE d.id = $1 AND d.expediente_id = $2`,
+      [documentoId, expedienteId],
+    );
+    const r = rows[0];
+    return r
+      ? {
+          id: r.id,
+          expedienteId: r.expediente_id,
+          expedienteCodigo: r.codigo,
+          nombreOriginal: r.nombre_original,
+          tipoMime: r.tipo_mime,
+          sha256: r.sha256,
+          ruta: r.ruta,
+        }
+      : null;
+  }
+
+  async todosLosDocumentos(): Promise<Array<{ id: string; ruta: string; sha256: Buffer }>> {
+    const { rows } = await this.db.query<{ id: string; ruta: string; sha256: Buffer }>(
+      'SELECT id, ruta, sha256 FROM recepcion.documento ORDER BY incorporado_en, id',
+    );
+    return rows;
   }
 
   async obtenerResumen(codigo: string): Promise<ResumenExpediente | null> {

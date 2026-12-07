@@ -8,6 +8,7 @@ export type {
   CondicionesTipoTramitePublicas,
   ConsultaAreas,
   ConsultaCatalogo,
+  ConsultaUsuarios,
   DependenciasAdministracion,
   ModuloAdministracion,
   TipoTramiteOfrecible,

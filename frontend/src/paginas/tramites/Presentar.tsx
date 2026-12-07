@@ -21,6 +21,7 @@ import {
   validarDatos,
   type DatosFormulario,
 } from '../../componentes/datos-administrado';
+import { nuevaClave } from '../../componentes/clave-idempotencia';
 import MarcoPortal from '../../componentes/MarcoPortal';
 import { TEXTO_VERIFICACION_VENCIDA } from '../../componentes/motivos-archivo';
 import SubidaAdjuntos from '../../componentes/SubidaAdjuntos';
@@ -30,15 +31,6 @@ import { guardarCargo } from './memoria';
 
 type Paso = 1 | 2 | 3 | 4 | 5;
 const OTRO = 'otro';
-
-function nuevaClave(): string {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6]! & 0x0f) | 0x40;
-  b[8] = (b[8]! & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
 
 function mensajeDeEnvio(error: unknown): { texto: string; volverA?: Paso } {
   if (error instanceof ErrorApi) {

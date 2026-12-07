@@ -488,3 +488,18 @@ input:disabled {
   list-style: none;
   padding: 0;
 }
+
+/* Cargo para imprimir (002, FR-017): solo el cargo y la clave, sin menús ni botones. */
+@media print {
+  .sin-imprimir,
+  .cabecera,
+  .acciones button {
+    display: none !important;
+  }
+
+  .portal {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+}

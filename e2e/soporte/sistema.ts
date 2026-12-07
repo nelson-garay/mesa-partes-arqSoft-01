@@ -61,6 +61,17 @@ export function hashArgon2(clave: string): string {
  * administrador sin depender del cambio de contraseña ni del bloqueo de las demás.
  */
 export function crearAdministrador(usuario: string, nombre: string, clave: string, areaDe: string) {
+  crearUsuarioConRol(usuario, nombre, clave, areaDe, 'ADMINISTRADOR_SISTEMA');
+}
+
+/** Igual que `crearAdministrador`, con el rol que se indique (p. ej., OPERADOR_MESA_PARTES). */
+export function crearUsuarioConRol(
+  usuario: string,
+  nombre: string,
+  clave: string,
+  areaDe: string,
+  rol: string,
+) {
   const hash = hashArgon2(clave);
   psql(`
     INSERT INTO administracion.usuario
@@ -68,7 +79,7 @@ export function crearAdministrador(usuario: string, nombre: string, clave: strin
     SELECT ${literal(usuario)}, ${literal(nombre)}, ${literal(hash)}, false, 'ACTIVO'
      WHERE NOT EXISTS (SELECT 1 FROM administracion.usuario WHERE nombre_usuario = ${literal(usuario)});
     INSERT INTO administracion.asignacion (usuario_id, rol, area_id, vigente_desde)
-    SELECT u.id, 'ADMINISTRADOR_SISTEMA', a.area_id, now()
+    SELECT u.id, ${literal(rol)}, a.area_id, now()
       FROM administracion.usuario u,
            (SELECT asg.area_id FROM administracion.asignacion asg
               JOIN administracion.usuario x ON x.id = asg.usuario_id

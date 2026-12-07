@@ -43,7 +43,7 @@ export const aDatosCargo = (c: ExpedienteCompleto, institucion: string): DatosCa
 });
 
 /** XXXX-XXXX-XXXX, como se entregó. */
-const formatearClave = (clave: string) =>
+export const formatearClave = (clave: string) =>
   normalizarClave(clave).replace(/^(.{4})(.{4})(.{4})$/, '$1-$2-$3');
 
 export class ConsultarCargoUseCase {

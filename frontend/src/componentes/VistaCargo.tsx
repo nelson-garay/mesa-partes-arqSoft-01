@@ -3,7 +3,7 @@
  * aviso de guardarla (nadie puede recuperarla), y permite descargar el PDF que la incluye. El
  * cargo, sin la clave, llega también por correo.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ErrorApi } from '../api/cliente';
 import { apiPublico, NOMBRES_DE_CLASE_DOCUMENTO, type Cargo } from '../api/publico';
 
@@ -11,6 +11,12 @@ interface Props {
   cargo: Cargo;
   /** Solo en la respuesta de la presentación; nunca se vuelve a mostrar. */
   claveConsulta?: string | undefined;
+  /** El cargo se entrega en ventanilla: la clave se imprime y se le entrega al administrado. */
+  paraPersonal?: boolean;
+  /** El PDF con la clave; por defecto, el del portal público. */
+  descargar?: (id: string, claveConsulta: string) => Promise<Blob>;
+  /** Acciones extra del personal (p. ej., reimprimir sin clave). */
+  children?: ReactNode;
 }
 
 const fechaHora = new Intl.DateTimeFormat('es-PE', {
@@ -21,7 +27,13 @@ const fechaHora = new Intl.DateTimeFormat('es-PE', {
 });
 const dmy = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
 
-export default function VistaCargo({ cargo, claveConsulta }: Props) {
+export default function VistaCargo({
+  cargo,
+  claveConsulta,
+  paraPersonal = false,
+  descargar: obtenerPdf = apiPublico.descargarCargo,
+  children,
+}: Props) {
   const [error, setError] = useState<string | null>(null);
   const [descargando, setDescargando] = useState(false);
 
@@ -30,7 +42,7 @@ export default function VistaCargo({ cargo, claveConsulta }: Props) {
     setError(null);
     setDescargando(true);
     try {
-      const pdf = await apiPublico.descargarCargo(cargo.id, claveConsulta);
+      const pdf = await obtenerPdf(cargo.id, claveConsulta);
       const url = URL.createObjectURL(pdf);
       const enlace = document.createElement('a');
       enlace.href = url;
@@ -61,6 +73,14 @@ export default function VistaCargo({ cargo, claveConsulta }: Props) {
         </dd>
         <dt>Presentado por</dt>
         <dd>{cargo.administrado}</dd>
+        {cargo.sinVoucher && (
+          <>
+            <dt>Voucher de pago</dt>
+            <dd>
+              <strong>Recibido sin voucher</strong>
+            </dd>
+          </>
+        )}
         <dt>Documentos recibidos</dt>
         <dd>
           <ul>
@@ -82,12 +102,26 @@ export default function VistaCargo({ cargo, claveConsulta }: Props) {
             {claveConsulta}
           </p>
           <p className="aviso">
-            Guarde esta clave ahora: es la única vez que se muestra y no se puede recuperar. Le
-            servirá para consultar su expediente y para obtener de nuevo este cargo.
+            {paraPersonal
+              ? 'Entregue esta clave al administrado ahora: es la única vez que se muestra y no se puede recuperar. Le servirá para consultar su expediente.'
+              : 'Guarde esta clave ahora: es la única vez que se muestra y no se puede recuperar. Le servirá para consultar su expediente y para obtener de nuevo este cargo.'}
           </p>
-          <button type="button" disabled={descargando} onClick={() => void descargar()}>
-            Descargar cargo en PDF
-          </button>
+          <div className="acciones sin-imprimir">
+            {paraPersonal && (
+              <button type="button" onClick={() => window.print()}>
+                Imprimir cargo
+              </button>
+            )}
+            <button
+              type="button"
+              className={paraPersonal ? 'secundario' : undefined}
+              disabled={descargando}
+              onClick={() => void descargar()}
+            >
+              Descargar cargo en PDF
+            </button>
+            {children}
+          </div>
         </div>
       ) : (
         <p className="ayuda">

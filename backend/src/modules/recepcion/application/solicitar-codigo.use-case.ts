@@ -25,7 +25,7 @@ const FORMATO_CORREO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export interface DependenciasSolicitarCodigo {
   verificaciones: RepositorioVerificaciones;
-  notificador: Notificador;
+  notificador: Pick<Notificador, 'programar'>;
   historial: RegistroHistorial;
   uow: UnidadDeTrabajo;
   reloj: Reloj;

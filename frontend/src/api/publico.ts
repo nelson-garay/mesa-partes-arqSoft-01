@@ -3,7 +3,8 @@
  * D10, D12). Sin sesión: no se envía la cookie del personal. El token de envío y la clave de
  * consulta viven SOLO en la memoria de la página: este módulo no guarda nada.
  */
-import { ErrorApi, leerCuerpo, solicitar, type Problema } from './cliente';
+import { pedirArchivo, subirArchivo } from './archivos';
+import { solicitar } from './cliente';
 
 export interface TipoTramitePublico {
   id: string;
@@ -91,13 +92,6 @@ export interface PresentacionVirtual {
 }
 
 const BASE = '/api/v1/publico';
-const sinConexion = () =>
-  new ErrorApi(0, {
-    status: 0,
-    codigo: 'SIN_CONEXION',
-    detail: 'No se pudo conectar con el servidor. Revise su conexión e intente nuevamente.',
-  });
-
 export const apiPublico = {
   async aviso(): Promise<AvisoDatos> {
     return (await solicitar<AvisoDatos>('GET', '/publico/aviso-datos', { sinCredenciales: true }))
@@ -145,31 +139,12 @@ export const apiPublico = {
     archivo: File,
     alAvanzar?: (fraccion: number) => void,
   ): Promise<AdjuntoTemporal> {
-    return new Promise((resolver, rechazar) => {
-      const peticion = new XMLHttpRequest();
-      peticion.open('POST', `${BASE}/adjuntos`);
-      peticion.setRequestHeader('X-Requested-With', 'mesa-partes');
-      peticion.setRequestHeader('X-Token-Envio', token);
-      peticion.setRequestHeader('Accept', 'application/json, application/problem+json');
-      peticion.upload.onprogress = (e) => {
-        if (e.lengthComputable) alAvanzar?.(e.loaded / e.total);
-      };
-      peticion.onerror = () => rechazar(sinConexion());
-      peticion.onload = () => {
-        // Caddy responde 413 sin cuerpo JSON: queda un Problema sin motivo, solo con el estado.
-        const cuerpo = leerCuerpo(peticion.responseText);
-        if (peticion.status >= 200 && peticion.status < 300) {
-          resolver(cuerpo as AdjuntoTemporal);
-          return;
-        }
-        const problema =
-          cuerpo && typeof cuerpo === 'object' ? (cuerpo as Problema) : { status: peticion.status };
-        rechazar(new ErrorApi(peticion.status, { ...problema, status: peticion.status }));
-      };
-      const datos = new FormData();
-      datos.append('clase', clase);
-      datos.append('archivo', archivo, archivo.name);
-      peticion.send(datos);
+    return subirArchivo({
+      url: `${BASE}/adjuntos`,
+      cabeceras: { 'X-Token-Envio': token },
+      clase,
+      archivo,
+      alAvanzar,
     });
   },
 
@@ -188,28 +163,10 @@ export const apiPublico = {
   },
 
   /** El cargo en PDF, con la clave de consulta. */
-  async descargarCargo(id: string, claveConsulta: string): Promise<Blob> {
-    let respuesta: Response;
-    try {
-      respuesta = await fetch(`${BASE}/expedientes/${id}/cargo`, {
-        method: 'POST',
-        credentials: 'omit',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'mesa-partes',
-          Accept: 'application/pdf, application/problem+json',
-        },
-        body: JSON.stringify({ claveConsulta }),
-      });
-    } catch {
-      throw sinConexion();
-    }
-    if (!respuesta.ok) {
-      const cuerpo = leerCuerpo(await respuesta.text());
-      const problema =
-        cuerpo && typeof cuerpo === 'object' ? (cuerpo as Problema) : { status: respuesta.status };
-      throw new ErrorApi(respuesta.status, { ...problema, status: respuesta.status });
-    }
-    return respuesta.blob();
+  descargarCargo(id: string, claveConsulta: string): Promise<Blob> {
+    return pedirArchivo('POST', `${BASE}/expedientes/${id}/cargo`, {
+      cuerpo: { claveConsulta },
+      sinCredenciales: true,
+    });
   },
 };

@@ -12,6 +12,8 @@ import { useSesion } from '../sesion/contexto';
 import {
   RUTA_AREAS,
   RUTA_CAMBIO_CONTRASENA,
+  RUTA_BANDEJA,
+  RUTA_REGISTRO_PRESENCIAL,
   RUTA_TIPOS_TRAMITE,
   RUTA_USUARIOS,
   RUTA_VERIFICACION,
@@ -51,6 +53,16 @@ export default function Inicio() {
               </li>
               <li>
                 <Link to={RUTA_VERIFICACION}>Verificar la integridad del historial</Link>
+              </li>
+            </>
+          )}
+          {usuario.rol === 'OPERADOR_MESA_PARTES' && (
+            <>
+              <li>
+                <Link to={RUTA_BANDEJA}>Bandeja de ingresos virtuales</Link>
+              </li>
+              <li>
+                <Link to={RUTA_REGISTRO_PRESENCIAL}>Registrar un ingreso presencial</Link>
               </li>
             </>
           )}

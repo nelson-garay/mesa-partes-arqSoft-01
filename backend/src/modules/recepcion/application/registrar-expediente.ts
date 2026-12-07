@@ -108,11 +108,18 @@ export type ResultadoRegistro =
     };
 
 export interface DependenciasRegistro {
-  expedientes: RepositorioExpedientes;
+  expedientes: Pick<
+    RepositorioExpedientes,
+    | 'buscarPorIdempotencia'
+    | 'siguienteCorrelativo'
+    | 'insertar'
+    | 'obtenerResumen'
+    | 'obtenerCompleto'
+  >;
   adjuntos: RepositorioAdjuntos;
   almacen: AlmacenDocumentos;
   catalogo: Catalogo;
-  notificador: Notificador;
+  notificador: Pick<Notificador, 'programar'>;
   historial: RegistroHistorial;
   hashClave: HashClave;
   generadorCargo: GeneradorCargo;

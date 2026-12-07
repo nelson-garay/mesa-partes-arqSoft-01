@@ -22,6 +22,7 @@ import { CambiarEstadoTipoTramiteUseCase } from './application/cambiar-estado-ti
 import { CambiarEstadoUsuarioUseCase } from './application/cambiar-estado-usuario.use-case.js';
 import { CerrarSesionUseCase } from './application/cerrar-sesion.use-case.js';
 import { ConsultarCatalogoUseCase } from './application/consultar-catalogo.use-case.js';
+import { clienteActual } from '../../shared/db/pool.js';
 import { ConsultarUsuariosUseCase } from './application/consultar-usuarios.use-case.js';
 import { CrearAreaUseCase } from './application/crear-area.use-case.js';
 import { CrearTipoTramiteUseCase } from './application/crear-tipo-tramite.use-case.js';
@@ -86,6 +87,15 @@ export interface DependenciasAdministracion {
 export interface ConsultaAreas {
   existeActiva(areaId: string): Promise<boolean>;
   obtener(areaId: string): Promise<{ id: string; nombre: string; activa: boolean } | null>;
+}
+
+/**
+ * Consulta de usuarios para otros módulos (002, T099): Recepción muestra el nombre de usuario de
+ * quien marcó un ingreso como revisado, y su tabla solo guarda el id. Solo lectura.
+ */
+export interface ConsultaUsuarios {
+  /** Nombre de usuario por id; un id inexistente o que no es un uuid no aparece en el resultado. */
+  nombresDeUsuario(ids: string[]): Promise<Map<string, string>>;
 }
 
 /** contracts/api-publica-modulos.md › CondicionesTipoTramite (lo usará Recepción, FR-024). */
@@ -308,6 +318,18 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     },
   };
 
+  const consultaUsuarios: ConsultaUsuarios = {
+    async nombresDeUsuario(ids) {
+      const validos = [...new Set(ids)].filter((id) => FORMATO_UUID.test(id));
+      if (validos.length === 0) return new Map();
+      const { rows } = await clienteActual(deps.pool).query<{ id: string; nombre_usuario: string }>(
+        'SELECT id, nombre_usuario FROM administracion.usuario WHERE id = ANY($1::uuid[])',
+        [validos],
+      );
+      return new Map(rows.map((r) => [r.id, r.nombre_usuario]));
+    },
+  };
+
   const verificadorSesion: VerificadorSesion = {
     verificar: (token) => verificarSesion.verificar(token),
   };
@@ -323,6 +345,8 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     areas: consultaAreas,
     /** Catálogo para Recepción (T125; contracts/api-publica-modulos.md). */
     catalogo,
+    /** Nombres de usuario por id, para Recepción (T099). */
+    usuarios: consultaUsuarios,
     /** Comando de instalación `crear-admin-inicial` (T044). */
     crearAdministradorInicial: (cmd: CrearAdministradorInicialCommand) =>
       crearAdministradorInicial.ejecutar(cmd),

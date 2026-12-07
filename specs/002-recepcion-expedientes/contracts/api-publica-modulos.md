@@ -7,7 +7,8 @@ Un módulo usa a otro **solo** por su `index.ts` (C4 nivel 3, regla 2; dependenc
 ## Dependencias entre módulos en esta funcionalidad
 
 ```text
-Recepción ──▶ Administración   (catálogo: tipos ofrecibles y condición ofrecible vigente)
+Recepción ──▶ Administración   (catálogo: tipos ofrecibles y condición ofrecible vigente;
+                                nombres de usuario por id, solo lectura, para mostrar quién revisó un ingreso)
 Recepción ──▶ Notificaciones   (programar envíos y consultar su estado)
 Recepción ──▶ Historial        (registrar eventos)
 Notificaciones ──▶ Historial   (resultado de cada envío)
@@ -15,7 +16,7 @@ Notificaciones ──▶ Historial   (resultado de cada envío)
 
 Notificaciones **no** depende de Recepción (research D13). No hay ciclos.
 
-## Módulo Notificaciones — `src/modules/notificaciones/index.ts` *(nuevo)*
+## Módulo Notificaciones — `src/modules/notificaciones/index.ts` _(nuevo)_
 
 ```ts
 export function crearModuloNotificaciones(deps: {
@@ -24,9 +25,16 @@ export function crearModuloNotificaciones(deps: {
   historial: Pick<ModuloHistorial, 'registrarEvento'>;
   logger: Logger;
   reloj?: Reloj;
-  tareas?: PgBoss;                 // sin pg-boss, programar() falla (no hay envío posible)
-  correo: { servidor: string; puerto: number; seguro: boolean; usuario?: string; clave?: string; remitente: string };
-  claveCifrado: Buffer;            // CLAVE_CIFRADO_NOTIFICACIONES (32 bytes); AAD = id del envío (research D13)
+  tareas?: PgBoss; // sin pg-boss, programar() falla (no hay envío posible)
+  correo: {
+    servidor: string;
+    puerto: number;
+    seguro: boolean;
+    usuario?: string;
+    clave?: string;
+    remitente: string;
+  };
+  claveCifrado: Buffer; // CLAVE_CIFRADO_NOTIFICACIONES (32 bytes); AAD = id del envío (research D13)
   reintentos?: { limite: number; esperaSegundos: number; esperaMaximaSegundos: number }; // 7, 360, 21600 (research D7)
 }): ModuloNotificaciones;
 
@@ -61,7 +69,7 @@ export interface MensajeCorreo {
   texto: string;
   html: string;
   adjuntos?: Array<{ nombre: string; tipo: 'application/pdf'; contenido: Buffer }>; // vacío si el PDF del cargo no se pudo generar (research D3)
-  incluyeClave: boolean;           // solo el primer cargo (FR-017)
+  incluyeClave: boolean; // solo el primer cargo (FR-017)
 }
 
 export interface EstadoEnvio {
@@ -81,20 +89,21 @@ export interface EstadoEnvio {
 Notificaciones **no** publica rutas HTTP: Recepción expone el estado y el reenvío en sus propias
 rutas.
 
-## Módulo Recepción — `src/modules/recepcion/index.ts` *(nuevo)*
+## Módulo Recepción — `src/modules/recepcion/index.ts` _(nuevo)_
 
 ```ts
 export function crearModuloRecepcion(deps: {
   pool: pg.Pool;
   uow: UnidadDeTrabajo;
   historial: Pick<ModuloHistorial, 'registrarEvento'>;
-  catalogo: ConsultaCatalogo;                 // de administracion/index.ts
+  catalogo: ConsultaCatalogo; // de administracion/index.ts
+  usuarios: ConsultaUsuarios; // de administracion/index.ts: nombresDeUsuario(ids)
   notificaciones: Pick<ModuloNotificaciones, 'programar' | 'enviosDe' | 'reenviar'>;
-  config: ConfigRecepcion;                    // límites, formato del código, modo de la fecha, horario, secretos
+  config: ConfigRecepcion; // límites, formato del código, modo de la fecha, horario, secretos
   logger: Logger;
   reloj?: Reloj;
-  requerirRol?: RequerirRol;                  // sin él, las rutas del personal quedan vacías
-  tareas?: PgBoss;                            // limpieza de temporales y verificación de documentos
+  requerirRol?: RequerirRol; // sin él, las rutas del personal quedan vacías
+  tareas?: PgBoss; // limpieza de temporales y verificación de documentos
 }): Promise<ModuloRecepcion>;
 
 export interface ModuloRecepcion {
@@ -107,9 +116,9 @@ export interface ModuloRecepcion {
   /** Comando `verificar-documentos` (FR-009). */
   verificarDocumentos(): Promise<{
     verificados: number;
-    alterados: string[];      // id de documento: el archivo no coincide con su huella
-    faltantes: string[];      // id de documento: la fila existe y el archivo no
-    huerfanos: string[];      // ruta relativa: el archivo existe y la fila no; se reporta y NO se borra
+    alterados: string[]; // id de documento: el archivo no coincide con su huella
+    faltantes: string[]; // id de documento: la fila existe y el archivo no
+    huerfanos: string[]; // ruta relativa: el archivo existe y la fila no; se reporta y NO se borra
   }>;
 
   /** Lo usarán Derivación (003), Observaciones (004) y Respuestas y Consulta (005). */
@@ -123,10 +132,10 @@ export interface ResumenExpediente {
   codigo: string;
   canal: 'VIRTUAL' | 'PRESENCIAL';
   recibidoEn: Date;
-  fechaPresentacion: string;                  // AAAA-MM-DD
+  fechaPresentacion: string; // AAAA-MM-DD
   tipoTramiteId: string | null;
   condicionTipoTramiteId: string | null;
-  areaDestinoId: string | null;               // de las condiciones congeladas, para Derivación
+  areaDestinoId: string | null; // de las condiciones congeladas, para Derivación
   claseDocumento: 'OFICIO' | 'DOCUMENTO_EXTERNO' | 'DENUNCIA' | 'OTRO' | null;
 }
 ```
@@ -141,15 +150,20 @@ Se **agrega** a `catalogo` una lectura **sin caché**, dentro de la transacción
 
 ```ts
 export interface ConsultaCatalogo {
-  tiposOfrecibles(): Promise<TipoTramiteOfrecible[]>;                // ya existe (con caché)
-  condicionesVigentesEn(tipoTramiteId: string, fecha: Date): Promise<CondicionesTipoTramitePublicas | null>; // ya existe
+  tiposOfrecibles(): Promise<TipoTramiteOfrecible[]>; // ya existe (con caché)
+  condicionesVigentesEn(
+    tipoTramiteId: string,
+    fecha: Date,
+  ): Promise<CondicionesTipoTramitePublicas | null>; // ya existe
   /**
    * NUEVO. La condición vigente del tipo SOLO si es ofrecible en este momento (tipo ACTIVO y
    * área destino ACTIVA, FR-025 de 001), con el nombre del tipo. Lee sin caché y bloquea el tipo
    * y el área con FOR SHARE, para que nadie los desactive mientras se registra el expediente.
    * Devuelve null si no es ofrecible.
    */
-  condicionOfrecible(tipoTramiteId: string): Promise<(CondicionesTipoTramitePublicas & { nombreTipo: string }) | null>;
+  condicionOfrecible(
+    tipoTramiteId: string,
+  ): Promise<(CondicionesTipoTramitePublicas & { nombreTipo: string }) | null>;
 }
 ```
 
