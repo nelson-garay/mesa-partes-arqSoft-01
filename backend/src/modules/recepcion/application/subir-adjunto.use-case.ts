@@ -33,12 +33,13 @@ const MENSAJES: Record<string, string> = {
 
 /** Sin carpetas, sin caracteres de control; de 1 a 255 caracteres (data-model.md › documento). */
 export function limpiarNombre(nombre: string): string {
-  // eslint-disable-next-line no-control-regex
-  const base = nombre
-    .replace(/[\u0000-\u001f\u007f]/g, '')
-    .split(/[\\/]/)
-    .pop()!
-    .trim();
+  const sinControl = Array.from(nombre)
+    .filter((c) => {
+      const codigo = c.charCodeAt(0);
+      return codigo > 0x1f && codigo !== 0x7f;
+    })
+    .join('');
+  const base = sinControl.split(/[\\/]/).pop()!.trim();
   const limpio = base.length > 0 ? base : 'documento';
   return limpio.length > 255 ? limpio.slice(-255) : limpio;
 }
