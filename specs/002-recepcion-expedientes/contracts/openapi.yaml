@@ -81,7 +81,7 @@ paths:
                   id: { type: string, format: uuid }
                   codigoExpiraEn: { type: string, format: date-time }
         '400': { $ref: '#/components/responses/EntradaInvalida' }
-        '429': { $ref: '#/components/responses/DemasiadasPeticiones' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
 
   /publico/verificaciones-correo/{id}/confirmacion:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -119,7 +119,7 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemaVerificacion' }
-        '429': { $ref: '#/components/responses/DemasiadasPeticiones' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
 
   /publico/adjuntos:
     post:
@@ -144,7 +144,7 @@ paths:
         '401': { $ref: '#/components/responses/TokenInvalido' }
         '413': { $ref: '#/components/responses/ArchivoMuyGrande' }
         '422': { $ref: '#/components/responses/ArchivoRechazado' }
-        '429': { $ref: '#/components/responses/DemasiadasPeticiones' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
 
   /publico/expedientes:
     post:
@@ -186,7 +186,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
         '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
-        '429': { $ref: '#/components/responses/DemasiadasPeticiones' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
 
   /publico/expedientes/{id}/cargo:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -215,7 +215,7 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
-        '429': { $ref: '#/components/responses/DemasiadasPeticiones' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
 
   # ------------------------------------------------------------------ Recepción (personal)
   /recepcion/adjuntos:
@@ -468,7 +468,7 @@ components:
     FaltaIdempotencyKey:
       description: Falta la cabecera Idempotency-Key
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
-    DemasiadasPeticiones:
+    DemasiadasPeticionesPublico:
       description: Se superó un límite de uso del formulario público (FR-022)
       headers: { Retry-After: { schema: { type: integer } } }
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }

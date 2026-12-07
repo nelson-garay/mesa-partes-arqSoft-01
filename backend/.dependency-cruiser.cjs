@@ -5,6 +5,14 @@
  */
 const DRIVERS = '(^|/)node_modules/(express|pg|pg-boss|redis|@redis/[^/]+|argon2)/';
 
+/**
+ * Bibliotecas de archivos, PDF y correo de la funcionalidad 002 (plan, "Decisión de estructura";
+ * T008): solo pueden usarse en infrastructure o presentation, nunca en el dominio.
+ */
+const BIBLIOTECAS_002 = '(^|/)node_modules/(multer|file-type|@cantoo/pdf-lib|yauzl|nodemailer)/';
+/** El disco: el dominio no lee ni escribe archivos (usa puertos, p. ej. AlmacenDocumentos). */
+const DISCO = '^(node:)?fs(/promises)?$';
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -12,9 +20,12 @@ module.exports = {
       name: 'dominio-puro',
       severity: 'error',
       comment:
-        'El dominio no importa application, infrastructure ni presentation, ni otros módulos, ni drivers (express, pg, redis, pg-boss, argon2).',
+        'El dominio no importa application, infrastructure ni presentation, ni otros módulos, ni drivers (express, pg, redis, pg-boss, argon2), ni las bibliotecas de archivos, PDF y correo (multer, file-type, @cantoo/pdf-lib, yauzl, nodemailer), ni node:fs.',
       from: { path: '^src/modules/([^/]+)/domain/' },
-      to: { path: ['^src/modules/', DRIVERS], pathNot: '^src/modules/$1/domain/' },
+      to: {
+        path: ['^src/modules/', DRIVERS, BIBLIOTECAS_002, DISCO],
+        pathNot: '^src/modules/$1/domain/',
+      },
     },
     {
       name: 'aplicacion-solo-dominio',

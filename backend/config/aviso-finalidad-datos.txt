@@ -1,0 +1,9 @@
+# Aviso de finalidad del tratamiento de los datos personales (FR-019, research D12).
+# Las líneas que empiezan con # no se muestran. Los párrafos se separan con una línea en blanco.
+# El instituto reemplaza todo el texto de abajo por el aviso validado y luego pone
+# AVISO_DATOS_VALIDADO=true en .env; después reconstruye y reinicia el backend.
+PENDIENTE DE VALIDACIÓN INSTITUCIONAL. Este texto es provisional y no constituye el aviso legal definitivo del instituto.
+
+Los datos que usted ingresa en este formulario se usan para registrar y tramitar su expediente y para comunicarnos con usted sobre él (Ley N.° 29733, Ley de Protección de Datos Personales).
+
+El instituto debe completar este aviso con: el responsable del banco de datos personales y su dirección; la finalidad del tratamiento; el plazo de conservación de los datos; a quiénes se comunican los datos, si corresponde; y cómo ejercer los derechos de acceso, rectificación, cancelación y oposición (ARCO).

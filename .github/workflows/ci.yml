@@ -51,6 +51,11 @@ jobs:
       - name: Backend · reglas de dependencia
         working-directory: backend
         run: npm run depcruise
+      # Vulnerabilidades conocidas en las dependencias de producción (002, research D1: riesgo de
+      # @cantoo/pdf-lib). Falla con severidad alta o crítica.
+      - name: Backend · npm audit (producción)
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high
       - name: Backend · pruebas unitarias
         working-directory: backend
         run: npm run test:unit
@@ -95,6 +100,9 @@ jobs:
     name: Imágenes y end-to-end
     runs-on: ubuntu-latest
     needs: calidad
+    # Producción + servidor de correo de pruebas (Mailpit, ADR-013) para todos los `docker compose`.
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.pruebas.yml
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -109,9 +117,17 @@ jobs:
           sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
           sed -i "s/^DB_APP_PASSWORD=$/DB_APP_PASSWORD=$(openssl rand -hex 24)/" .env
           sed -i "s/^DB_MIGRADOR_PASSWORD=$/DB_MIGRADOR_PASSWORD=$(openssl rand -hex 24)/" .env
+          # Secretos de 002 (valores de prueba generados en cada ejecución; base64 usa / y +).
+          sed -i "s|^SECRETO_VERIFICACION=$|SECRETO_VERIFICACION=$(openssl rand -base64 32)|" .env
+          sed -i "s|^CLAVE_CIFRADO_NOTIFICACIONES=$|CLAVE_CIFRADO_NOTIFICACIONES=$(openssl rand -base64 32)|" .env
 
-      - name: Validar docker-compose.yml
-        run: docker compose config --quiet
+      - name: Validar los archivos de Compose
+        run: |
+          docker compose config --quiet
+          # El despliegue de producción no debe incluir el servidor de correo de pruebas.
+          if docker compose -f docker-compose.yml config | grep -qi mailpit; then
+            echo "docker-compose.yml no debe nombrar a Mailpit (ADR-013)"; exit 1
+          fi
       - name: Construir imágenes
         run: docker compose build
 
@@ -178,6 +194,8 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch'
     needs: [integracion, e2e]
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.pruebas.yml
     steps:
       - uses: actions/checkout@v7
       - name: Comprobar si hay pruebas k6
@@ -191,6 +209,8 @@ jobs:
           sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
           sed -i "s/^DB_APP_PASSWORD=$/DB_APP_PASSWORD=$(openssl rand -hex 24)/" .env
           sed -i "s/^DB_MIGRADOR_PASSWORD=$/DB_MIGRADOR_PASSWORD=$(openssl rand -hex 24)/" .env
+          sed -i "s|^SECRETO_VERIFICACION=$|SECRETO_VERIFICACION=$(openssl rand -base64 32)|" .env
+          sed -i "s|^CLAVE_CIFRADO_NOTIFICACIONES=$|CLAVE_CIFRADO_NOTIFICACIONES=$(openssl rand -base64 32)|" .env
       - name: Levantar el sistema con el entorno de la prueba (RATE_LIMIT_SESION elevado)
         if: steps.hay-k6.outputs.si == 'true'
         run: docker compose --env-file .env --env-file perf/.env.k6 up -d --build --wait --wait-timeout 180

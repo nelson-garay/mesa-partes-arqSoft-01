@@ -22,6 +22,14 @@ export const RUTAS_REDACTADAS = [
   '*.contrasenaNueva',
   '*.contrasenaInicial',
   '*.password',
+  // 002 (research D5): token de envío, clave de consulta y código de verificación.
+  'req.headers["x-token-envio"]',
+  'req.headers["idempotency-key"]',
+  '*.claveConsulta',
+  '*.codigoVerificacion',
+  '*.tokenEnvio',
+  'err.datos.claveConsulta',
+  'err.*.claveConsulta',
 ];
 
 export interface OpcionesApp {

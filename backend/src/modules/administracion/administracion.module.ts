@@ -115,6 +115,14 @@ export interface ConsultaCatalogo {
     tipoTramiteId: string,
     fecha: Date,
   ): Promise<CondicionesTipoTramitePublicas | null>;
+  /**
+   * La condición vigente del tipo SOLO si es ofrecible en este momento (tipo ACTIVO y área
+   * destino ACTIVA), con el nombre del tipo. Lee SIN caché y bloquea el tipo y el área con
+   * FOR SHARE dentro de la transacción en curso (002; contracts/api-publica-modulos.md).
+   */
+  condicionOfrecible(
+    tipoTramiteId: string,
+  ): Promise<(CondicionesTipoTramitePublicas & { nombreTipo: string }) | null>;
 }
 
 const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -277,6 +285,14 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
       if (!FORMATO_UUID.test(tipoTramiteId)) return null;
       const c = await tipos.condicionesVigentesEn(tipoTramiteId, fecha);
       return c ? aCondicionesPublicas(c) : null;
+    },
+    async condicionOfrecible(tipoTramiteId) {
+      if (!FORMATO_UUID.test(tipoTramiteId)) return null;
+      // Directo al repositorio de PostgreSQL: nunca la caché (el estado debe ser el actual).
+      const tipo = await tiposPg.condicionOfrecible(tipoTramiteId);
+      return tipo
+        ? { ...aCondicionesPublicas(tipo.condicionVigente), nombreTipo: tipo.nombre }
+        : null;
     },
   };
 

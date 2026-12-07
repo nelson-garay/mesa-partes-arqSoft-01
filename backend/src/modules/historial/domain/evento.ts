@@ -37,15 +37,42 @@ export const ACCIONES = [
   'INTEGRIDAD_ALTERADA',
   'INTEGRIDAD_ERROR',
   'ALERTA_INTEGRIDAD_REVISADA',
+  // 002 · Recepción y Notificaciones (research D11). La confirmación del código NO tiene evento
+  // propio: va en el detalle de EXPEDIENTE_REGISTRADO (FR-027, research D6).
+  'VERIFICACION_CORREO_SOLICITADA',
+  'EXPEDIENTE_REGISTRADO',
+  'DOCUMENTO_INCORPORADO',
+  'EXPEDIENTE_CONSULTADO',
+  'DOCUMENTO_DESCARGADO',
+  'INGRESO_REVISADO',
+  'CARGO_REIMPRESO',
+  'NOTIFICACION_PROGRAMADA',
+  'NOTIFICACION_ENVIADA',
+  'NOTIFICACION_FALLIDA',
+  'NOTIFICACION_REENVIO_SOLICITADO',
+  'DOCUMENTO_ALTERADO',
+  'DOCUMENTOS_VERIFICADOS',
 ] as const;
 export type AccionEvento = (typeof ACCIONES)[number];
 
-/** data-model.md › evento.entidad_tipo (EXPEDIENTE llegará con la spec de Recepción). */
-export const TIPOS_ENTIDAD = ['USUARIO', 'AREA', 'TIPO_TRAMITE', 'SESION', 'HISTORIAL'] as const;
+/** data-model.md › evento.entidad_tipo (002 agrega EXPEDIENTE, NOTIFICACION y VERIFICACION_CORREO). */
+export const TIPOS_ENTIDAD = [
+  'USUARIO',
+  'AREA',
+  'TIPO_TRAMITE',
+  'SESION',
+  'HISTORIAL',
+  'EXPEDIENTE',
+  'NOTIFICACION',
+  'VERIFICACION_CORREO',
+] as const;
 export type TipoEntidad = (typeof TIPOS_ENTIDAD)[number];
 
-/** data-model.md › evento.actor_tipo */
-export const TIPOS_ACTOR = ['USUARIO', 'SISTEMA', 'ANONIMO'] as const;
+/**
+ * data-model.md › evento.actor_tipo. ADMINISTRADO (002, FR-028): quien presenta sin cuenta, sin
+ * id; `nombreUsuario` lleva "<tipo de documento> <número>".
+ */
+export const TIPOS_ACTOR = ['USUARIO', 'SISTEMA', 'ANONIMO', 'ADMINISTRADO'] as const;
 export type TipoActor = (typeof TIPOS_ACTOR)[number];
 
 export interface ActorEvento {
@@ -76,8 +103,12 @@ export interface EventoRegistrado {
   hash: Buffer;
 }
 
-/** Claves prohibidas en el detalle, a cualquier profundidad (FR-005, data-model.md › evento.detalle). */
-const CLAVE_PROHIBIDA = /contrase(n|ñ)a|password|hash/i;
+/**
+ * Claves prohibidas en el detalle, a cualquier profundidad (FR-005, data-model.md › evento.detalle):
+ * contraseñas y hashes (001) y, desde 002, la clave de consulta, el código de verificación y el
+ * token de envío (FR-027).
+ */
+const CLAVE_PROHIBIDA = /contrase(n|ñ)a|password|hash|clave.?consulta|codigo.?verificacion|token/i;
 
 function buscarClaveProhibida(valor: unknown, ruta: string): string | null {
   if (Array.isArray(valor)) {
@@ -127,6 +158,20 @@ export function validarNuevoEvento(evento: NuevoEvento): void {
       'EVENTO_INVALIDO',
     );
   }
+  if (actor.tipo === 'ADMINISTRADO') {
+    if (faltan(actor.nombreUsuario)) {
+      throw new ReglaNegocioError(
+        'Un evento del administrado debe indicar su tipo y número de documento',
+        'EVENTO_INVALIDO',
+      );
+    }
+    if (actor.id !== undefined) {
+      throw new ReglaNegocioError(
+        'Un evento del administrado no lleva id: no tiene cuenta (FR-028)',
+        'EVENTO_INVALIDO',
+      );
+    }
+  }
   if (actor.tipo === 'ANONIMO' && faltan(actor.nombreUsuario)) {
     throw new ReglaNegocioError(
       'Un evento anónimo debe indicar el usuario intentado',
@@ -144,7 +189,7 @@ export function validarNuevoEvento(evento: NuevoEvento): void {
   const prohibida = buscarClaveProhibida(evento.detalle, 'detalle');
   if (prohibida) {
     throw new ReglaNegocioError(
-      `El detalle del evento no puede contener contraseñas ni hashes (${prohibida})`,
+      `El detalle del evento no puede contener contraseñas, hashes, claves de consulta, códigos de verificación ni tokens (${prohibida})`,
       'EVENTO_INVALIDO',
     );
   }

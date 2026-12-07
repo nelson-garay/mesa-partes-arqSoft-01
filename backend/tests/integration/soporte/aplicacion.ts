@@ -1,5 +1,6 @@
 // Arma la aplicación Express completa (la misma composición que main.ts) contra la base de
 // pruebas, con un log capturado en memoria y el ancla en un directorio temporal.
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,8 +42,13 @@ export async function iniciarAplicacionDePruebas(
     HISTORIAL_ANCLA_RUTA: path.join(dir, 'anclas.log'),
     ARGON2_MEMORIA_KIB: String(ARGON2_PRUEBAS.memoriaKib),
     ARGON2_ITERACIONES: String(ARGON2_PRUEBAS.iteraciones),
+    // Secretos de 002, generados en cada ejecución (nunca se versionan).
+    SECRETO_VERIFICACION: randomBytes(32).toString('base64'),
+    CLAVE_CIFRADO_NOTIFICACIONES: randomBytes(32).toString('base64'),
+    NODE_ENV: 'test',
     ...env,
   });
+  const raizArchivos = path.join(dir, 'datos');
   let tareas: PgBoss | undefined;
   if (opciones.tareas) {
     tareas = new PgBoss({
@@ -67,8 +73,13 @@ export async function iniciarAplicacionDePruebas(
       ...(opciones.cache ? { cache: opciones.cache } : {}),
       // Las pruebas no esperan los 2 s de sondeo por defecto.
       sondeoTareasSegundos: 0.5,
+      raizArchivos,
     });
-    if (tareas) await compuesta.historial.registrarTareas();
+    await compuesta.recepcion.registrarTareas();
+    if (tareas) {
+      await compuesta.historial.registrarTareas();
+      await compuesta.notificaciones.registrarTareas();
+    }
   } catch (error) {
     // Si algo falla después de arrancar pg-boss, se detiene: si no, Jest nunca termina.
     await tareas?.stop({ graceful: false, close: true });
@@ -82,6 +93,10 @@ export async function iniciarAplicacionDePruebas(
     registros,
     historial,
     tareas,
+    /** Los módulos compuestos (002): uow, administracion, notificaciones, recepcion… */
+    modulos: compuesta,
+    /** Raíz del volumen `archivos` de esta aplicación de pruebas. */
+    raizArchivos,
     async cerrar() {
       // pg-boss primero: su pool se cierra antes que la base (ver base-de-datos.ts).
       if (tareas) await tareas.stop({ graceful: true, close: true, timeout: 10_000 });
