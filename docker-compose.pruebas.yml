@@ -41,6 +41,10 @@ services:
       # Las E2E salen todas de una misma IP y repiten corridas: con los topes de producción (10
       # códigos por hora por IP) se agotan a la tercera corrida. Solo se amplían los límites por
       # IP; el de 3 por correo y por hora sigue igual (las pruebas usan un correo distinto cada vez).
+      # Inicio de sesión: la suite completa hace unos 35 POST /sesion desde una misma IP en menos de
+      # 15 minutos y el tope de producción es 30. Solo se amplía el límite por IP; el bloqueo de la
+      # cuenta (BLOQUEO_INTENTOS, 5 intentos) no se toca y sigue probándose en inicio-sesion.spec.ts.
+      RATE_LIMIT_SESION: 1000
       RATE_LIMIT_PUBLICO_CODIGOS_IP: 1000
       RATE_LIMIT_PUBLICO_CONFIRMACIONES_IP: 1000
       RATE_LIMIT_PUBLICO_ADJUNTOS_IP: 1000

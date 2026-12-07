@@ -35,12 +35,12 @@ export const COSTO_DEL_TIPO = 25;
  * (registro presencial y bandeja) y un usuario de área, que no puede usar esas funciones.
  */
 export const OPERADOR = {
-  usuario: 'operador.e2e',
+  usuario: 'mesa.operador.e2e',
   nombre: 'Operadora E2E',
   clave: 'frase larga de la operadora e2e',
 };
 export const USUARIO_AREA = {
-  usuario: 'usuario.area.e2e',
+  usuario: 'mesa.area.e2e',
   nombre: 'Usuario de Área E2E',
   clave: 'frase larga del usuario de area e2e',
 };
