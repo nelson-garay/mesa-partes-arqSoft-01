@@ -107,10 +107,10 @@ export class PostgresVerificacionRepository implements RepositorioVerificaciones
   }
 
   async anotarExpediente(id: string, expedienteId: string): Promise<void> {
-    await this.db.query('UPDATE recepcion.verificacion_correo SET expediente_id = $2 WHERE id = $1', [
-      id,
-      expedienteId,
-    ]);
+    await this.db.query(
+      'UPDATE recepcion.verificacion_correo SET expediente_id = $2 WHERE id = $1',
+      [id, expedienteId],
+    );
   }
 
   async borrarVencidas(antes: Date): Promise<number> {

@@ -33,7 +33,9 @@ export function confirmarCodigo(c: ClienteDelPortal, id: string, codigo: string,
 
 /** El código de 6 dígitos del correo MÁS RECIENTE que Mailpit recibió para ese destinatario. */
 export async function leerCodigo(mailpit: MailpitDePruebas, correo: string): Promise<string> {
-  const mensaje = await mailpit.esperarMensaje(correo, (m) => /c[oó]digo de verificaci[oó]n/i.test(m.Subject));
+  const mensaje = await mailpit.esperarMensaje(correo, (m) =>
+    /c[oó]digo de verificaci[oó]n/i.test(m.Subject),
+  );
   const coincidencia = /\b(\d{6})\b/.exec(mensaje.Text);
   if (!coincidencia?.[1]) throw new Error('El correo no trae un código de 6 dígitos');
   return coincidencia[1];
@@ -47,7 +49,9 @@ export async function obtenerToken(c: ClienteDelPortal, correo: string) {
   const codigo = await leerCodigo(c.mailpit, correo);
   const confirmacion = await confirmarCodigo(c, pedido.body.id as string, codigo);
   if (confirmacion.status !== 200) {
-    throw new Error(`Confirmar respondió ${confirmacion.status}: ${JSON.stringify(confirmacion.body)}`);
+    throw new Error(
+      `Confirmar respondió ${confirmacion.status}: ${JSON.stringify(confirmacion.body)}`,
+    );
   }
   return { id: pedido.body.id as string, tokenEnvio: confirmacion.body.tokenEnvio as string };
 }
@@ -86,12 +90,20 @@ export function presentar(
   idempotencia: string | null = randomUUID(),
   ip?: string,
 ) {
-  const peticion = request(c.app).post(`${API}/expedientes`).set(CSRF).set('X-Token-Envio', tokenEnvio);
+  const peticion = request(c.app)
+    .post(`${API}/expedientes`)
+    .set(CSRF)
+    .set('X-Token-Envio', tokenEnvio);
   if (idempotencia) peticion.set('Idempotency-Key', idempotencia);
   return conIp(peticion.send(cuerpo), ip);
 }
 
-export function descargarCargo(c: ClienteDelPortal, id: string, claveConsulta: string, ip?: string) {
+export function descargarCargo(
+  c: ClienteDelPortal,
+  id: string,
+  claveConsulta: string,
+  ip?: string,
+) {
   return conIp(
     request(c.app)
       .post(`${API}/expedientes/${id}/cargo`)

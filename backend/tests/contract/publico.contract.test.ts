@@ -121,7 +121,13 @@ describe('POST /publico/adjuntos', () => {
     expect(activo.status).toBe(422);
     expect(activo.body.motivo).toBe('PDF_CONTENIDO_ACTIVO');
     cumple(activo);
-    const exe = await subirAdjunto(cliente, tokenEnvio, 'SOLICITUD', ejecutableRenombrado(), 'a.pdf');
+    const exe = await subirAdjunto(
+      cliente,
+      tokenEnvio,
+      'SOLICITUD',
+      ejecutableRenombrado(),
+      'a.pdf',
+    );
     expect(exe.status).toBe(422);
     expect(exe.body.motivo).toBe('TIPO_NO_PERMITIDO');
     cumple(exe);
@@ -203,7 +209,10 @@ describe('POST /publico/expedientes y /publico/expedientes/{id}/cargo', () => {
     cumple(sinVoucher);
 
     const voucher = await subirAdjunto(cliente, tokenEnvio, 'VOUCHER', await pdfValido('V'));
-    const soloVoucher = await presentar(cliente, tokenEnvio, { ...cuerpo, adjuntos: [voucher.body.id] });
+    const soloVoucher = await presentar(cliente, tokenEnvio, {
+      ...cuerpo,
+      adjuntos: [voucher.body.id],
+    });
     expect(soloVoucher.status).toBe(409);
     expect(soloVoucher.body.codigo).toBe('SIN_DOCUMENTOS');
     cumple(soloVoucher);

@@ -1,7 +1,14 @@
 // Preparación global de Playwright: crea el administrador inicial con el mismo comando que usa
 // el personal de TI (quickstart §1). Requiere el sistema levantado con una base NUEVA.
 import { execSync } from 'node:child_process';
-import { ADMIN, COMPOSE, COSTO_DEL_TIPO, RAIZ_REPO, TIPO_CON_COSTO, TIPO_GRATUITO } from './datos.js';
+import {
+  ADMIN,
+  COMPOSE,
+  COSTO_DEL_TIPO,
+  RAIZ_REPO,
+  TIPO_CON_COSTO,
+  TIPO_GRATUITO,
+} from './datos.js';
 import { crearTipoTramite } from './sistema.js';
 
 const SALTO = String.fromCharCode(10);

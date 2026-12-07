@@ -79,7 +79,8 @@ describe('por IP', () => {
 
   test('un X-Forwarded-For con varias IP no permite falsificar el origen (cuenta la que pone el proxy)', async () => {
     const real = ipNueva();
-    const falsa = () => `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.1`;
+    const falsa = () =>
+      `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.1`;
     for (let i = 0; i < 2; i++) {
       const res = await request(sistema.app)
         .post(`${API}/verificaciones-correo`)
@@ -109,7 +110,10 @@ describe('por IP', () => {
     const tokens = [];
     for (let i = 0; i < 4; i++) tokens.push((await obtenerToken(c, correoNuevo())).tokenEnvio);
     for (let i = 0; i < 3; i++) {
-      expect((await subirAdjunto(c, tokens[i]!, 'SOLICITUD', await pdfValido(`a${i}`), 'a.pdf', ip)).status).toBe(201);
+      expect(
+        (await subirAdjunto(c, tokens[i]!, 'SOLICITUD', await pdfValido(`a${i}`), 'a.pdf', ip))
+          .status,
+      ).toBe(201);
     }
     esLimite(await subirAdjunto(c, tokens[3]!, 'SOLICITUD', await pdfValido('a3'), 'a.pdf', ip));
   });
@@ -144,9 +148,22 @@ describe('por token de envío', () => {
   test('el tercer adjunto del mismo token es 429, aunque cambie la IP', async () => {
     const { tokenEnvio } = await obtenerToken(c, correoNuevo());
     for (let i = 0; i < 2; i++) {
-      expect((await subirAdjunto(c, tokenEnvio, 'SOLICITUD', await pdfValido(`t${i}`), 'a.pdf', ipNueva())).status).toBe(201);
+      expect(
+        (
+          await subirAdjunto(
+            c,
+            tokenEnvio,
+            'SOLICITUD',
+            await pdfValido(`t${i}`),
+            'a.pdf',
+            ipNueva(),
+          )
+        ).status,
+      ).toBe(201);
     }
-    esLimite(await subirAdjunto(c, tokenEnvio, 'SOLICITUD', await pdfValido('t2'), 'a.pdf', ipNueva()));
+    esLimite(
+      await subirAdjunto(c, tokenEnvio, 'SOLICITUD', await pdfValido('t2'), 'a.pdf', ipNueva()),
+    );
   });
 });
 
@@ -165,6 +182,8 @@ describe('descarga del cargo con la clave', () => {
     expect((await descargarCargo(c, creado.body.id, '1111-1111-1111', ip)).status).toBe(404);
     const tercero = await descargarCargo(c, creado.body.id, creado.body.claveConsulta, ip);
     expect(tercero.status).toBe(429);
-    expect((await descargarCargo(c, creado.body.id, creado.body.claveConsulta, ipNueva())).status).toBe(200);
+    expect(
+      (await descargarCargo(c, creado.body.id, creado.body.claveConsulta, ipNueva())).status,
+    ).toBe(200);
   });
 });

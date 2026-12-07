@@ -42,7 +42,10 @@ export class LimpiarTemporalesUseCase {
           borradosEnLote += 1;
         } catch (error) {
           // Un adjunto con problema no detiene la limpieza de los demás.
-          this.deps.logger.error({ err: error, adjuntoId: a.id }, 'No se pudo borrar un adjunto temporal');
+          this.deps.logger.error(
+            { err: error, adjuntoId: a.id },
+            'No se pudo borrar un adjunto temporal',
+          );
         }
       }
       adjuntosBorrados += borradosEnLote;

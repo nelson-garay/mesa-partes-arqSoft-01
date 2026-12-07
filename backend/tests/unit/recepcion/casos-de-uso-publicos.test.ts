@@ -37,7 +37,12 @@ import { uuidv7 } from '../../../src/shared/uuid.js';
 
 // ---------------------------------------------------------------------------- puertos en memoria
 const SECRETO = Buffer.alloc(32, 9);
-const CFG: ConfigVerificacion = { secreto: SECRETO, codigoMinutos: 10, intentos: 5, tokenMinutos: 60 };
+const CFG: ConfigVerificacion = {
+  secreto: SECRETO,
+  codigoMinutos: 10,
+  intentos: 5,
+  tokenMinutos: 60,
+};
 let ahora = new Date('2026-03-02T15:00:00.000Z'); // lunes 10:00 en Lima
 const reloj = { ahora: () => ahora };
 const uow = {
@@ -175,7 +180,7 @@ function armar(): Kit {
       buscarPorIdempotencia: async (clave) => {
         const e = expedientes.find((x) => x.clave === clave);
         return e
-          ? ({
+          ? {
               id: e.id,
               codigo: 'EXP-2026-000001',
               correlativo: 1,
@@ -183,7 +188,7 @@ function armar(): Kit {
               recibidoEn: ahora,
               fechaPresentacion: '2026-03-02',
               registradoPor: e.registradoPor,
-            })
+            }
           : null;
       },
       siguienteCorrelativo: async () => ++correlativo,
@@ -324,7 +329,9 @@ describe('SolicitarCodigoUseCase', () => {
     await caso.ejecutar({ correo: 'otra@correo.pe', ip: '198.51.100.7' }).catch(() => undefined);
     ahora = new Date(primero.getTime() + 61 * 60_000);
     const otro = crear(['555555']);
-    await expect(otro.caso.ejecutar({ correo: 'ana@correo.pe', ip: '1.1.1.1' })).resolves.toBeDefined();
+    await expect(
+      otro.caso.ejecutar({ correo: 'ana@correo.pe', ip: '1.1.1.1' }),
+    ).resolves.toBeDefined();
   });
 
   test('un correo inválido es un error de entrada', async () => {
@@ -375,7 +382,8 @@ describe('ConfirmarCodigoUseCase', () => {
 
   test('vencido y bloqueado se distinguen', async () => {
     const { v, caso } = crear();
-    for (let i = 0; i < 5; i++) await caso.ejecutar({ id: v.datos.id, codigo: '000000' }).catch(() => 0);
+    for (let i = 0; i < 5; i++)
+      await caso.ejecutar({ id: v.datos.id, codigo: '000000' }).catch(() => 0);
     await expect(caso.ejecutar({ id: v.datos.id, codigo: '123456' })).rejects.toMatchObject({
       codigo: 'INTENTOS_AGOTADOS',
     });
@@ -420,7 +428,12 @@ describe('SubirAdjuntoUseCase', () => {
     });
     const id = uuidv7();
     k.almacen.temporales.set(id, pdf);
-    const a = await caso.ejecutar({ id, dueno, clase: 'SOLICITUD', nombreOriginal: 'solicitud.pdf' });
+    const a = await caso.ejecutar({
+      id,
+      dueno,
+      clase: 'SOLICITUD',
+      nombreOriginal: 'solicitud.pdf',
+    });
     expect(a).toMatchObject({ id, clase: 'SOLICITUD', tipoMime: 'application/pdf' });
     expect(a.expiraEn).toEqual(new Date(ahora.getTime() + 2 * 3_600_000));
     expect(k.adjuntos.filas.get(id)!.dueno).toEqual(dueno);
@@ -531,7 +544,10 @@ describe('PresentarVirtualUseCase', () => {
     const r = await p.k.presentar.ejecutar(pedido(p, [s]));
     expect(r.repetido).toBe(false);
     expect(p.k.correos[0]!.destinatario).toBe('ana@correo.pe');
-    expect(p.k.expedientes[0]!.admin).toMatchObject({ correo: 'ana@correo.pe', correoVerificado: true });
+    expect(p.k.expedientes[0]!.admin).toMatchObject({
+      correo: 'ana@correo.pe',
+      correoVerificado: true,
+    });
     expect(p.v.datos.usadaEn).not.toBeNull();
     expect(p.v.datos.expedienteId).toBe(p.k.expedientes[0]!.id);
     const registrado = p.k.eventos.find((e) => e.accion === 'EXPEDIENTE_REGISTRADO')!;

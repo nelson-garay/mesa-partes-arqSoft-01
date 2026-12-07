@@ -13,7 +13,6 @@ import {
 } from './soporte/archivos.js';
 import { borrarCorreos, leerCargo, leerCodigo } from './soporte/correo.js';
 
-
 test.beforeAll(async () => {
   await borrarCorreos();
 });
@@ -84,7 +83,9 @@ test('trámite con costo: el voucher es obligatorio (H1-E2)', async ({ page }) =
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByRole('alert')).toContainText(/voucher/i);
 
-  await page.getByLabel(/Voucher de pago/).setInputFiles(comoArchivo('voucher.pdf', pdfValido('voucher')));
+  await page
+    .getByLabel(/Voucher de pago/)
+    .setInputFiles(comoArchivo('voucher.pdf', pdfValido('voucher')));
   await esperarAdjunto(page, 'voucher.pdf');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Enviar trámite' }).click();

@@ -43,7 +43,10 @@ function postear(
       (respuesta) => {
         respuesta.resume();
         if (soloComienzo) peticion.destroy();
-        resolver({ status: respuesta.statusCode ?? 0, tipo: respuesta.headers['content-type'] ?? '' });
+        resolver({
+          status: respuesta.statusCode ?? 0,
+          tipo: respuesta.headers['content-type'] ?? '',
+        });
       },
     );
     let respondida = false;

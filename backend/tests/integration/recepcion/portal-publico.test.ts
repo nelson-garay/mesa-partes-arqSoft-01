@@ -69,7 +69,12 @@ async function prepararEnvio(clases: Array<'SOLICITUD' | 'VOUCHER' | 'DOCUMENTO'
   const { id, tokenEnvio } = await obtenerToken(c, correo);
   const adjuntos: string[] = [];
   for (const clase of clases) {
-    const r = await subirAdjunto(c, tokenEnvio, clase, await f.pdfValido(`${clase} ${randomUUID()}`));
+    const r = await subirAdjunto(
+      c,
+      tokenEnvio,
+      clase,
+      await f.pdfValido(`${clase} ${randomUUID()}`),
+    );
     expect(r.status).toBe(201);
     adjuntos.push(r.body.id as string);
   }
@@ -80,7 +85,9 @@ describe('catálogo y aviso', () => {
   test('el catálogo público no expone el área destino (FR-002)', async () => {
     const res = await request(sistema.app).get(`${API}/tipos-tramite`);
     expect(res.status).toBe(200);
-    const tipo = (res.body as Array<Record<string, unknown>>).find((t) => t.id === conCosto.tipoId)!;
+    const tipo = (res.body as Array<Record<string, unknown>>).find(
+      (t) => t.id === conCosto.tipoId,
+    )!;
     expect(tipo).toMatchObject({
       nombre: conCosto.nombre,
       costo: '15.00',
@@ -178,7 +185,13 @@ describe('adjuntos (research D1)', () => {
 
   test('PDF_CONTENIDO_ACTIVO dentro de un ZIP indica la entrada', async () => {
     const { tokenEnvio } = await obtenerToken(c, correoNuevo());
-    const res = await subirAdjunto(c, tokenEnvio, 'SOLICITUD', await f.zipConPdfConJavaScript(), 'a.zip');
+    const res = await subirAdjunto(
+      c,
+      tokenEnvio,
+      'SOLICITUD',
+      await f.zipConPdfConJavaScript(),
+      'a.zip',
+    );
     expect(res.status).toBe(422);
     expect(res.body).toMatchObject({ motivo: 'PDF_CONTENIDO_ACTIVO', entrada: 'anexo-con-js.pdf' });
   });
@@ -224,7 +237,9 @@ describe('presentación', () => {
     expect(res.body.documentos).toHaveLength(1);
     expect(res.body.claveConsulta).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$/);
 
-    const correo = await mailpit.esperarMensaje(e.correo, (m) => /cargo de recepci[oó]n/i.test(m.Subject));
+    const correo = await mailpit.esperarMensaje(e.correo, (m) =>
+      /cargo de recepci[oó]n/i.test(m.Subject),
+    );
     expect(correo.Text).toContain(res.body.claveConsulta);
     const adjuntos = await mailpit.adjuntosDe(correo);
     expect(adjuntos).toHaveLength(1);
@@ -268,7 +283,10 @@ describe('presentación', () => {
       adjuntos: e.adjuntos,
     });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ claseDocumento: 'DENUNCIA', asunto: 'Denuncia por acoso en el aula' });
+    expect(res.body).toMatchObject({
+      claseDocumento: 'DENUNCIA',
+      asunto: 'Denuncia por acoso en el aula',
+    });
     expect(res.body.condiciones).toBeUndefined();
   });
 
@@ -276,7 +294,10 @@ describe('presentación', () => {
     const e = await prepararEnvio(['DOCUMENTO']);
     const solo = await presentar(c, e.tokenEnvio, {
       ingreso: { claseDocumento: 'OFICIO', asunto: 'Oficio de la entidad' },
-      administrado: { ...administradoDePrueba(e.correo), entidad: { razonSocial: 'Municipalidad' } },
+      administrado: {
+        ...administradoDePrueba(e.correo),
+        entidad: { razonSocial: 'Municipalidad' },
+      },
       adjuntos: e.adjuntos,
     });
     expect(solo.status).toBe(400);
@@ -441,7 +462,8 @@ describe('historial y registros (FR-027)', () => {
          FROM historial.evento`,
     );
     const eventos = rows.map((r) => r.t).join(String.fromCharCode(10));
-    const todo = eventos + String.fromCharCode(10) + sistema.registros.join(String.fromCharCode(10));
+    const todo =
+      eventos + String.fromCharCode(10) + sistema.registros.join(String.fromCharCode(10));
     expect(todo).not.toContain(creado.body.claveConsulta);
     expect(todo).not.toContain(creado.body.claveConsulta.replaceAll('-', ''));
     expect(todo).not.toContain(token);
@@ -452,7 +474,10 @@ describe('historial y registros (FR-027)', () => {
       `SELECT actor_tipo, actor_nombre_usuario, detalle FROM historial.evento WHERE accion = 'EXPEDIENTE_REGISTRADO' AND entidad_id = $1`,
       [creado.body.id],
     );
-    expect(registro[0]).toMatchObject({ actor_tipo: 'ADMINISTRADO', actor_nombre_usuario: 'DNI 12345678' });
+    expect(registro[0]).toMatchObject({
+      actor_tipo: 'ADMINISTRADO',
+      actor_nombre_usuario: 'DNI 12345678',
+    });
     expect(registro[0].detalle.verificacionCorreo).toMatchObject({ id: pedido.body.id });
   });
 });

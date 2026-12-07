@@ -95,7 +95,8 @@ export function manejadorErrores(logger?: Pick<Logger, 'error'>): ErrorRequestHa
         extra.motivo = error.motivo;
         if (error.entrada) extra.entrada = error.entrada;
       }
-      if (error instanceof CodigoVerificacionError) extra.intentosRestantes = error.intentosRestantes;
+      if (error instanceof CodigoVerificacionError)
+        extra.intentosRestantes = error.intentosRestantes;
       if (error instanceof DemasiadasPeticionesError) {
         extra.reintentarEn = error.reintentarEn.toISOString();
         res.setHeader(

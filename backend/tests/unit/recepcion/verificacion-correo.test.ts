@@ -13,13 +13,21 @@ import {
 import { NoAutenticadoError } from '../../../src/shared/errores.js';
 
 const SECRETO = Buffer.alloc(32, 7);
-const CFG: ConfigVerificacion = { secreto: SECRETO, codigoMinutos: 10, intentos: 5, tokenMinutos: 60 };
+const CFG: ConfigVerificacion = {
+  secreto: SECRETO,
+  codigoMinutos: 10,
+  intentos: 5,
+  tokenMinutos: 60,
+};
 const ID = '0193a5c2-0000-7000-8000-000000000001';
 const T0 = new Date('2026-03-02T15:00:00.000Z');
 const min = (m: number) => new Date(T0.getTime() + m * 60_000);
 
 const nueva = (codigo = '123456') =>
-  VerificacionCorreo.nueva({ id: ID, correo: 'Ana@Correo.PE', ip: '198.51.100.7', codigo, ahora: T0 }, CFG);
+  VerificacionCorreo.nueva(
+    { id: ID, correo: 'Ana@Correo.PE', ip: '198.51.100.7', codigo, ahora: T0 },
+    CFG,
+  );
 
 describe('VerificacionCorreo', () => {
   test('el código de 6 dígitos se guarda como HMAC-SHA256(secreto, id ‖ código), no en claro', () => {
@@ -85,9 +93,11 @@ describe('VerificacionCorreo', () => {
     expect(Buffer.from(r.tokenEnvio, 'base64url')).toHaveLength(32);
     expect(r.tokenExpiraEn).toEqual(min(63));
     expect(v.datos.confirmadaEn).toEqual(min(3));
-    expect(v.datos.tokenHash!.equals(createHash('sha256').update(Buffer.from(r.tokenEnvio, 'base64url')).digest())).toBe(
-      true,
-    );
+    expect(
+      v.datos.tokenHash!.equals(
+        createHash('sha256').update(Buffer.from(r.tokenEnvio, 'base64url')).digest(),
+      ),
+    ).toBe(true);
     expect(hashToken(r.tokenEnvio).equals(v.datos.tokenHash!)).toBe(true);
     expect(JSON.stringify(v.datos)).not.toContain(r.tokenEnvio);
   });

@@ -11,7 +11,8 @@ export interface TipoTramitePublico {
 }
 
 export const listarTiposPublicos =
-  (catalogo: Pick<ConsultaCatalogo, 'tiposOfrecibles'>) => async (): Promise<TipoTramitePublico[]> =>
+  (catalogo: Pick<ConsultaCatalogo, 'tiposOfrecibles'>) =>
+  async (): Promise<TipoTramitePublico[]> =>
     (await catalogo.tiposOfrecibles()).map((t) => ({
       id: t.id,
       nombre: t.nombre,

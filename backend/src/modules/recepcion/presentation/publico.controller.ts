@@ -14,10 +14,7 @@ import type { SolicitarCodigoUseCase } from '../application/solicitar-codigo.use
 import type { SubirAdjuntoUseCase } from '../application/subir-adjunto.use-case.js';
 import type { AvisoDatos } from '../domain/aviso-datos.js';
 import { aCargoJson } from './cargo.mapper.js';
-import {
-  esquemaCampoAdjuntoPublico,
-  type PresentacionVirtualEntrada,
-} from './publico.schema.js';
+import { esquemaCampoAdjuntoPublico, type PresentacionVirtualEntrada } from './publico.schema.js';
 import type { ArchivoSubido } from './subida.middleware.js';
 
 export interface DependenciasControladorPublico {

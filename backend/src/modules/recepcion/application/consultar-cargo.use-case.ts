@@ -6,7 +6,10 @@
  */
 import { NoEncontradoError } from '../../../shared/errores.js';
 import { normalizarClave } from '../domain/clave-consulta.js';
-import type { ExpedienteCompleto, RepositorioExpedientes } from '../domain/expediente.repository.js';
+import type {
+  ExpedienteCompleto,
+  RepositorioExpedientes,
+} from '../domain/expediente.repository.js';
 import type { DatosCargo, GeneradorCargo } from '../domain/generador-cargo.port.js';
 import type { HashClave } from '../domain/hash-clave.port.js';
 
@@ -58,7 +61,8 @@ export class ConsultarCargoUseCase {
   /** Los datos del cargo; el expediente debe existir (lo llama quien acaba de presentarlo). */
   async datos(id: string): Promise<ExpedienteCompleto> {
     const c = await this.deps.expedientes.obtenerCompleto(id);
-    if (!c) throw new NoEncontradoError('No se encontró el expediente.', 'EXPEDIENTE_NO_ENCONTRADO');
+    if (!c)
+      throw new NoEncontradoError('No se encontró el expediente.', 'EXPEDIENTE_NO_ENCONTRADO');
     return c;
   }
 

@@ -65,7 +65,9 @@ test('con la cookie válida de un operador, el portal sigue siendo anónimo', as
 
   const api = (r: request.Test) => conIp(r.set('Cookie', cookie));
   await mailpit.borrarMensajes();
-  const pedido = await api(request(sistema.app).post(`${API}/verificaciones-correo`).set(CSRF).send({ correo: CORREO }));
+  const pedido = await api(
+    request(sistema.app).post(`${API}/verificaciones-correo`).set(CSRF).send({ correo: CORREO }),
+  );
   expect(pedido.status).toBe(202);
   const codigo = await leerCodigo(mailpit, CORREO);
   const confirmado = await api(

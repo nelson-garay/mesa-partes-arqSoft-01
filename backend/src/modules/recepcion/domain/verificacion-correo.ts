@@ -86,7 +86,8 @@ export class VerificacionCorreo {
   confirmar(codigo: string, ahora: Date, cfg: ConfigVerificacion): ResultadoConfirmacion {
     const d = this.datos;
     const restantes = Math.max(0, cfg.intentos - d.intentos);
-    if (d.confirmadaEn) return { confirmada: false, motivo: 'CODIGO_VENCIDO', intentosRestantes: restantes };
+    if (d.confirmadaEn)
+      return { confirmada: false, motivo: 'CODIGO_VENCIDO', intentosRestantes: restantes };
     if (d.intentos >= cfg.intentos) {
       return { confirmada: false, motivo: 'INTENTOS_AGOTADOS', intentosRestantes: 0 };
     }
@@ -108,7 +109,11 @@ export class VerificacionCorreo {
     d.confirmadaEn = ahora;
     d.tokenHash = createHash('sha256').update(token).digest();
     d.tokenExpiraEn = new Date(ahora.getTime() + cfg.tokenMinutos * MINUTO);
-    return { confirmada: true, tokenEnvio: token.toString('base64url'), tokenExpiraEn: d.tokenExpiraEn };
+    return {
+      confirmada: true,
+      tokenEnvio: token.toString('base64url'),
+      tokenExpiraEn: d.tokenExpiraEn,
+    };
   }
 
   /** Confirmada, con el token vigente y sin usar. */

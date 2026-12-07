@@ -34,7 +34,11 @@ const MENSAJES: Record<string, string> = {
 /** Sin carpetas, sin caracteres de control; de 1 a 255 caracteres (data-model.md › documento). */
 export function limpiarNombre(nombre: string): string {
   // eslint-disable-next-line no-control-regex
-  const base = nombre.replace(/[\u0000-\u001f\u007f]/g, '').split(/[\\/]/).pop()!.trim();
+  const base = nombre
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .split(/[\\/]/)
+    .pop()!
+    .trim();
   const limpio = base.length > 0 ? base : 'documento';
   return limpio.length > 255 ? limpio.slice(-255) : limpio;
 }
@@ -75,7 +79,9 @@ export class SubirAdjuntoUseCase {
         tipoMime: resultado.tipoMime,
         tamanoBytes: resultado.tamanoBytes,
         sha256: resultado.sha256,
-        expiraEn: new Date(this.deps.reloj.ahora().getTime() + this.deps.adjuntoTemporalHoras * HORA),
+        expiraEn: new Date(
+          this.deps.reloj.ahora().getTime() + this.deps.adjuntoTemporalHoras * HORA,
+        ),
       });
     } catch (error) {
       // Rechazado o fallido: no queda nada del archivo (si ya no está, no importa).

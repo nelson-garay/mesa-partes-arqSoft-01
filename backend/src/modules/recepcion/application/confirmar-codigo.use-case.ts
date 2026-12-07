@@ -37,7 +37,10 @@ export class ConfirmarCodigoUseCase {
     const resultado: ResultadoConfirmacion = await this.deps.uow.ejecutar(async () => {
       const verificacion = await this.deps.verificaciones.obtenerParaActualizar(entrada.id);
       if (!verificacion) {
-        throw new NoEncontradoError('No se encontró la verificación.', 'VERIFICACION_NO_ENCONTRADA');
+        throw new NoEncontradoError(
+          'No se encontró la verificación.',
+          'VERIFICACION_NO_ENCONTRADA',
+        );
       }
       const r = verificacion.confirmar(entrada.codigo, this.deps.reloj.ahora(), this.deps.config);
       await this.deps.verificaciones.guardar(verificacion);
