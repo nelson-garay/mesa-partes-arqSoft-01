@@ -3,10 +3,10 @@
  * el mismo mensaje, sin decir si el usuario existe, está desactivado o bloqueado (FR-006).
  */
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { ErrorApi } from '../api/cliente';
 import { useSesion } from '../sesion/contexto';
-import { RUTA_CAMBIO_CONTRASENA } from '../sesion/Guardas';
+import { RUTA_CAMBIO_CONTRASENA, RUTA_PORTAL } from '../sesion/Guardas';
 
 function mensajeDeError(error: unknown): string {
   if (error instanceof ErrorApi) {
@@ -78,6 +78,10 @@ export default function InicioSesion() {
           {enviando ? 'Ingresando…' : 'Ingresar'}
         </button>
       </form>
+      <p className="subtitulo">
+        ¿Quiere presentar un trámite? <Link to={RUTA_PORTAL}>Ir a la mesa de partes virtual</Link>{' '}
+        (no necesita cuenta).
+      </p>
     </main>
   );
 }

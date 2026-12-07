@@ -46,6 +46,8 @@ export async function iniciarAplicacionDePruebas(
     SECRETO_VERIFICACION: randomBytes(32).toString('base64'),
     CLAVE_CIFRADO_NOTIFICACIONES: randomBytes(32).toString('base64'),
     NODE_ENV: 'test',
+    // El aviso de finalidad (FR-019) sale del archivo del repositorio, no del de la imagen Docker.
+    AVISO_DATOS_RUTA: path.resolve('config/aviso-finalidad-datos.txt'),
     ...env,
   });
   const raizArchivos = path.join(dir, 'datos');

@@ -37,6 +37,20 @@ export interface Respuesta<T> {
 export interface OpcionesPeticion {
   cuerpo?: unknown;
   ifMatch?: string;
+  /** Cabeceras propias de la ruta (p. ej., X-Token-Envio e Idempotency-Key del portal). */
+  cabeceras?: Record<string, string>;
+  /** El portal público no envía la cookie del personal (research D12). */
+  sinCredenciales?: boolean;
+}
+
+/** Interpreta el cuerpo como JSON; uno que no lo es (p. ej., el 413 de Caddy) queda sin cuerpo. */
+export function leerCuerpo(texto: string): unknown {
+  if (texto === '') return undefined;
+  try {
+    return JSON.parse(texto);
+  } catch {
+    return undefined;
+  }
 }
 
 const BASE = '/api/v1';
@@ -52,12 +66,13 @@ export async function solicitar<T = void>(
   };
   if (opciones.cuerpo !== undefined) cabeceras['Content-Type'] = 'application/json';
   if (opciones.ifMatch) cabeceras['If-Match'] = opciones.ifMatch;
+  Object.assign(cabeceras, opciones.cabeceras);
 
   let respuesta: Response;
   try {
     respuesta = await fetch(`${BASE}${ruta}`, {
       method: metodo,
-      credentials: 'include',
+      credentials: opciones.sinCredenciales ? 'omit' : 'include',
       headers: cabeceras,
       body: opciones.cuerpo === undefined ? undefined : JSON.stringify(opciones.cuerpo),
     });
@@ -70,7 +85,7 @@ export async function solicitar<T = void>(
   }
 
   const texto = await respuesta.text();
-  const cuerpo: unknown = texto === '' ? undefined : JSON.parse(texto);
+  const cuerpo = leerCuerpo(texto);
   if (!respuesta.ok) {
     const problema =
       cuerpo && typeof cuerpo === 'object' ? (cuerpo as Problema) : { status: respuesta.status };

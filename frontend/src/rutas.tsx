@@ -1,5 +1,5 @@
 /**
- * Rutas de la aplicación (T068, T084, T100, T112, T126).
+ * Rutas de la aplicación (T068, T084, T100, T112, T126, T081).
  * Las páginas de usuarios no tienen guarda de rol en la interfaz: si otro rol abre la dirección,
  * el servidor responde 403 y registra ACCESO_DENEGADO (FR-015, quickstart escenario 6), y la
  * página lo informa.
@@ -17,10 +17,14 @@ import Versiones from './paginas/tipos-tramite/Versiones';
 import Asignaciones from './paginas/usuarios/Asignaciones';
 import Formulario from './paginas/usuarios/Formulario';
 import Lista from './paginas/usuarios/Lista';
+import Catalogo from './paginas/tramites/Catalogo';
+import CargoPresentado from './paginas/tramites/CargoPresentado';
+import Presentar from './paginas/tramites/Presentar';
 import {
   RUTA_AREAS,
   RUTA_CAMBIO_CONTRASENA,
   RUTA_INICIO_SESION,
+  RUTA_PORTAL,
   RUTA_TIPOS_TRAMITE,
   RUTA_USUARIOS,
   RUTA_VERIFICACION,
@@ -30,6 +34,10 @@ import {
 } from './sesion/Guardas';
 
 export const enrutador = createBrowserRouter([
+  // Portal del administrado: sin sesión y sin guardas (002, research D12).
+  { path: RUTA_PORTAL, element: <Catalogo /> },
+  { path: `${RUTA_PORTAL}/presentar`, element: <Presentar /> },
+  { path: `${RUTA_PORTAL}/cargo`, element: <CargoPresentado /> },
   {
     element: <SoloSinSesion />,
     children: [{ path: RUTA_INICIO_SESION, element: <InicioSesion /> }],

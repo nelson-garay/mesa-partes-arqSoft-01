@@ -70,6 +70,8 @@ export interface SolicitudRegistro {
   registradoPor?: string;
   /** Se ejecuta dentro de la transacción antes de todo lo demás (p. ej., consumir el token). */
   alComenzar?: () => Promise<void>;
+  /** Se ejecuta dentro de la transacción, justo después de insertar el expediente (p. ej., anotarlo en el token). */
+  alRegistrar?: (expediente: ExpedienteRegistrado) => Promise<void>;
   /** Un envío repetido con la misma clave solo devuelve el expediente si es del mismo dueño. */
   esDelMismoDueno?: (existente: ExpedienteRegistrado) => Promise<boolean>;
   /** Detalle extra de EXPEDIENTE_REGISTRADO (p. ej., verificacionCorreo, research D6). */
@@ -230,6 +232,15 @@ export class RegistrarExpediente {
           disponibles.map((a) => a.id),
           recibidoEn,
         );
+        await s.alRegistrar?.({
+          id: expedienteId,
+          codigo,
+          correlativo,
+          canal: s.canal,
+          recibidoEn,
+          fechaPresentacion: fecha.fecha,
+          registradoPor: expediente.registradoPor,
+        });
 
         // ---- 4. Cargo, correo y eventos ----------------------------------------------------
         const datosCargo: DatosCargo = {

@@ -170,3 +170,36 @@ export class DocumentoAlteradoError extends ErrorDelSistema {
     );
   }
 }
+
+/** Un límite de uso del formulario público se superó (FR-022, research D8) → 429. */
+export class DemasiadasPeticionesError extends ErrorDelSistema {
+  readonly codigo = 'DEMASIADAS_PETICIONES';
+  constructor(
+    mensaje: string,
+    /** Cuándo vuelve a poder intentarlo. */
+    readonly reintentarEn: Date,
+  ) {
+    super(mensaje);
+  }
+}
+
+export type MotivoCodigoVerificacion = 'CODIGO_INCORRECTO' | 'CODIGO_VENCIDO' | 'INTENTOS_AGOTADOS';
+
+/** El código de verificación no se aceptó (research D6) → 422 con los intentos restantes. */
+export class CodigoVerificacionError extends ErrorDelSistema {
+  constructor(
+    readonly codigo: MotivoCodigoVerificacion,
+    readonly intentosRestantes: number,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+/** Falta la cabecera Idempotency-Key en una presentación (research D8) → 428. */
+export class FaltaIdempotencyKeyError extends ErrorDelSistema {
+  readonly codigo = 'FALTA_IDEMPOTENCY_KEY';
+  constructor(mensaje = 'Falta la cabecera Idempotency-Key con la clave del formulario.') {
+    super(mensaje);
+  }
+}

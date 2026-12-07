@@ -76,6 +76,9 @@ export function incumplimientosDelContrato(res: Response): string[] {
     ];
   }
 
+  // Los cuerpos binarios (p. ej., el cargo en PDF) solo se comprueban por su tipo de contenido.
+  if (!tipo.includes('json')) return [];
+
   const validar = ajv.getSchema(`${ID}#${puntero}/content/${escapar(tipo)}/schema`);
   if (!validar) return [`No se encontró el esquema de ${puntero}`];
   if (validar(res.body)) return [];

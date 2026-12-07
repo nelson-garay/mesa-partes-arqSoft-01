@@ -38,6 +38,15 @@ services:
       SMTP_USUARIO: ''
       SMTP_CLAVE: ''
       CORREO_REMITENTE: mesa-partes@pruebas.local
+      # Las E2E salen todas de una misma IP y repiten corridas: con los topes de producción (10
+      # códigos por hora por IP) se agotan a la tercera corrida. Solo se amplían los límites por
+      # IP; el de 3 por correo y por hora sigue igual (las pruebas usan un correo distinto cada vez).
+      RATE_LIMIT_PUBLICO_CODIGOS_IP: 1000
+      RATE_LIMIT_PUBLICO_CONFIRMACIONES_IP: 1000
+      RATE_LIMIT_PUBLICO_ADJUNTOS_IP: 1000
+      RATE_LIMIT_PUBLICO_ADJUNTOS_TOKEN: 1000
+      RATE_LIMIT_PUBLICO_ENVIOS_IP: 1000
+      RATE_LIMIT_PUBLICO_CARGO_IP: 1000
     depends_on:
       mailpit:
         condition: service_healthy

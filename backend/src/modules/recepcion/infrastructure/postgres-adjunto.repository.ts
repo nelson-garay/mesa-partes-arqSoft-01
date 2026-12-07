@@ -43,8 +43,8 @@ export class PostgresAdjuntoRepository implements RepositorioAdjuntos {
   async crear(n: Parameters<RepositorioAdjuntos['crear']>[0]): Promise<AdjuntoTemporal> {
     const { rows } = await this.db.query<FilaAdjunto>(
       `INSERT INTO recepcion.adjunto_temporal
-         (token_envio_hash, usuario_id, clase, nombre_original, tipo_mime, tamano_bytes, sha256, expira_en)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+         (id, token_envio_hash, usuario_id, clase, nombre_original, tipo_mime, tamano_bytes, sha256, expira_en)
+       VALUES (COALESCE($9::uuid, uuidv7()), $1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
       [
         n.dueno.tipo === 'TOKEN' ? n.dueno.tokenHash : null,
         n.dueno.tipo === 'USUARIO' ? n.dueno.id : null,
@@ -54,6 +54,7 @@ export class PostgresAdjuntoRepository implements RepositorioAdjuntos {
         n.tamanoBytes,
         n.sha256,
         n.expiraEn,
+        n.id ?? null,
       ],
     );
     return aAdjunto(rows[0]!);

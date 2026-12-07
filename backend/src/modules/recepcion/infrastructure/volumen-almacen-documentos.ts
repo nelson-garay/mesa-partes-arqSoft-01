@@ -29,6 +29,10 @@ export class VolumenAlmacenDocumentos implements AlmacenDocumentos {
     return path.join(this.raiz, 'temporal', idTemporal);
   }
 
+  async leerTemporal(idTemporal: string): Promise<Buffer> {
+    return readFile(this.rutaTemporal(idTemporal));
+  }
+
   private absoluta(ruta: string): string {
     if (!RUTA_DOCUMENTO.test(ruta)) throw new Error(`La ruta del documento no es válida: ${ruta}`);
     return path.join(this.raiz, ...ruta.split('/'));

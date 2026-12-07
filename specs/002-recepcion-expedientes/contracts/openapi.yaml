@@ -103,6 +103,7 @@ paths:
                   pattern: '^\d{6}$'
                   description: Se llama así (y no `codigo`) para censurarlo en los registros sin ocultar otros campos `codigo` (research D5)
       responses:
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
         '200':
           description: Correo verificado; el token permite subir adjuntos y enviar el trámite una vez
           content:

@@ -2,6 +2,8 @@
 export interface AlmacenDocumentos {
   /** Ruta absoluta del archivo temporal de un adjunto (temporal/<id>). */
   rutaTemporal(idTemporal: string): string;
+  /** Los bytes de un adjunto temporal ya escrito (como máximo ADJUNTO_MAXIMO_MB). */
+  leerTemporal(idTemporal: string): Promise<Buffer>;
   /** Enlaza el temporal en la ruta definitiva de solo lectura; FALLA si el destino existe. */
   enlazar(idTemporal: string, ruta: string): Promise<void>;
   /** Quita un enlace recién creado (reversión del registro, mejor esfuerzo). */

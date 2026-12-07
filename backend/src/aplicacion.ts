@@ -122,6 +122,9 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     reloj,
     requerirRol,
     ...(deps.tareas ? { tareas: deps.tareas } : {}),
+    ...(deps.sondeoTareasSegundos === undefined
+      ? {}
+      : { sondeoTareasSegundos: deps.sondeoTareasSegundos }),
     ...(deps.raizArchivos ? { raizArchivos: deps.raizArchivos } : {}),
   });
 

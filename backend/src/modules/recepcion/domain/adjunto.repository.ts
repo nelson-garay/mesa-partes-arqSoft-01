@@ -19,6 +19,8 @@ export interface AdjuntoTemporal {
 
 export interface RepositorioAdjuntos {
   crear(nuevo: {
+    /** El nombre del archivo ya escrito en temporal/ (si falta, la base genera uno). */
+    id?: string;
     dueno: DuenoAdjunto;
     clase: ClaseAdjunto;
     nombreOriginal: string;
