@@ -13,6 +13,7 @@
 import readline from 'node:readline/promises';
 import { pino } from 'pino';
 import { crearModuloAdministracion } from '../src/modules/administracion/index.js';
+import { crearConsultaAcceso } from '../src/modules/derivacion/index.js';
 import { crearModuloHistorial } from '../src/modules/historial/index.js';
 import { cargarConfig } from '../src/shared/config.js';
 import { crearPool } from '../src/shared/db/pool.js';
@@ -128,6 +129,7 @@ try {
     rutaAncla: config.historial.anclaRuta,
     logger,
   });
+  const acceso = crearConsultaAcceso(pool);
   const administracion = await crearModuloAdministracion({
     pool,
     uow,
@@ -137,6 +139,7 @@ try {
     contrasena: config.contrasena,
     sesion: config.sesion,
     bloqueo: config.bloqueo,
+    derivacionesPendientes: { contar: (areaId) => acceso.contarPendientesDeAccion(areaId) },
   });
 
   const { usuarioId, areaId } = await administracion.crearAdministradorInicial(datos);

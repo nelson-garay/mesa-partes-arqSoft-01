@@ -10,6 +10,7 @@ import type pg from 'pg';
 import type { PgBoss } from 'pg-boss';
 import type { Logger } from 'pino';
 import { crearModuloAdministracion } from './modules/administracion/index.js';
+import { crearConsultaAcceso } from './modules/derivacion/index.js';
 import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
 import { crearModuloRecepcion } from './modules/recepcion/index.js';
@@ -78,6 +79,10 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
   });
   diferido.historial = historial;
 
+  // ADR-015: la consulta de acceso solo necesita el pool y se crea antes que los módulos que la
+  // usan por sus propios puertos (así no hay ciclos con Derivación).
+  const acceso = crearConsultaAcceso(pool);
+
   const administracion = await crearModuloAdministracion({
     pool,
     uow,
@@ -89,6 +94,7 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     bloqueo: config.bloqueo,
     requerirRol,
     ...(deps.cache ? { cache: deps.cache } : {}),
+    derivacionesPendientes: { contar: (areaId) => acceso.contarPendientesDeAccion(areaId) },
   });
 
   // 002: Notificaciones (correo por SMTP con pg-boss) y Recepción (T047, T057).

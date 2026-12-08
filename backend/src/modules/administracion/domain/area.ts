@@ -8,12 +8,18 @@ import { DatosInvalidosError, ReglaNegocioError } from '../../../shared/errores.
 
 export type EstadoArea = 'ACTIVA' | 'DESACTIVADA';
 
-/** Uso de un área: SOLO cantidades (FR-020; contracts/openapi.yaml › ProblemaAreaEnUso). */
-export interface UsoArea {
+/** Lo que Administración cuenta con sus propias tablas. */
+export interface UsoEnAdministracion {
   /** Usuarios activos con su asignación vigente en el área. */
   usuariosActivos: number;
   /** Tipos de trámite activos cuya condición vigente tiene el área como destino. */
   tiposTramiteActivos: number;
+}
+
+/** Uso de un área: SOLO cantidades (FR-020; contracts/openapi.yaml › ProblemaAreaEnUso). */
+export interface UsoArea extends UsoEnAdministracion {
+  /** Derivaciones hacia el área que requieren acción (003, ADR-015, research D16). */
+  derivacionesPendientes: number;
 }
 
 /** Igual que `administracion.normalizar_nombre`: sin mayúsculas, sin tildes, sin espacios extremos. */
@@ -63,19 +69,28 @@ export class Area {
    * la misma transacción: así nadie la asigna mientras tanto (research D6).
    */
   desactivar(uso: UsoArea): Area {
-    if (uso.usuariosActivos > 0 || uso.tiposTramiteActivos > 0) {
+    const { usuariosActivos, tiposTramiteActivos, derivacionesPendientes } = uso;
+    if (usuariosActivos > 0 || tiposTramiteActivos > 0 || derivacionesPendientes > 0) {
+      const derivaciones =
+        derivacionesPendientes > 0
+          ? ` Además, tiene ${plural(
+              derivacionesPendientes,
+              'derivación pendiente de recibir o atender',
+              'derivaciones pendientes de recibir o atender',
+            )}: reciba, derive o devuelva primero.`
+          : '';
       throw new ReglaNegocioError(
         `No se puede desactivar el área porque está en uso: la usan ${plural(
-          uso.usuariosActivos,
+          usuariosActivos,
           'usuario activo',
           'usuarios activos',
         )} y ${plural(
-          uso.tiposTramiteActivos,
+          tiposTramiteActivos,
           'tipo de trámite activo',
           'tipos de trámite activos',
-        )}. Reasígnelos antes de desactivarla.`,
+        )}. Reasígnelos antes de desactivarla.${derivaciones}`,
         'AREA_EN_USO',
-        { usuariosActivos: uso.usuariosActivos, tiposTramiteActivos: uso.tiposTramiteActivos },
+        { usuariosActivos, tiposTramiteActivos, derivacionesPendientes },
       );
     }
     return new Area(this.id, this.nombre, 'DESACTIVADA', this.version);

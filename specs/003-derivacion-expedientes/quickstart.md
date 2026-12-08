@@ -76,8 +76,9 @@ La columna "Spec" usa la forma **Hn-Ek**: historia *n*, escenario de aceptación
 | 20 | Derivar E3 (oficio) a tres áreas: Secretaría para atención, Dirección y Unidad Administrativa para conocimiento, con un PDF adjunto | Tres derivaciones de una misma operación y un documento. Una de conocimiento lo devuelve y las otras dos no cambian | H5-E1, H5-E3, FR-005 |
 | 21 | Intentar varios destinos en E4, o dos destinos para atención en E3 | 409 `DERIVACION_MULTIPLE_NO_PERMITIDA` / `ATENCION_YA_VIGENTE` | H5-E2, H5-E4 |
 | 22 | Con E1 en Dirección, `operador1` abre el detalle en Recepción | Ve los datos, la lista de documentos y el recorrido; **no** hay botón de descarga, y la API responde 403 `DOCUMENTOS_NO_DISPONIBLES` | FR-026 (Mesa de Partes), research D6 |
-| 23 | Desactivar Secretaría y luego intentar que Dirección le devuelva E1 | Al desactivar, el aviso cuenta sus derivaciones vigentes *(propuesta)*; la devolución responde 409 `AREA_INACTIVA` *(pendiente de validación)* | Casos límite |
+| 23 | (a) Con E1 en Secretaría pendiente de recepción, o recibida para atención, desactivar Secretaría. (b) Desactivar un área sin usuarios ni tipos activos cuya única derivación es de **conocimiento** ya recibida. (c) Desactivar un área que ya derivó todo lo suyo, sin usuarios ni tipos activos, e intentar devolverle un expediente | (a) 409 `AREA_EN_USO` con `derivacionesPendientes`. (b) Se desactiva y su derivación sigue vigente para el acceso a ese expediente (**[PENDIENTE]** de validación). (c) Se desactiva; la devolución responde 409 `AREA_INACTIVA` | Casos límite, research D16 |
 | 24 | Iniciar sesión como administrador y abrir `/derivacion/bandeja` | 403 + `ACCESO_DENEGADO` | FR-001 |
+| 25 | Con un expediente con voucher derivado a un área solo para **conocimiento**, un usuario de esa área abre el detalle y pide la descarga del voucher | No ve el voucher ni la constancia "recibido sin voucher"; la descarga responde 403 `VOUCHER_SOLO_ATENCION` con `ACCESO_DENEGADO`. Los demás documentos sí se descargan | FR-013, research D5 |
 
 ## 3. Comprobaciones en la base y en el historial
 

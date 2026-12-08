@@ -106,7 +106,7 @@ La firma digital de la derivación (`firmar-derivacion.use-case.ts`, `firma.adap
 
 > **Cómo comprobarlo en el código:** basta revisar los `import` de `domain/`. Si aparece `express`, `pg`, otro módulo o cualquier archivo de `infrastructure/`, la regla se rompió. En la CI, dependency-cruiser lo verifica de forma automática.
 
-**Dependencias con otros módulos y sin ciclos (ADR-015).** Derivación importa los `index.ts` de Recepción, Administración e Historial. Recepción y Administración **no importan** Derivación: declaran su propio puerto (`AccesoDocumentos` en Recepción, `DerivacionesVigentesDeArea` en Administración, este último como propuesta) y `aplicacion.ts` les inyecta la `ConsultaAcceso` que crea `crearConsultaAcceso(pool)`. Así la regla `sin-ciclos` sigue en verde.
+**Dependencias con otros módulos y sin ciclos (ADR-015).** Derivación importa los `index.ts` de Recepción, Administración e Historial. Recepción y Administración **no importan** Derivación: declaran su propio puerto (`AccesoDocumentos` en Recepción, `DerivacionesPendientesDeArea` en Administración, que cuenta solo las derivaciones que requieren acción: pendientes de recepción, o de atención recibidas; research D16, alcance **[PENDIENTE]** de validación) y `aplicacion.ts` les inyecta la `ConsultaAcceso` que crea `crearConsultaAcceso(pool)`. Así la regla `sin-ciclos` sigue en verde.
 
 ---
 
@@ -130,10 +130,10 @@ La firma digital de la derivación (`firmar-derivacion.use-case.ts`, `firma.adap
 |---|---|---|
 | RN-01 | La derivación registra el expediente, el área de origen y de destino, el responsable, la fecha y hora, el documento o comunicación de derivación (opcional), las indicaciones, la **finalidad** y el estado. Ningún dato es modificable: solo cambia el estado (FR-004, FR-006). | [CONFIRMADO] Spec 003, decisión 3 |
 | RN-02 | La derivación queda pendiente hasta que el área de destino confirma su recepción en su bandeja. | [CONFIRMADO] D-02, opción B |
-| RN-03 | No se deriva un expediente al área de origen. | [PROPUESTA] Pendiente de validar con el instituto |
-| RN-04 | No se deriva un expediente archivado. | [PROPUESTA] Pendiente de validar; el archivo es la spec 005 |
+| RN-03 | No se deriva un expediente al área de origen. | [CONFIRMADO] Spec 003, FR-007 |
+| RN-04 | No se deriva un expediente archivado. | [POSPUESTA a la 005] En la 003 ningún expediente está archivado: no hay regla ni campo que lo represente |
 | RN-05 | Toda derivación, recepción y devolución queda registrada en el historial del expediente, con su actor. | [CONFIRMADO] Constitución, principio I |
-| RN-06 | **Finalidad**: cada derivación es para **atención** o para **conocimiento**, por destino. Solo las de atención pasan a atender y responder (spec 005) y a la verificación del voucher. | [CONFIRMADO] Spec 003, decisión 4 |
+| RN-06 | **Finalidad**: cada derivación es para **atención** o para **conocimiento**, por destino. Solo las de atención pasan a atender y responder (spec 005) y a la verificación del voucher. El voucher y la constancia "recibido sin voucher" solo se muestran y se descargan con una derivación vigente de **atención**; con solo conocimiento, `403 VOUCHER_SOLO_ATENCION`. | [CONFIRMADO] Spec 003, decisión 4 y clarificación 4 |
 | RN-07 | **Quién deriva**: Mesa de Partes al ingreso (con el área sugerida por el tipo de trámite, que puede cambiar), el área que tiene una derivación de atención RECIBIDA y Dirección como cualquier área. El área con una derivación de conocimiento deriva solo si FR-016 lo habilita. El Administrador del sistema no deriva. | [CONFIRMADO] Spec 003, decisiones 1 y 2 y clarificación 1A. FR-016 configurable **[PENDIENTE]** |
 | RN-08 | **Estado DERIVADA**: cuando un área deriva para atención, su derivación de atención pasa a DERIVADA en la misma operación y el área deja de tener el expediente vigente. | [CONFIRMADO] Spec 003, FR-018 |
 | RN-09 | **Devolución**: se cierra la derivación original como DEVUELTA y se crea otra en sentido contrario, marcada como devolución, con la misma finalidad y un **motivo obligatorio**. Se puede devolver antes o después de confirmar, sin límite. Cada destino se devuelve por separado. Mesa de Partes **no devuelve**: vuelve a derivar. | [CONFIRMADO] Spec 003, decisión 6, FR-019 a FR-022. "Mesa de Partes no devuelve": decisión del plan por el Principio V (research D10) |

@@ -57,6 +57,7 @@ import { crearRutasAreas } from './presentation/areas.routes.js';
 import { SesionController } from './presentation/sesion.controller.js';
 import { crearRutasSesion } from './presentation/sesion.routes.js';
 import { TiposTramiteController } from './presentation/tipos-tramite.controller.js';
+import type { DerivacionesPendientesDeArea } from './domain/derivaciones-pendientes.port.js';
 import { crearRutasTiposTramite } from './presentation/tipos-tramite.routes.js';
 import { UsuariosController } from './presentation/usuarios.controller.js';
 import { crearRutasUsuarios } from './presentation/usuarios.routes.js';
@@ -78,6 +79,11 @@ export interface DependenciasAdministracion {
   cache?: AlmacenCache;
   /** PERF_SIEMBRA=1: habilita el comando sembrar-perf (T127). Nunca en producción. */
   perfSiembra?: boolean;
+  /**
+   * 003 (ADR-015): derivaciones que requieren acción en un área; no se desactiva si hay alguna
+   * (research D16; alcance [PENDIENTE] de validación). Obligatoria: sin ella la regla se perdería.
+   */
+  derivacionesPendientes: DerivacionesPendientesDeArea;
 }
 
 /**
@@ -264,7 +270,12 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     areas,
     crear: new CrearAreaUseCase({ areas, historial, uow: deps.uow }),
     editar: new EditarAreaUseCase({ areas, historial, uow: deps.uow }),
-    cambiarEstado: new CambiarEstadoAreaUseCase({ areas, historial, uow: deps.uow }),
+    cambiarEstado: new CambiarEstadoAreaUseCase({
+      areas,
+      historial,
+      uow: deps.uow,
+      derivacionesPendientes: deps.derivacionesPendientes,
+    }),
   });
   // Catálogo de tipos de trámite (T124, US5).
   const consultarCatalogo = new ConsultarCatalogoUseCase(tipos);

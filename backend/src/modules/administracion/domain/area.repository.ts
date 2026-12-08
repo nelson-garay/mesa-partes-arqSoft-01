@@ -3,7 +3,7 @@
  * listado por estado; US4 agrega el bloqueo exclusivo, el conteo de uso y la actualización con
  * bloqueo optimista por `area.version`.
  */
-import type { Area, EstadoArea, UsoArea } from './area.js';
+import type { Area, EstadoArea, UsoEnAdministracion } from './area.js';
 
 export interface RepositorioAreas {
   /** Crea un área activa. Rechaza un nombre repetido (sin distinguir mayúsculas ni tildes). */
@@ -16,7 +16,7 @@ export interface RepositorioAreas {
   /** El área con FOR UPDATE, para cambiarla (research D6): espera a quien la esté asignando. */
   obtenerParaModificar(id: string): Promise<Area | null>;
   /** Cuántos usuarios activos y tipos de trámite activos la usan; nunca quiénes (FR-020). */
-  contarUso(id: string): Promise<UsoArea>;
+  contarUso(id: string): Promise<UsoEnAdministracion>;
   /**
    * Guarda nombre y estado si `version` no cambió (si cambió, ConflictoVersionError) e
    * incrementa la versión. Rechaza un nombre que choque con el de otra área.

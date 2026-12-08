@@ -4,8 +4,12 @@
  * transacción: quien la esté asignando (FOR SHARE) termina antes o espera, así que nunca queda un
  * usuario activo en un área desactivada (research D6). Si está en uso, responde con las
  * cantidades, sin nombres. Pedir el estado que ya tiene no cambia nada.
+ *
+ * 003 (T025): también cuenta, por el puerto hacia Derivación y con el área ya bloqueada, las
+ * derivaciones que requieren acción (research D16; alcance [PENDIENTE] de validación).
  */
 import type { Area, EstadoArea } from '../domain/area.js';
+import type { DerivacionesPendientesDeArea } from '../domain/derivaciones-pendientes.port.js';
 import type { DependenciasAreas } from './crear-area.use-case.js';
 import { areaEnVersion } from './editar-area.use-case.js';
 
@@ -17,7 +21,11 @@ export interface CambiarEstadoAreaCommand {
 }
 
 export class CambiarEstadoAreaUseCase {
-  constructor(private readonly d: DependenciasAreas) {}
+  constructor(
+    private readonly d: DependenciasAreas & {
+      derivacionesPendientes: DerivacionesPendientesDeArea;
+    },
+  ) {}
 
   async ejecutar(cmd: CambiarEstadoAreaCommand): Promise<Area> {
     return this.d.uow.ejecutar(async () => {
@@ -26,7 +34,10 @@ export class CambiarEstadoAreaUseCase {
 
       const cambiada =
         cmd.estado === 'DESACTIVADA'
-          ? area.desactivar(await this.d.areas.contarUso(area.id))
+          ? area.desactivar({
+              ...(await this.d.areas.contarUso(area.id)),
+              derivacionesPendientes: await this.d.derivacionesPendientes.contar(area.id),
+            })
           : area.activar();
       const guardada = await this.d.areas.actualizar(cambiada);
       await this.d.historial.registrar({

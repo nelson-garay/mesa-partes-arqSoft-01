@@ -227,5 +227,23 @@ describe('Ficha del área', () => {
     const aviso = await screen.findByRole('alert');
     expect(aviso).toHaveTextContent('1 usuario activo');
     expect(within(aviso).queryByRole('link', { name: /tipos de trámite/ })).not.toBeInTheDocument();
+    expect(aviso).not.toHaveTextContent('derivaci');
+  });
+
+  test('con derivaciones pendientes: dice cuántas y qué hacer, sin enlace (003, ADR-015)', async () => {
+    espias.obtener.mockResolvedValue({ datos: MESA, etag: '"3"' });
+    espias.cambiarEstado.mockRejectedValue(
+      new ErrorApi(409, {
+        status: 409,
+        codigo: 'AREA_EN_USO',
+        detalle: { usuariosActivos: 0, tiposTramiteActivos: 0, derivacionesPendientes: 2 },
+      }),
+    );
+    montar(`/administracion/areas/${MESA.id}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Desactivar área' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toHaveTextContent('2 derivaciones pendientes de recibir o atender');
+    expect(within(aviso).queryAllByRole('link')).toHaveLength(0);
   });
 });

@@ -52,6 +52,11 @@ export const ACCIONES = [
   'NOTIFICACION_REENVIO_SOLICITADO',
   'DOCUMENTO_ALTERADO',
   'DOCUMENTOS_VERIFICADOS',
+  // 003 · Derivación (research D12). La entidad es el expediente.
+  'EXPEDIENTE_DERIVADO',
+  'DERIVACION_RECIBIDA',
+  'DERIVACION_DEVUELTA',
+  'DOCUMENTO_DERIVACION_INCORPORADO',
 ] as const;
 export type AccionEvento = (typeof ACCIONES)[number];
 

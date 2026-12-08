@@ -23,6 +23,8 @@ export interface Area {
 export interface UsoArea {
   usuariosActivos: number;
   tiposTramiteActivos: number;
+  /** Pendientes de recibir, o de atención recibidas (003, ADR-015). */
+  derivacionesPendientes: number;
 }
 
 export const apiAreas = {

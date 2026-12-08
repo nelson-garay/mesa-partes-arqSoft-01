@@ -10,6 +10,7 @@ import {
   iniciarAplicacionDePruebas,
   iniciarSesion,
 } from '../soporte/aplicacion.js';
+import { cerrar, derivacionEn } from '../soporte/derivaciones.js';
 
 let base: BaseDePruebas;
 let entorno: Awaited<ReturnType<typeof iniciarAplicacionDePruebas>>;
@@ -245,7 +246,11 @@ describe('desactivar un área en uso (H4-E3, H4-E4, FR-019, FR-020)', () => {
     );
     expect(reasignado.status).toBe(200);
     const todaviaTipo = await cambiarEstado(area.id, 'DESACTIVADA', 1);
-    expect(todaviaTipo.body.detalle).toEqual({ usuariosActivos: 0, tiposTramiteActivos: 1 });
+    expect(todaviaTipo.body.detalle).toEqual({
+      usuariosActivos: 0,
+      tiposTramiteActivos: 1,
+      derivacionesPendientes: 0,
+    });
     await base.superusuario.query(
       `UPDATE administracion.tipo_tramite SET estado = 'DESACTIVADO' WHERE id = $1`,
       [tipoActivo],
@@ -319,5 +324,35 @@ describe('desactivar un área en uso (H4-E3, H4-E4, FR-019, FR-020)', () => {
         WHERE a.vigente_hasta IS NULL AND u.estado = 'ACTIVO' AND ar.estado = 'DESACTIVADA'`,
     );
     expect(rows[0].n).toBe(0);
+  });
+});
+
+describe('desactivar un área con derivaciones (003, ADR-015, research D16)', () => {
+  test.each(['PENDIENTE_RECEPCION', 'RECIBIDA'] as const)(
+    'una derivación %s de atención la bloquea; cerrada, se desactiva',
+    async (estado) => {
+      const area = await nuevaArea(`Área con derivación ${estado}`);
+      const derivacion = await derivacionEn(base.app, estado, { area_destino_id: area.id });
+
+      const res = await cambiarEstado(area.id, 'DESACTIVADA', 1);
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        codigo: 'AREA_EN_USO',
+        detalle: { usuariosActivos: 0, tiposTramiteActivos: 0, derivacionesPendientes: 1 },
+      });
+
+      await cerrar(base.app, derivacion, 'DEVUELTA');
+      expect((await cambiarEstado(area.id, 'DESACTIVADA', 1)).status).toBe(200);
+    },
+  );
+
+  // [PENDIENTE] de validación con el instituto: ver research D16.
+  test('una derivación de conocimiento ya recibida no la bloquea', async () => {
+    const area = await nuevaArea('Área solo informada');
+    await derivacionEn(base.app, 'RECIBIDA', {
+      area_destino_id: area.id,
+      finalidad: 'CONOCIMIENTO',
+    });
+    expect((await cambiarEstado(area.id, 'DESACTIVADA', 1)).status).toBe(200);
   });
 });

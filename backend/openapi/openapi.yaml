@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
-  title: Mesa de Partes – Base y administración; Recepción y registro de expedientes
-  version: 1.1.0
+  title: Mesa de Partes – Base y administración; Recepción y registro de expedientes; Derivación
+  version: 1.2.0
   description: |
-    Contrato de las funcionalidades 001-base-administracion y 002-recepcion-expedientes (ADR-009).
+    Contrato de las funcionalidades 001-base-administracion, 002-recepcion-expedientes y
+    003-derivacion-expedientes (ADR-009).
     Las rutas `/publico/*` (002) no requieren sesión e ignoran la cookie del personal.
     Todas las rutas internas requieren la cookie de sesión `__Host-sesion`, salvo `POST /sesion`.
     Toda petición que modifica datos debe enviar `X-Requested-With: mesa-partes` (protección CSRF).
@@ -21,6 +22,7 @@ tags:
   - name: Historial
   - name: Portal público
   - name: Recepción
+  - name: Derivación
 
 paths:
   /sesion:
@@ -1017,6 +1019,356 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
 
+  # ---------------------------------------------------------------- Derivar
+  /derivacion/expedientes/{expedienteId}/preparacion:
+    get:
+      tags: [Derivación]
+      summary: Datos para derivar un expediente (FR-001, FR-002, FR-003, FR-017, FR-023, FR-024)
+      description: |
+        Indica si el usuario puede derivar, desde qué derivación, el área sugerida (solo en el
+        ingreso de un tipo del catálogo con el área activa), las áreas activas con su personal
+        activo (para el aviso de "área sin personal") y si se admiten varios destinos. No registra
+        un evento: no muestra datos del administrado.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Preparación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparacionDerivacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /derivacion/expedientes/{expedienteId}/derivaciones:
+    post:
+      tags: [Derivación]
+      summary: Derivar a uno o varios destinos (FR-001 a FR-008, FR-018, FR-023, FR-032)
+      description: |
+        Una sola transacción (research D3):
+        1. Bloquea el expediente.
+        2. Si es un ingreso virtual sin revisar, lo marca como revisado (FR-032).
+        3. Crea una derivación por destino.
+        4. Si corresponde, cierra como DERIVADA la derivación desde la que se deriva (FR-018).
+        5. Si es la primera derivación, marca el ingreso como derivado.
+        6. Incorpora el documento y registra los eventos.
+
+        Con `desdeDerivacionId` ausente, es la derivación de ingreso (solo el Operador de Mesa de
+        Partes). Con `desdeDerivacionId`, es la derivación de un área, o de Mesa de Partes que
+        vuelve a derivar una devolución recibida.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SolicitudDerivacion' }
+      responses:
+        '201':
+          description: Derivaciones registradas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoOperacion' }
+        '200':
+          description: Misma Idempotency-Key del mismo usuario; resultado ya registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoOperacion' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403':
+          description: Sin rol permitido, o el área no está habilitada para derivar (`codigo` = SIN_PERMISO_DERIVAR)
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: |
+            Una regla lo impide (`codigo` = EXPEDIENTE_YA_DERIVADO | RECEPCION_NO_CONFIRMADA |
+            DERIVACION_MULTIPLE_NO_PERMITIDA | ATENCION_YA_VIGENTE | AREA_INACTIVA |
+            AREA_DESTINO_IGUAL_ORIGEN | DERIVACION_CAMBIO_ESTADO | ADJUNTO_NO_DISPONIBLE)
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaDerivacion' } } }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+
+  /derivacion/adjuntos:
+    post:
+      tags: [Derivación]
+      summary: Subir el documento de derivación al área temporal (FR-005, research D9)
+      description: |
+        Mismas reglas de validación que `POST /recepcion/adjuntos` (FR-007 a FR-009 de 002), con
+        las mismas respuestas 413 y 422 por archivo. El adjunto queda ligado al usuario y vence
+        según `ADJUNTO_TEMPORAL_HORAS`.
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              properties:
+                archivo: { type: string, format: binary }
+      responses:
+        '201':
+          description: Adjunto temporal aceptado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdjuntoTemporal' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '413': { $ref: '#/components/responses/ArchivoMuyGrande' }
+        '422': { $ref: '#/components/responses/ArchivoRechazado' }
+
+  # ---------------------------------------------------------------- Recibir y devolver
+  /derivacion/derivaciones/{derivacionId}:
+    get:
+      tags: [Derivación]
+      summary: Una derivación (registro de la actuación; FR-026 con derivación cerrada)
+      description: |
+        Lo ven el área de origen y el área de destino. No incluye datos del administrado ni
+        documentos: para eso está `GET /derivacion/expedientes/{expedienteId}`, que exige una
+        derivación vigente.
+      parameters:
+        - { $ref: '#/components/parameters/DerivacionId' }
+      responses:
+        '200':
+          description: Derivación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Derivacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /derivacion/derivaciones/{derivacionId}/recepcion:
+    post:
+      tags: [Derivación]
+      summary: Confirmar la recepción (FR-011, D-02)
+      description: |
+        Solo el personal del área de destino, con la derivación en PENDIENTE_RECEPCION. No crea
+        registros: repetirla responde 409 con el estado actual (caso límite de doble clic).
+      parameters:
+        - { $ref: '#/components/parameters/DerivacionId' }
+        - { $ref: '#/components/parameters/XRequestedWith' }
+      responses:
+        '200':
+          description: Derivación recibida
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Derivacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: Ya no está pendiente (`codigo` = DERIVACION_CAMBIO_ESTADO, con `estadoActual`)
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaDerivacion' } } }
+
+  /derivacion/derivaciones/{derivacionId}/devolucion:
+    post:
+      tags: [Derivación]
+      summary: Devolver una derivación vigente (FR-019 a FR-022)
+      description: |
+        En una sola transacción (research D3): la original pasa a DEVUELTA y se crea una derivación
+        nueva hacia el área de origen, marcada como devolución, con el motivo y la misma finalidad.
+        Mesa de Partes no devuelve (409 MESA_PARTES_NO_DEVUELVE, research D10).
+      parameters:
+        - { $ref: '#/components/parameters/DerivacionId' }
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              additionalProperties: false
+              properties:
+                motivo: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '201':
+          description: Devolución registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoOperacion' }
+        '200':
+          description: Misma Idempotency-Key; devolución ya registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResultadoOperacion' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: DERIVACION_CAMBIO_ESTADO | MESA_PARTES_NO_DEVUELVE | AREA_INACTIVA
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaDerivacion' } } }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+
+  # ---------------------------------------------------------------- Bandejas
+  /derivacion/bandeja:
+    get:
+      tags: [Derivación]
+      summary: Bandeja del área del usuario (FR-009, FR-010, HU10)
+      description: |
+        Por defecto (`vista=PENDIENTES`) muestra las pendientes de recepción y las de atención
+        recibidas, de la más antigua a la más reciente. Con `DERIVACION_CONOCIMIENTO_CONFIRMA=false`,
+        las de conocimiento pendientes no cuentan como pendientes (research D8). Las cerradas
+        llegan sin `administrado`.
+      parameters:
+        - { name: vista, in: query, schema: { type: string, enum: [PENDIENTES, TODAS], default: PENDIENTES } }
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoDerivacion' } }
+        - { name: finalidad, in: query, schema: { $ref: '#/components/schemas/Finalidad' } }
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+        - { name: codigo, in: query, schema: { type: string, maxLength: 30 } }
+        - { $ref: '#/components/parameters/Pagina' }
+        - { $ref: '#/components/parameters/TamanoPagina' }
+      responses:
+        '200':
+          description: Página de la bandeja
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elementos, total]
+                properties:
+                  elementos: { type: array, items: { $ref: '#/components/schemas/ItemBandejaArea' } }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+
+  /derivacion/enviados:
+    get:
+      tags: [Derivación]
+      summary: Derivaciones que hizo el área del usuario, con su estado actual (FR-031)
+      description: Sin datos del administrado ni documentos. De la más reciente a la más antigua.
+      parameters:
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoDerivacion' } }
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+        - { name: codigo, in: query, schema: { type: string, maxLength: 30 } }
+        - { $ref: '#/components/parameters/Pagina' }
+        - { $ref: '#/components/parameters/TamanoPagina' }
+      responses:
+        '200':
+          description: Página de enviados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elementos, total]
+                properties:
+                  elementos: { type: array, items: { $ref: '#/components/schemas/Derivacion' } }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+
+  # ---------------------------------------------------------------- Expediente visto desde un área
+  /derivacion/expedientes/{expedienteId}:
+    get:
+      tags: [Derivación]
+      summary: Detalle del expediente para un área con derivación vigente (FR-026, H2-E2)
+      description: |
+        Con una derivación vigente del área del usuario: datos del administrado, condiciones
+        congeladas, documentos y las derivaciones vigentes del área. El voucher (documentos de clase
+        VOUCHER) y `sinVoucher` solo se incluyen si el área tiene una derivación vigente de
+        ATENCION (FR-013, research D5); con solo conocimiento se omiten.
+        Registra `EXPEDIENTE_CONSULTADO` con `origen: DERIVACION`. Sin una derivación vigente
+        responde 403 `SIN_DERIVACION_VIGENTE` y registra `ACCESO_DENEGADO`. Mesa de Partes usa
+        `GET /recepcion/expedientes/{id}`.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Detalle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DetalleParaArea' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /derivacion/expedientes/{expedienteId}/recorrido:
+    get:
+      tags: [Derivación]
+      summary: Recorrido del expediente (FR-027, HU15)
+      description: |
+        Lo ve quien puede abrir el expediente: Mesa de Partes siempre (FR-026) y las áreas con una
+        derivación vigente. Un área sin derivación vigente recibe solo las derivaciones en las que
+        fue origen o destino (registro de su actuación).
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Derivaciones del expediente en orden cronológico
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [codigo, derivaciones, completo]
+                properties:
+                  codigo: { type: string }
+                  completo: { type: boolean, description: false si solo trae la actuación del área }
+                  derivaciones: { type: array, items: { $ref: '#/components/schemas/Derivacion' } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /derivacion/expedientes/{expedienteId}/documentos/{documentoId}:
+    get:
+      tags: [Derivación]
+      summary: Descargar un documento del expediente desde un área (FR-026)
+      description: |
+        Exige una derivación vigente del área. Un documento de clase VOUCHER exige además que sea
+        de ATENCION: si no, 403 `VOUCHER_SOLO_ATENCION` y `ACCESO_DENEGADO` (research D5). Verifica
+        la huella antes de enviar (research D2 de 002) y registra `DOCUMENTO_DESCARGADO` con
+        `origen: DERIVACION`.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { name: documentoId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Contenido del documento
+          headers:
+            Content-Disposition: { schema: { type: string } }
+            Digest: { schema: { type: string } }
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '500':
+          description: DOCUMENTO_ALTERADO (no se envía ningún byte)
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+
+  /derivacion/operaciones/{operacionId}/documento:
+    get:
+      tags: [Derivación]
+      summary: Descargar el documento de derivación (FR-005)
+      description: |
+        Lo descargan las áreas de destino de esa operación con su derivación vigente, el área de
+        origen mientras tenga una derivación vigente sobre el expediente, y Mesa de Partes con las
+        reglas de research D6.
+      parameters:
+        - { name: operacionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Contenido del documento
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '500':
+          description: DOCUMENTO_ALTERADO
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+
 components:
   securitySchemes:
     cookieSesion:
@@ -1062,6 +1414,18 @@ components:
       in: header
       required: true
       description: UUID generado por la aplicación para cada formulario (research D8)
+      schema: { type: string, format: uuid }
+
+    # --- 003 ---
+    ExpedienteId:
+      name: expedienteId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DerivacionId:
+      name: derivacionId
+      in: path
+      required: true
       schema: { type: string, format: uuid }
   responses:
     EntradaInvalida:
@@ -1299,10 +1663,11 @@ components:
           properties:
             detalle:
               type: object
-              required: [usuariosActivos, tiposTramiteActivos]
+              required: [usuariosActivos, tiposTramiteActivos, derivacionesPendientes]
               properties:
                 usuariosActivos: { type: integer, minimum: 0, description: 'Usuarios con asignación vigente en el área; para verlos, GET /usuarios?areaId= (registrado, FR-035)' }
                 tiposTramiteActivos: { type: integer, minimum: 0, description: 'Tipos activos cuya condición vigente la tiene como destino; para verlos, GET /tipos-tramite?areaDestinoId=' }
+                derivacionesPendientes: { type: integer, minimum: 0, description: 'Derivaciones hacia el área pendientes de recibir, o de atención recibidas (003, ADR-015). Alcance [PENDIENTE] de validación' }
 
     # --- 002 ---
     AvisoDatos:
@@ -1519,3 +1884,174 @@ components:
                 revisadoEn: { type: [string, 'null'], format: date-time }
                 revisadoPor: { type: [string, 'null'], description: Nombre de usuario }
             envios: { type: array, items: { $ref: '#/components/schemas/EnvioNotificacion' } }
+
+    # --- 003 ---
+    EstadoDerivacion:
+      type: string
+      description: Nombres propuestos, [PENDIENTE] de validación por el instituto (research D11)
+      enum: [PENDIENTE_RECEPCION, RECIBIDA, DEVUELTA, DERIVADA]
+    Finalidad:
+      type: string
+      enum: [ATENCION, CONOCIMIENTO]
+
+    ProblemaDerivacion:
+      allOf:
+        - { $ref: '#/components/schemas/Problema' }
+        - type: object
+          properties:
+            estadoActual: { $ref: '#/components/schemas/EstadoDerivacion' }
+
+    AreaReferencia:
+      type: object
+      required: [id, nombre]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+
+    PreparacionDerivacion:
+      type: object
+      required: [expedienteId, codigo, puedeDerivar, admiteVariosDestinos, areasActivas]
+      properties:
+        expedienteId: { type: string, format: uuid }
+        codigo: { type: string }
+        puedeDerivar: { type: boolean }
+        motivoNoPuede:
+          type: [string, 'null']
+          description: EXPEDIENTE_YA_DERIVADO | RECEPCION_NO_CONFIRMADA | SIN_PERMISO_DERIVAR
+        desdeDerivacionId: { type: [string, 'null'], format: uuid }
+        esIngreso: { type: boolean }
+        revisionPendiente: { type: boolean, description: Se marcará como revisado al derivar (FR-032) }
+        areaSugerida:
+          oneOf:
+            - { $ref: '#/components/schemas/AreaReferencia' }
+            - { type: 'null' }
+        avisoSugerencia:
+          type: [string, 'null']
+          description: SIN_SUGERENCIA_FUERA_DE_CATALOGO | AREA_SUGERIDA_INACTIVA
+        admiteVariosDestinos: { type: boolean }
+        finalidadesPermitidas: { type: array, items: { $ref: '#/components/schemas/Finalidad' } }
+        areasActivas:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/AreaReferencia' }
+              - type: object
+                required: [personalActivo]
+                properties: { personalActivo: { type: integer, minimum: 0 } }
+
+    SolicitudDerivacion:
+      type: object
+      required: [destinos]
+      additionalProperties: false
+      properties:
+        desdeDerivacionId: { type: string, format: uuid }
+        documentoTemporalId: { type: string, format: uuid, description: Adjunto subido con POST /derivacion/adjuntos }
+        destinos:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [areaId, finalidad, indicaciones]
+            additionalProperties: false
+            properties:
+              areaId: { type: string, format: uuid }
+              finalidad: { $ref: '#/components/schemas/Finalidad' }
+              indicaciones: { type: string, minLength: 1, maxLength: 2000 }
+
+    ResultadoOperacion:
+      type: object
+      required: [operacionId, derivaciones]
+      properties:
+        operacionId: { type: string, format: uuid }
+        derivaciones: { type: array, items: { $ref: '#/components/schemas/Derivacion' } }
+        cerrada:
+          oneOf:
+            - { $ref: '#/components/schemas/Derivacion' }
+            - { type: 'null' }
+          description: La derivación que quedó DERIVADA o DEVUELTA en la misma operación
+
+    Derivacion:
+      type: object
+      required:
+        [id, operacionId, expedienteId, expedienteCodigo, areaOrigen, areaDestino, responsable,
+         creadaEn, indicaciones, finalidad, esDevolucion, estado]
+      properties:
+        id: { type: string, format: uuid }
+        operacionId: { type: string, format: uuid }
+        expedienteId: { type: string, format: uuid }
+        expedienteCodigo: { type: string }
+        areaOrigen: { $ref: '#/components/schemas/AreaReferencia' }
+        areaDestino: { $ref: '#/components/schemas/AreaReferencia' }
+        responsable:
+          type: object
+          required: [nombreUsuario, rol]
+          properties:
+            nombreUsuario: { type: string }
+            rol: { type: string }
+        creadaEn: { type: string, format: date-time }
+        indicaciones: { type: string, description: En una devolución, el motivo }
+        finalidad: { $ref: '#/components/schemas/Finalidad' }
+        esDevolucion: { type: boolean }
+        devuelveId: { type: [string, 'null'], format: uuid }
+        derivaDesdeId: { type: [string, 'null'], format: uuid }
+        estado: { $ref: '#/components/schemas/EstadoDerivacion' }
+        recibida:
+          oneOf:
+            - type: object
+              required: [en, por]
+              properties:
+                en: { type: string, format: date-time }
+                por: { type: string, description: nombre de usuario }
+            - { type: 'null' }
+        cerrada:
+          oneOf:
+            - type: object
+              required: [en, por, porDerivacionId]
+              properties:
+                en: { type: string, format: date-time }
+                por: { type: string }
+                porDerivacionId: { type: string, format: uuid }
+            - { type: 'null' }
+        documento:
+          oneOf:
+            - type: object
+              required: [nombre, tamanoBytes, huella]
+              properties:
+                nombre: { type: string }
+                tamanoBytes: { type: integer }
+                huella: { type: string, description: SHA-256 en hexadecimal }
+            - { type: 'null' }
+
+    ItemBandejaArea:
+      allOf:
+        - { $ref: '#/components/schemas/Derivacion' }
+        - type: object
+          required: [tipoTramite]
+          properties:
+            tipoTramite: { type: [string, 'null'], description: nombre del tipo o null si es fuera del catálogo }
+            claseDocumento: { type: [string, 'null'] }
+            administrado:
+              type: [string, 'null']
+              description: Nombre o razón social; null en las derivaciones cerradas (FR-009, FR-026)
+
+    DetalleParaArea:
+      type: object
+      required: [expedienteId, codigo, canal, recibidoEn, administrado, documentos, derivacionesVigentes]
+      properties:
+        expedienteId: { type: string, format: uuid }
+        codigo: { type: string }
+        canal: { type: string, enum: [VIRTUAL, PRESENCIAL] }
+        recibidoEn: { type: string, format: date-time }
+        fechaPresentacion: { type: string, format: date }
+        tipoTramite: { type: [string, 'null'] }
+        condiciones:
+          oneOf:
+            - { $ref: '#/components/schemas/CondicionesCongeladas' }
+            - { type: 'null' }
+        claseDocumento: { type: [string, 'null'] }
+        asunto: { type: [string, 'null'] }
+        sinVoucher: { type: boolean, description: 'Constancia "recibido sin voucher" (FR-013); se omite sin una derivación vigente de ATENCION (research D5)' }
+        administrado: { $ref: '#/components/schemas/DatosAdministrado' }
+        documentos: { type: array, items: { $ref: '#/components/schemas/DocumentoRecibido' } }
+        derivacionesVigentes: { type: array, items: { $ref: '#/components/schemas/Derivacion' } }

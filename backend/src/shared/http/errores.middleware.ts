@@ -12,6 +12,7 @@ import {
   CodigoVerificacionError,
   ContrasenaRechazadaError,
   DatosInvalidosError,
+  DerivacionCambioEstadoError,
   DemasiadasPeticionesError,
   DocumentoAlteradoError,
   ErrorDelSistema,
@@ -91,6 +92,7 @@ export function manejadorErrores(logger?: Pick<Logger, 'error'>): ErrorRequestHa
         extra.minimo = error.minimo;
       }
       if (error instanceof ReglaNegocioError && error.detalle) extra.detalle = error.detalle;
+      if (error instanceof DerivacionCambioEstadoError) extra.estadoActual = error.estadoActual;
       if (error instanceof ArchivoRechazadoError) {
         extra.motivo = error.motivo;
         if (error.entrada) extra.entrada = error.entrada;

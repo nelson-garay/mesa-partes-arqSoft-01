@@ -53,7 +53,7 @@ Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: l
 | Derivación | Recepción | Consulta el expediente y los nombres de la bandeja por lote; marca el ingreso como revisado y derivado; descarga sus documentos; guarda el documento de derivación en el almacén de documentos (ADR-012) | Llamada en memoria (API pública del módulo), en la misma transacción (ADR-011) |
 | Recepción | Derivación | Pregunta si el área del operador tiene una derivación vigente antes de permitir la descarga de un expediente derivado (FR-026 de 003) | Puerto `AccesoDocumentos` de Recepción, inyectado en `aplicacion.ts` con la `ConsultaAcceso` de Derivación; sin `import` hacia Derivación (ADR-015) |
 | Derivación | Administración | Consulta las áreas activas y cuántas personas activas tiene cada una | Llamada en memoria |
-| Administración | Derivación | *(Propuesta)* Pregunta si un área tiene derivaciones vigentes antes de desactivarla | Puerto inyectado en `aplicacion.ts` (ADR-015) |
+| Administración | Derivación | Pregunta cuántas derivaciones que requieren acción tiene un área antes de desactivarla (pendientes de recepción, o de atención recibidas) | Puerto inyectado en `aplicacion.ts` (ADR-015) |
 | Derivación | Firma | Solicita la firma de la derivación (spec 006; en la 003 solo hay un puerto reservado) | Llamada en memoria |
 | Observaciones | Recepción | Registra los documentos de subsanación | Llamada en memoria |
 | Observaciones | Notificaciones | Comunica la observación | Llamada en memoria + cola |

@@ -13,11 +13,16 @@ import {
   NoEncontradoError,
   ReglaNegocioError,
 } from '../../../src/shared/errores.js';
-import { AreasEnMemoria, HistorialEnMemoria, UowEnMemoria } from './dobles.js';
+import {
+  AreasEnMemoria,
+  DerivacionesPendientesEnMemoria,
+  HistorialEnMemoria,
+  UowEnMemoria,
+} from './dobles.js';
 
 const ID = '0193a5c2-0000-7000-8000-0000000000a2';
 const MESA = new Area(ID, 'Mesa de Partes', 'ACTIVA', 1);
-const SIN_USO = { usuariosActivos: 0, tiposTramiteActivos: 0 };
+const SIN_USO = { usuariosActivos: 0, tiposTramiteActivos: 0, derivacionesPendientes: 0 };
 
 function errorDe(fn: () => unknown): unknown {
   try {
@@ -84,9 +89,9 @@ describe('estado del área (FR-019, FR-020)', () => {
   });
 
   test.each([
-    [{ usuariosActivos: 2, tiposTramiteActivos: 0 }],
-    [{ usuariosActivos: 0, tiposTramiteActivos: 1 }],
-    [{ usuariosActivos: 3, tiposTramiteActivos: 4 }],
+    [{ usuariosActivos: 2, tiposTramiteActivos: 0, derivacionesPendientes: 0 }],
+    [{ usuariosActivos: 0, tiposTramiteActivos: 1, derivacionesPendientes: 0 }],
+    [{ usuariosActivos: 3, tiposTramiteActivos: 4, derivacionesPendientes: 0 }],
   ])('en uso (%o) no se desactiva e informa solo las cantidades', (uso) => {
     const error = errorDe(() => MESA.desactivar(uso));
     expect(error).toBeInstanceOf(ReglaNegocioError);
@@ -95,6 +100,24 @@ describe('estado del área (FR-019, FR-020)', () => {
     expect((error as ReglaNegocioError).detalle).toEqual(uso);
     expect((error as Error).message).toMatch(/usuarios|tipos de trámite/);
   });
+
+  test('con derivaciones que requieren acción no se desactiva e informa cuántas (003, D16)', () => {
+    const error = errorDe(() => MESA.desactivar({ ...SIN_USO, derivacionesPendientes: 2 }));
+    expect((error as ReglaNegocioError).codigo).toBe('AREA_EN_USO');
+    expect((error as ReglaNegocioError).detalle).toEqual({
+      usuariosActivos: 0,
+      tiposTramiteActivos: 0,
+      derivacionesPendientes: 2,
+    });
+    expect((error as Error).message).toMatch(/2 derivaciones/);
+  });
+
+  test('el mensaje solo menciona las derivaciones cuando las hay', () => {
+    const sin = errorDe(() => MESA.desactivar({ ...SIN_USO, usuariosActivos: 1 }));
+    expect((sin as Error).message).not.toMatch(/derivaci/);
+    const una = errorDe(() => MESA.desactivar({ ...SIN_USO, derivacionesPendientes: 1 }));
+    expect((una as Error).message).toMatch(/1 derivación /);
+  });
 });
 
 describe('casos de uso de áreas', () => {
@@ -102,12 +125,14 @@ describe('casos de uso de áreas', () => {
     const areas = new AreasEnMemoria(MESA);
     const historial = new HistorialEnMemoria();
     const uow = new UowEnMemoria();
+    const derivacionesPendientes = new DerivacionesPendientesEnMemoria();
     return {
       areas,
       historial,
+      derivacionesPendientes,
       crear: new CrearAreaUseCase({ areas, historial, uow }),
       editar: new EditarAreaUseCase({ areas, historial, uow }),
-      estado: new CambiarEstadoAreaUseCase({ areas, historial, uow }),
+      estado: new CambiarEstadoAreaUseCase({ areas, historial, uow, derivacionesPendientes }),
     };
   }
 
@@ -180,10 +205,22 @@ describe('casos de uso de áreas', () => {
     expect((error as ReglaNegocioError).detalle).toEqual({
       usuariosActivos: 2,
       tiposTramiteActivos: 1,
+      derivacionesPendientes: 0,
     });
     expect(areas.bloqueadas).toEqual([ID]);
     expect(historial.eventos).toEqual([]);
     expect((await areas.obtener(ID))!.estado).toBe('ACTIVA');
+  });
+
+  test('CambiarEstadoArea cuenta las derivaciones pendientes por el puerto (003)', async () => {
+    const { estado, areas, historial, derivacionesPendientes } = preparar();
+    derivacionesPendientes.porArea.set(ID, 3);
+    const error = await errorAsincrono(
+      estado.ejecutar({ areaId: ID, version: 1, estado: 'DESACTIVADA' }),
+    );
+    expect((error as ReglaNegocioError).detalle).toMatchObject({ derivacionesPendientes: 3 });
+    expect(areas.bloqueadas).toEqual([ID]);
+    expect(historial.eventos).toEqual([]);
   });
 
   test('CambiarEstadoArea sin uso desactiva y reactiva, con sus eventos', async () => {

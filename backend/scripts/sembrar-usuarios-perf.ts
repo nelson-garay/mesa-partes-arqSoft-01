@@ -11,6 +11,7 @@
  */
 import { pino } from 'pino';
 import { crearModuloAdministracion } from '../src/modules/administracion/index.js';
+import { crearConsultaAcceso } from '../src/modules/derivacion/index.js';
 import { crearModuloHistorial } from '../src/modules/historial/index.js';
 import { cargarConfig } from '../src/shared/config.js';
 import { crearPool } from '../src/shared/db/pool.js';
@@ -46,6 +47,7 @@ try {
     rutaAncla: config.historial.anclaRuta,
     logger,
   });
+  const acceso = crearConsultaAcceso(pool);
   const administracion = await crearModuloAdministracion({
     pool,
     uow,
@@ -56,6 +58,7 @@ try {
     sesion: config.sesion,
     bloqueo: config.bloqueo,
     perfSiembra: config.perfSiembra,
+    derivacionesPendientes: { contar: (areaId) => acceso.contarPendientesDeAccion(areaId) },
   });
   const credenciales = await administracion.sembrarUsuariosPerf({
     operadores: 30,

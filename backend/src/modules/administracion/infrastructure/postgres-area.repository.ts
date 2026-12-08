@@ -8,7 +8,7 @@
 import type pg from 'pg';
 import { clienteActual } from '../../../shared/db/pool.js';
 import { ConflictoVersionError, ReglaNegocioError } from '../../../shared/errores.js';
-import { Area, type EstadoArea, type UsoArea } from '../domain/area.js';
+import { Area, type EstadoArea, type UsoEnAdministracion } from '../domain/area.js';
 import type { RepositorioAreas } from '../domain/area.repository.js';
 
 interface FilaArea {
@@ -84,8 +84,8 @@ export class PostgresAreaRepository implements RepositorioAreas {
     return rows[0] ? aArea(rows[0]) : null;
   }
 
-  async contarUso(id: string): Promise<UsoArea> {
-    const { rows } = await clienteActual(this.pool).query<UsoArea>(
+  async contarUso(id: string): Promise<UsoEnAdministracion> {
+    const { rows } = await clienteActual(this.pool).query<UsoEnAdministracion>(
       `SELECT
          (SELECT count(*)::int
             FROM administracion.asignacion a

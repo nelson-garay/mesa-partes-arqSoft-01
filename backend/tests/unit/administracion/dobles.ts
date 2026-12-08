@@ -6,9 +6,10 @@ import { ConflictoVersionError, ReglaNegocioError } from '../../../src/shared/er
 import {
   Area,
   normalizarNombre,
-  type UsoArea,
+  type UsoEnAdministracion,
 } from '../../../src/modules/administracion/domain/area.js';
 import type { RepositorioAreas } from '../../../src/modules/administracion/domain/area.repository.js';
+import type { DerivacionesPendientesDeArea } from '../../../src/modules/administracion/domain/derivaciones-pendientes.port.js';
 import {
   Asignacion,
   type AsignacionRegistrada,
@@ -261,10 +262,18 @@ export class UsuariosEnMemoria implements RepositorioUsuarios {
   }
 }
 
+/** Derivaciones que requieren acción por área (003, ADR-015); por defecto, ninguna. */
+export class DerivacionesPendientesEnMemoria implements DerivacionesPendientesDeArea {
+  porArea = new Map<string, number>();
+  async contar(areaId: string) {
+    return this.porArea.get(areaId) ?? 0;
+  }
+}
+
 export class AreasEnMemoria implements RepositorioAreas {
   porId = new Map<string, Area>();
   /** Uso de cada área (usuarios activos y tipos de trámite activos); por defecto, sin uso. */
-  uso = new Map<string, UsoArea>();
+  uso = new Map<string, UsoEnAdministracion>();
   /** Áreas leídas con FOR UPDATE. */
   bloqueadas: string[] = [];
   constructor(...areas: Area[]) {
@@ -290,7 +299,7 @@ export class AreasEnMemoria implements RepositorioAreas {
     this.bloqueadas.push(id);
     return this.porId.get(id) ?? null;
   }
-  async contarUso(id: string): Promise<UsoArea> {
+  async contarUso(id: string): Promise<UsoEnAdministracion> {
     return this.uso.get(id) ?? { usuariosActivos: 0, tiposTramiteActivos: 0 };
   }
   async actualizar(area: Area): Promise<Area> {
