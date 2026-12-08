@@ -4,7 +4,7 @@
 
 **Creada**: 2026-12-08
 
-**Estado**: Borrador
+**Estado**: Aprobada (2026-12-08)
 
 **Entrada**: descripción del usuario: "Derivación interna de expedientes. Parte del estado en que
 deja la 002 (expediente revisado por el operador de Mesa de Partes) y cubre solo la derivación
@@ -158,7 +158,7 @@ el recorrido se lee completo y que cada actuación tiene su actor.
    Dirección, **cuando** intenta derivar el expediente, **entonces** el sistema lo niega y registra
    el intento.
 4. **Dada** una derivación, **cuando** el usuario elige como destino su propia área, **entonces**
-   el sistema no lo permite (RN-03, propuesta).
+   el sistema no lo permite (RN-03).
 5. **Dada** un área desactivada, **cuando** el usuario busca el destino, **entonces** no se
    ofrece.
 6. **Dada** una derivación de atención recibida, **cuando** el área deriva a otra solo para
@@ -246,8 +246,8 @@ derivaciones no cambian.
 - **Área destino sin personal activo**: el sistema advierte antes de derivar que nadie podrá
   confirmar la recepción *(propuesta: advertir, no impedir)*.
 - **Devolver a un área que se desactivó después de derivar**: la devolución no se permite y el
-  sistema lo explica; el área puede confirmar la recepción y derivar a otra *(pendiente de
-  validación)*.
+  sistema lo explica; el área puede confirmar la recepción y derivar a otra *(confirmada el
+  2026-12-08)*.
 - **El usuario cambia de área o se desactiva**: sus permisos son los vigentes; sus actuaciones
   anteriores conservan el rol y el área que tenía (FR-013 de 001). La derivación sigue
   perteneciendo al área, no a la persona.
@@ -304,8 +304,9 @@ derivaciones no cambian.
   cambia su estado, mediante las acciones de esta especificación, y cada cambio queda en el
   historial.
 - **FR-007**: El área de destino DEBE ser un área activa distinta de la de origen *(RN-03,
-  propuesta)*. No se deriva un expediente archivado *(RN-04, propuesta; el archivo llega con la
-  005)*.
+  confirmada el 2026-12-08)*. *Nota*: RN-04 (no se deriva un expediente archivado), también
+  confirmada, se **pospone a la funcionalidad 005**, donde nace el archivo. En la 003 ningún
+  expediente está archivado, así que no hay nada que verificar.
 - **FR-008**: Derivar NO DEBE alterar lo que presentó el administrado, el código, las fechas ni
   las condiciones congeladas del expediente.
 
@@ -508,9 +509,10 @@ Los valores *configurables* son iniciales y quedan **pendientes de validación p
 - **Documento de derivación**: es opcional; las indicaciones en texto son obligatorias.
 - **Derivación múltiple**: el operador puede usar las mismas indicaciones para todos los destinos
   o ajustarlas en cada uno.
-- **Desactivar áreas** *(propuesta)*: un área con derivaciones vigentes no se puede desactivar,
-  como extensión de FR-020 de 001.
+- **Desactivar áreas** *(confirmada el 2026-12-08)*: un área con derivaciones vigentes no se
+  puede desactivar, como extensión de FR-020 de 001.
 - **Voucher**: la 003 solo lo deja visible al área de atención; la conformidad se registra al
-  atender (005) y, si no es conforme, se observa (004).
+  atender (005) y, si no es conforme, se observa (004). Un área cuya única derivación vigente es
+  de conocimiento no ve ni descarga el voucher (research D5).
 - **Diseño existente**: el diseño de Derivación solo contempla PENDIENTE_RECEPCION y RECIBIDA y no
   tiene finalidad, devolución ni cierre; el plan de esta funcionalidad debe actualizar `docs/`.

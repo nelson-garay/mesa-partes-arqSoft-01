@@ -108,7 +108,7 @@ Library (componentes), Playwright y k6, como en la 002.
 | V. Legalidad del procedimiento | Devolver es un acto interno entre áreas y no toca el ingreso. Mesa de Partes no puede devolver; solo vuelve a derivar (D10). Fechas y horas del servidor, no editables | ✅ | ✅ |
 | VI. Simplicidad operable | Sin contenedores ni dependencias nuevas. Las reglas se cambian con variables de entorno que TI ya conoce (D8). El bloqueo por expediente evita reintentos (D2) | ✅ | ✅ |
 | VII. Calidad verificable | Pruebas unitarias, de integración (concurrencia real con dos conexiones, disparadores y transacciones), de contrato, de componentes, E2E de las 5 historias y k6 contra SC-008. Se ajustan y amplían las pruebas de la 002 afectadas (sección de impacto) | ✅ | ✅ |
-| VIII. Arquitectura documentada y viva | ADR-015 propuesta. Se actualizan el diseño de Derivación, el C4 nivel 3 y 4, y los componentes (sección siguiente) | ✅ | ✅ |
+| VIII. Arquitectura documentada y viva | ADR-015 **aprobada** (2026-12-08), con el alcance ampliado a Administración. Se actualizan el diseño de Derivación, el C4 nivel 3 y 4, y los componentes (sección siguiente) | ✅ | ✅ |
 | Documentación de referencia | Respeta ADR-001 a ADR-014 y el diseño interno de módulos. La ruta `/expedientes/{codigo}/derivaciones` del diseño original pasa a `/derivacion/...` con id, y queda registrado en `docs/` (D10) | ✅ | ✅ |
 
 **Resultado**: la puerta pasa sin violaciones. La tabla de seguimiento de complejidad queda
@@ -121,7 +121,7 @@ Este plan **ya aplicó** estos cambios a `docs/` (Principio VIII):
 | Documento | Cambio | Motivo |
 |---|---|---|
 | `docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md` | Se **agrega ADR-015**: autorización por expediente según la derivación vigente, con Derivación como fuente única y un puerto inyectado en Recepción. No se modifican ADR-001 a ADR-014 | research D5: decisión transversal que usarán la 004 y la 005 |
-| `docs/03-diseño-de-software/diseño-interno-de-modulos.md` | Estructura de carpetas con los casos de uso nuevos; reglas RN-01 a RN-12, con finalidad, devolución, DERIVADA, múltiple, enviados y acceso; RN-03 y RN-04 siguen como propuesta; estados; flujo de derivar con bloqueo, revisión y cierre; flujo de devolver; ruta `/derivacion/...`; fragmentos de código con finalidad y devolución | Pedido explícito; el diseño solo tenía PENDIENTE_RECEPCION y RECIBIDA |
+| `docs/03-diseño-de-software/diseño-interno-de-modulos.md` | Estructura de carpetas con los casos de uso nuevos; reglas RN-01 a RN-12, con finalidad, devolución, DERIVADA, múltiple, enviados y acceso; RN-03 y RN-04 (confirmadas; RN-04 pospuesta a la 005, la actualiza T001b); estados; flujo de derivar con bloqueo, revisión y cierre; flujo de devolver; ruta `/derivacion/...`; fragmentos de código con finalidad y devolución | Pedido explícito; el diseño solo tenía PENDIENTE_RECEPCION y RECIBIDA |
 | `docs/04-modelo-c4/Nivel4-DiagramadeCodigo.md` | `EstadoDerivacion` con los 4 estados; ruta; nota sobre la devolución | Coherencia con el diseño |
 | `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md` | Fila de Derivación (enviados, devolución, acceso); relación Recepción → Derivación por un puerto inyectado (ADR-015); Derivación → Recepción también para documentos y archivos | Relaciones nuevas |
 | `docs/02-arquitectura-software/componentes-arquitectonicos.md` | La fila de Derivación agrega devolver, la bandeja, los enviados y la regla de acceso | Igual que el C4 nivel 3 |
@@ -135,19 +135,21 @@ El responsable confirmó las cinco propuestas del plan. Dejan de ser propuestas 
 | Decisión | Efecto en el diseño | Detalle |
 |---|---|---|
 | **RN-03**: no se deriva al área de origen | `CHECK (area_destino_id <> area_origen_id)` y validación en `PoliticaDerivacion` (409) | data-model, research D16 |
-| **RN-04**: no se deriva un expediente archivado | Regla en `PoliticaDerivacion`. En la 003 ningún expediente está archivado (el archivo llega con la 005), así que solo se deja la verificación y su prueba unitaria | research D16 |
+| **RN-04**: no se deriva un expediente archivado | **Pospuesta a la 005**, donde nace el archivo. En la 003 ningún expediente está archivado: no se implementa ni se prueba, y no se agrega ningún campo reservado | research D16, FR-007 |
 | **No se desactiva un área con derivaciones vigentes** | Cambia la 001: `CambiarEstadoAreaUseCase` cuenta además las derivaciones vigentes del área por un puerto de Administración que `aplicacion.ts` conecta con Derivación (ampliación de ADR-015, sin ADR nueva). Derivar lee las áreas destino con `FOR SHARE` para no competir con la desactivación | research D16; sección "Impacto en la funcionalidad 001" |
 | **No se devuelve a un área desactivada** | 409 `AREA_INACTIVA`. Puede pasar porque el área de origen cierra su derivación como DERIVADA y ya no tiene vigentes; quien debía devolver deriva entonces a otra área | research D16 |
 | **La lista de documentos sigue visible para Mesa de Partes, sin descarga** | Se cierra el **[PENDIENTE de confirmar]** de research D6. El cargo reimpreso de la 002 no cambia | research D6 |
 
 El aviso de "área sin personal activo" **sigue como propuesta**: no estaba entre las confirmadas.
 
-Estos documentos todavía dicen "propuesta". Se ajustan en la primera tarea de `tasks.md`:
+**Voucher (decidido el 2026-12-08, research D5)**: el voucher y la constancia "recibido sin
+voucher" solo se muestran y se descargan con una derivación vigente de **ATENCION**; con solo
+conocimiento, 403 `VOUCHER_SOLO_ATENCION` y `ACCESO_DENEGADO`.
 
-- `spec.md`: FR-007, los casos límite y los supuestos.
-- `data-model.md`, `contracts/api-publica-modulos.md` y el escenario 23 de `quickstart.md`.
-- En `docs/`: `diseño-interno-de-modulos.md` (RN-03 y RN-04), la fila de ADR-015 en
-  `07-decisiones-arquitectonicas.md` y la relación Administración → Derivación del C4 nivel 3.
+La spec (aprobada el 2026-12-08), el modelo de datos, los contratos, este plan y el research ya
+están al día. Quedan las tareas T001a a T001c de `tasks.md`: el escenario 23 de `quickstart.md`,
+`diseño-interno-de-modulos.md` y el C4 nivel 3. La fila de ADR-015 en
+`07-decisiones-arquitectonicas.md` ya dice "aprobada".
 
 ## Impacto en la funcionalidad 002
 
@@ -244,7 +246,7 @@ Viene de la regla confirmada "no se desactiva un área con derivaciones vigentes
 importa** Derivación: declara su propio puerto `DerivacionesVigentesDeArea.contar(areaId)`, y
 `aplicacion.ts` lo conecta con `ConsultaAcceso.contarVigentesDeArea`, creada antes que los módulos
 con `crearConsultaAcceso(pool)`. Es el mismo patrón de ADR-015, así que **se amplía ADR-015**
-(todavía propuesta) en lugar de abrir una ADR nueva: Derivación es la única fuente de las
+(aprobada el 2026-12-08 con este alcance) en lugar de abrir una ADR nueva: Derivación es la única fuente de las
 derivaciones vigentes, y cada módulo que las necesita declara su puerto.
 
 | Archivo de la 001 | Cambio |
@@ -264,10 +266,12 @@ derivaciones vigentes, y cada módulo que las necesita declara su puerto.
 | `backend/tests/contract/areas.contract.test.ts` | El 409 se valida con el campo nuevo |
 | `e2e/gestion-areas.spec.ts` | Sin cambios; el caso con derivaciones es el escenario 23 de la 003 |
 
+| `backend/scripts/crear-admin-inicial.ts`, `backend/scripts/sembrar-usuarios-perf.ts` | Construyen Administración: reciben la consulta real con `crearConsultaAcceso(pool)`, **nunca** un valor fijo de 0 |
+| `backend/tests/integration/administracion/crear-administrador-inicial.test.ts` | Construye Administración: recibe también `crearConsultaAcceso(pool)` |
+
 Los casos actuales no cambian lo que comprueban: un área sin derivaciones cuenta 0 y se comporta
-como antes. En `docs/` se actualiza en las tareas la fila de ADR-015 en
-`07-decisiones-arquitectonicas.md` (alcance ampliado y sin el pendiente de D6) y la relación
-Administración → Derivación del C4 nivel 3 (deja de ser propuesta).
+como antes. En `docs/`, la relación Administración → Derivación del C4 nivel 3 deja de ser
+propuesta (T001c).
 
 ## Estructura del proyecto
 
@@ -277,7 +281,7 @@ Administración → Derivación del C4 nivel 3 (deja de ser propuesta).
 specs/003-derivacion-expedientes/
 ├── spec.md                    # Especificación clarificada
 ├── plan.md                    # Este archivo
-├── research.md                # Fase 0: decisiones D1–D15
+├── research.md                # Fase 0: decisiones D1–D16
 ├── data-model.md              # Fase 1: esquema derivacion y cambio en recepcion
 ├── quickstart.md              # Fase 1: guía de validación
 ├── contracts/
@@ -392,7 +396,7 @@ ejecuta las 5 especificaciones nuevas.
 | Contrato | Las 12 rutas nuevas y las 3 modificadas de la 002, incluidos los 409 con `estadoActual`, el 403 `DOCUMENTOS_NO_DISPONIBLES` y el `multipart` del adjunto | Jest + supertest + Ajv 2020 |
 | Componentes | `DialogoDerivar` (sugerida preseleccionada, sin sugerencia, aviso de área sin personal, varios destinos solo si se admiten, finalidad por destino); `DialogoDevolver` (motivo obligatorio); `BandejaArea` (etiquetas de finalidad y de devolución, sin nombre en las cerradas); `Enviados`; `DetalleExpediente` de Recepción sin descarga | Jest + Testing Library |
 | End-to-end | Las 5 especificaciones de `e2e/derivacion-*.spec.ts`: el flujo real Mesa de Partes → Secretaría Académica → Dirección → devolución; derivación múltiple; acceso | Playwright |
-| Rendimiento | `perf/derivacion.k6.js`: 30 usuarios (10 operadores, 15 de área y 5 de Dirección) que listan la bandeja, derivan, confirman y devuelven sobre expedientes propios, con una base precargada (≥ 5 000 expedientes y ≥ 10 000 derivaciones). Umbral: p(95) ≤ 2 s y 0 % de errores (SC-008). Se repiten los dos scripts de la 002 | k6 |
+| Rendimiento | `perf/derivacion.k6.js`: 30 usuarios (10 operadores, 15 de área y 5 de Dirección) que listan la bandeja, derivan, confirman y devuelven sobre expedientes propios, con una base precargada (≥ 5 000 expedientes y ≥ 10 000 derivaciones). La precarga es **solo para esa base de rendimiento**: se inserta por SQL con el rol `postgres`, **sin eventos**, y la verificación de integridad del historial no se evalúa ahí. Umbral: p(95) ≤ 2 s y 0 % de errores (SC-008). Se repiten los dos scripts de la 002 | k6 |
 | Manual | SC-001 (10 derivaciones cronometradas) y SC-002 (prueba con personal de nivel básico) | Guía del quickstart |
 
 ## Riesgos y mitigaciones

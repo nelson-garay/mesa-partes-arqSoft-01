@@ -175,6 +175,17 @@ migraciones. Con el estado en la misma fila, la bandeja se resuelve con un índi
 - La regla se evalúa **en cada petición**, con el área vigente del usuario (FR-013 de 001), sobre
   el índice parcial de derivaciones vigentes. No se guarda en la sesión ni en la caché.
 - Cada denegación registra `ACCESO_DENEGADO` con `motivo: SIN_DERIVACION_VIGENTE` y responde 403.
+- **Voucher (clarificación 4, FR-013), decidido el 2026-12-08**: el voucher (documento de clase
+  `VOUCHER` de la 002) y la constancia "recibido sin voucher" **solo se muestran y se descargan
+  con una derivación vigente de ATENCION** del área del usuario.
+  - `Acceso` agrega `voucher: boolean`, que es verdadero solo si el área tiene sobre el
+    expediente una derivación vigente con finalidad `ATENCION`.
+  - Con solo derivaciones de conocimiento vigentes, el detalle del área omite los documentos
+    `VOUCHER` y el campo `sinVoucher`, y la descarga de un voucher responde **403
+    `VOUCHER_SOLO_ATENCION`** y registra `ACCESO_DENEGADO` con ese motivo.
+  - Mesa de Partes no cambia: sigue la regla de D6 en sus rutas de Recepción.
+  - Se descarta filtrar en el frontend (no es una barrera, Principio IV) y una ruta aparte para
+    el voucher (duplica la descarga).
 
 **Justificación**:
 
@@ -445,7 +456,7 @@ entre ellas y sigue como propuesta.
 | # | Regla confirmada | Cómo se aplica |
 |---|---|---|
 | 1 | **RN-03**: el destino es distinto del área de origen | `CHECK` en `derivacion.derivacion` y validación en `PoliticaDerivacion` (409) |
-| 2 | **RN-04**: no se deriva un expediente archivado | Verificación en `PoliticaDerivacion`. En la 003 nada está archivado (el archivo llega con la 005), así que por ahora solo tiene su prueba unitaria |
+| 2 | **RN-04**: no se deriva un expediente archivado | **Pospuesta a la 005**, donde nace el archivo. En la 003 ningún expediente está archivado: no se implementa, no se prueba y no se agrega ningún campo reservado |
 | 3 | **No se desactiva un área con derivaciones vigentes** (como destino) | Ver abajo |
 | 4 | **No se devuelve a un área desactivada**: 409 `AREA_INACTIVA` | Complementa la regla 3. El área de origen pudo cerrar su derivación como DERIVADA y, sin derivaciones vigentes, desactivarse. Quien debía devolver deriva entonces a otra área |
 | 5 | **La lista de documentos sigue visible para Mesa de Partes; la descarga no** | D6, sin cambios de diseño |
@@ -460,7 +471,7 @@ entre ellas y sigue como propuesta.
   - `aplicacion.ts` lo conecta con `ConsultaAcceso.contarVigentesDeArea(areaId)`, que lee el
     índice parcial de derivaciones vigentes.
   - La consulta ya se crea antes que los módulos con `crearConsultaAcceso(pool)`.
-  - Es el mismo patrón de ADR-015, que todavía es una propuesta. Su alcance pasa de "regla de
+  - Es el mismo patrón de ADR-015, aprobada el 2026-12-08 con este alcance. Su alcance pasa de "regla de
     acceso por expediente" a "Derivación es la única fuente de las derivaciones vigentes, y cada
     módulo que las necesita declara su puerto".
 - **Concurrencia**:

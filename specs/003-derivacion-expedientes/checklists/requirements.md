@@ -36,4 +36,5 @@
 - Las marcas **[PENDIENTE]** (FR-015, FR-016, FR-017, FR-029, FR-030 y Supuestos) son
   intencionales: esperan validación del instituto y tienen valor inicial cuando se puede probar.
 - Los estados de la derivación son una propuesta no verificada con MPA, MPP ni entrevistas.
-- RN-03 y RN-04 siguen como propuesta, igual que en el diseño de módulos.
+- RN-03 confirmada el 2026-12-08. RN-04, también confirmada, se pospone a la 005 (en la 003
+  ningún expediente está archivado). Spec aprobada el 2026-12-08.

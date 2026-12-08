@@ -73,7 +73,7 @@ Cada fila es una derivación hacia **un** área (FR-004).
 | `expediente_id` | `uuid` | `NOT NULL`. Id de Recepción (sin FK entre esquemas) |
 | `expediente_codigo` | `text` | `NOT NULL`. Copia **no personal** para buscar y mostrar |
 | `area_origen_id` | `uuid` | `NOT NULL` |
-| `area_destino_id` | `uuid` | `NOT NULL`. `CHECK (area_destino_id <> area_origen_id)` (RN-03, **propuesta**) |
+| `area_destino_id` | `uuid` | `NOT NULL`. `CHECK (area_destino_id <> area_origen_id)` (RN-03, confirmada) |
 | `area_sugerida_id` | `uuid NULL` | Solo en la derivación de ingreso: el área de las condiciones congeladas (FR-002, H1-E2) |
 | `responsable_id` | `uuid` | `NOT NULL` |
 | `responsable_rol` | `text` | Rol vigente al derivar (FR-013 de 001) |
@@ -157,7 +157,7 @@ Solo `INSERT`, con un disparador contra `UPDATE`, `DELETE` y `TRUNCATE`.
 | `PoliticaDerivacion` | `domain/politica-derivacion.ts` | Reglas configurables (research D8) y las de quién deriva (FR-001), multiplicidad (FR-017, FR-023 y FR-024) y cierre (FR-018). Recibe el **estado del expediente**: lista de derivaciones vigentes, `derivadoEn` y `claseDocumento` |
 | `SituacionExpediente` | `domain/situacion-expediente.ts` | Vista de las derivaciones de un expediente, leída bajo el bloqueo. Responde `vigentesDe(area)`, `atencionesVigentes()` y `habilitaDerivar(area, rol)` |
 | `ResumenExpediente` | `domain/resumen-expediente.ts` | Lo que Derivación necesita de Recepción: `id`, `codigo`, `canal`, `areaDestinoId` congelada, `claseDocumento`, `revisadoEn`, `derivadoEn` |
-| `Acceso` | `domain/acceso.ts` | `{ datos, documentos, motivo }`, que calcula `ConsultaAcceso` (research D5 y D6) |
+| `Acceso` | `domain/acceso.ts` | `{ datos, documentos, voucher, motivo }`, que calcula `ConsultaAcceso` (research D5 y D6). `voucher` solo es verdadero con una derivación vigente de ATENCION |
 
 ### Reglas de validación (resumen)
 
@@ -174,7 +174,11 @@ Solo `INSERT`, con un disparador contra `UPDATE`, `DELETE` y `TRUNCATE`.
 | Más de una atención vigente con FR-017 = no | Política, bajo el bloqueo | 409 `ATENCION_YA_VIGENTE` |
 | Estado cambiado por otra persona | `UPDATE` condicional | 409 `DERIVACION_CAMBIO_ESTADO` (con el estado actual) |
 | Mesa de Partes intenta devolver | Política | 409 `MESA_PARTES_NO_DEVUELVE` |
-| Devolver a un área desactivada | `ConsultaAreas` | 409 `AREA_INACTIVA` *(caso límite pendiente de validación)* |
+| Devolver a un área desactivada | `ConsultaAreas.bloquearActivas` | 409 `AREA_INACTIVA` (confirmada, D16) |
+| Voucher sin una derivación vigente de ATENCION | `Acceso.voucher` | 403 `VOUCHER_SOLO_ATENCION` + `ACCESO_DENEGADO` (D5) |
+
+RN-04 (no derivar un expediente archivado) se pospone a la 005: en la 003 ningún expediente está
+archivado, así que no hay regla ni campo que lo represente.
 
 ## Relaciones con otros módulos
 
@@ -182,9 +186,9 @@ Solo `INSERT`, con un disparador contra `UPDATE`, `DELETE` y `TRUNCATE`.
 |---|---|---|
 | Resumen, nombres por lote, detalle y descarga de documentos del expediente; marcas de revisado y derivado | Recepción | `expedientes.*`, `documentos.*` |
 | Subir, confirmar y leer el documento de derivación | Recepción | `archivos.*` (research D9) |
-| Áreas activas con la cantidad de personal activo; existencia de un área | Administración | `areas.listarActivas()`, `areas.existeActiva()`, `usuarios.activosPorArea()` *(nuevo)* |
+| Áreas activas con la cantidad de personal activo; existencia de un área; bloqueo `FOR SHARE` de las áreas destino (D16) | Administración | `areas.listarActivas()`, `areas.existeActiva()`, `areas.bloquearActivas(areaIds)`, `usuarios.activosPorArea()` *(nuevos)* |
 | Registrar eventos | Historial | `registrarEvento` |
-| Regla de acceso por expediente | (Derivación la ofrece a Recepción) | `crearConsultaAcceso(pool)` (ADR-015) |
+| Regla de acceso por expediente y conteo de derivaciones vigentes de un área | (Derivación la ofrece a Recepción y a Administración) | `crearConsultaAcceso(pool)`: `accesoDeArea`, `tieneDerivacionVigente`, `contarVigentesDeArea` (ADR-015) |
 
 ## Correspondencia con los requisitos
 

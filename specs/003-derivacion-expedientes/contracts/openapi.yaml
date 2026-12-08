@@ -282,7 +282,9 @@ paths:
       summary: Detalle del expediente para un área con derivación vigente (FR-026, H2-E2)
       description: |
         Con una derivación vigente del área del usuario: datos del administrado, condiciones
-        congeladas, documentos (incluido el voucher, FR-013) y las derivaciones vigentes del área.
+        congeladas, documentos y las derivaciones vigentes del área. El voucher (documentos de clase
+        VOUCHER) y `sinVoucher` solo se incluyen si el área tiene una derivación vigente de
+        ATENCION (FR-013, research D5); con solo conocimiento se omiten.
         Registra `EXPEDIENTE_CONSULTADO` con `origen: DERIVACION`. Sin una derivación vigente
         responde 403 `SIN_DERIVACION_VIGENTE` y registra `ACCESO_DENEGADO`. Mesa de Partes usa
         `GET /recepcion/expedientes/{id}`.
@@ -329,8 +331,10 @@ paths:
       tags: [Derivación]
       summary: Descargar un documento del expediente desde un área (FR-026)
       description: |
-        Exige una derivación vigente del área. Verifica la huella antes de enviar (research D2 de
-        002) y registra `DOCUMENTO_DESCARGADO` con `origen: DERIVACION`.
+        Exige una derivación vigente del área. Un documento de clase VOUCHER exige además que sea
+        de ATENCION: si no, 403 `VOUCHER_SOLO_ATENCION` y `ACCESO_DENEGADO` (research D5). Verifica
+        la huella antes de enviar (research D2 de 002) y registra `DOCUMENTO_DESCARGADO` con
+        `origen: DERIVACION`.
       parameters:
         - { $ref: '#/components/parameters/ExpedienteId' }
         - { name: documentoId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -680,7 +684,7 @@ components:
             - { type: 'null' }
         claseDocumento: { type: [string, 'null'] }
         asunto: { type: [string, 'null'] }
-        sinVoucher: { type: boolean, description: Constancia "recibido sin voucher" (FR-013) }
+        sinVoucher: { type: boolean, description: 'Constancia "recibido sin voucher" (FR-013); se omite sin una derivación vigente de ATENCION (research D5)' }
         administrado: { $ref: '#/components/schemas/DatosAdministrado' }
         documentos: { type: array, items: { $ref: '#/components/schemas/DocumentoRecibido' } }
         derivacionesVigentes: { type: array, items: { $ref: '#/components/schemas/Derivacion' } }

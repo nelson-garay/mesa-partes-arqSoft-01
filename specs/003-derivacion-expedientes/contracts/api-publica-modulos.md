@@ -40,7 +40,8 @@ Solo lectura y sin dependencias de otros módulos, así que puede crearse **ante
 | Método | Devuelve | Uso |
 |---|---|---|
 | `tieneDerivacionVigente(expedienteId, areaId)` | `Promise<boolean>` | Recepción: descarga de Mesa de Partes con una devolución vigente (research D6) |
-| `accesoDeArea(expedienteId, areaId)` | `Promise<Acceso>` = `{ datos: boolean; documentos: boolean; motivo: 'DERIVACION_VIGENTE' \| 'SIN_DERIVACION_VIGENTE' }` | Rutas de Derivación. Las usarán la 004 y la 005 |
+| `accesoDeArea(expedienteId, areaId)` | `Promise<Acceso>` = `{ datos: boolean; documentos: boolean; voucher: boolean; motivo: 'DERIVACION_VIGENTE' \| 'SIN_DERIVACION_VIGENTE' }`. `voucher` solo es verdadero con una derivación vigente de ATENCION (research D5) | Rutas de Derivación. Las usarán la 004 y la 005 |
+| `contarVigentesDeArea(areaId)` | `Promise<number>`: derivaciones vigentes con esa área como destino | Administración, por su puerto `DerivacionesVigentesDeArea` (research D16) |
 
 Se ejecuta en la transacción abierta si la hay (UoW, ADR-011) y si no, con el pool.
 
@@ -52,7 +53,7 @@ interface DependenciasDerivacion {
   uow: UnidadDeTrabajo;
   historial: Pick<ModuloHistorial, 'registrarEvento'>;
   recepcion: Pick<ModuloRecepcion, 'expedientes' | 'documentos' | 'archivos'>;
-  areas: Pick<ConsultaAreas, 'existeActiva' | 'obtener' | 'listarActivas'>;
+  areas: Pick<ConsultaAreas, 'existeActiva' | 'obtener' | 'listarActivas' | 'bloquearActivas'>;
   usuarios: Pick<ConsultaUsuarios, 'nombresDeUsuario' | 'activosPorArea'>;
   acceso: ConsultaAcceso;            // la misma instancia que recibió Recepción
   politica: ConfigDerivacion;        // research D8
@@ -116,11 +117,15 @@ funcionalidad 002"):
 | `ConsultaAreas.listarActivas()` | `Promise<Array<{ id; nombre }>>`, ordenada por nombre. Puede usar la caché de áreas (ADR-006) | Áreas destino (FR-002, FR-007) |
 | `ConsultaUsuarios.activosPorArea(areaIds?)` | `Promise<Map<string, number>>`: cantidad de usuarios activos por área con un rol que recibe (`OPERADOR_MESA_PARTES`, `USUARIO_AREA`, `DIRECCION_GENERAL`) | Aviso "área sin personal activo" (caso límite). Solo cantidades, sin nombres (minimización, como FR-020 de 001) |
 
-**Regla de 001 que se amplía (propuesta, en los Supuestos de la spec)**: al desactivar un área,
-`DesactivarAreaUseCase` consulta además `ConsultaAcceso` para saber si el área tiene derivaciones
-vigentes. Si las tiene, informa cuántas y no la desactiva, como FR-020 de 001. Para evitar el
-ciclo Administración → Derivación, usa también un puerto inyectado en `aplicacion.ts`
-(`DerivacionesVigentesDeArea`). **[Propuesta: se confirma antes de `/speckit-tasks`]**.
+| `ConsultaAreas.bloquearActivas(areaIds)` | `Promise<Array<{ id; nombre; activa }>>`. Lee las áreas con `FOR SHARE` dentro de la transacción abierta | Derivar y devolver no compiten con la desactivación (research D16) |
+
+**Regla de 001 que se amplía (confirmada el 2026-12-08, ADR-015 aprobada)**: al desactivar un
+área, `CambiarEstadoAreaUseCase`, con el área ya bloqueada `FOR UPDATE`, cuenta además sus
+derivaciones vigentes por el puerto `DerivacionesVigentesDeArea.contar(areaId)`. Si tiene alguna,
+responde 409 `AREA_EN_USO` con `derivacionesVigentes` y no la desactiva, como FR-020 de 001.
+Administración no importa Derivación: `aplicacion.ts` conecta el puerto con
+`ConsultaAcceso.contarVigentesDeArea`. Los scripts `crear-admin-inicial` y `sembrar-perf`, que
+también construyen Administración, reciben la consulta real (`crearConsultaAcceso(pool)`).
 
 ## Cambios en Historial — `src/modules/historial/index.ts`
 
