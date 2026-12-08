@@ -33,7 +33,7 @@ Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: l
 |---|---|---|---|
 | **API REST** | Punto de entrada HTTP del contenedor | Rutas `/api/v1`, autenticación, autorización por rol y área, validación de la entrada, manejo de errores | `src/shared/http/` |
 | **Recepción** | Ingreso de expedientes | Registro virtual y presencial, código único, cargo con clave de consulta, archivo de documentos de ingreso | `src/modules/recepcion/` |
-| **Derivación** | Recorrido interno del expediente | Derivar a un área, confirmar la recepción en la bandeja | `src/modules/derivacion/` |
+| **Derivación** | Recorrido interno del expediente | Derivar a una o varias áreas para atención o conocimiento, confirmar la recepción en la bandeja del área, devolver con motivo, vista de enviados y recorrido; fuente única de la regla de acceso por expediente (ADR-015) | `src/modules/derivacion/` |
 | **Observaciones** | Observación y subsanación | Registrar el motivo, recibir la subsanación conservando el código y las versiones de documentos | `src/modules/observaciones/` |
 | **Respuestas y Consulta** | Atención y seguimiento | Registrar respuestas de las áreas; consulta del administrado con número de expediente y clave | `src/modules/respuestas/` |
 | **Firma** | Firma digital | Preparar la firma con Firma Perú y guardar el documento firmado | `src/modules/firma/` |
@@ -50,9 +50,11 @@ Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: l
 |---|---|---|---|
 | Aplicación web | API REST | Llama a la API | HTTPS/JSON |
 | API REST | Módulos de negocio | Invoca los casos de uso | Llamada en memoria |
-| Derivación | Recepción | Consulta el expediente | Llamada en memoria (API pública del módulo) |
-| Derivación | Administración | Consulta áreas y responsables | Llamada en memoria |
-| Derivación | Firma | Solicita la firma de la derivación | Llamada en memoria |
+| Derivación | Recepción | Consulta el expediente y los nombres de la bandeja por lote; marca el ingreso como revisado y derivado; descarga sus documentos; guarda el documento de derivación en el almacén de documentos (ADR-012) | Llamada en memoria (API pública del módulo), en la misma transacción (ADR-011) |
+| Recepción | Derivación | Pregunta si el área del operador tiene una derivación vigente antes de permitir la descarga de un expediente derivado (FR-026 de 003) | Puerto `AccesoDocumentos` de Recepción, inyectado en `aplicacion.ts` con la `ConsultaAcceso` de Derivación; sin `import` hacia Derivación (ADR-015) |
+| Derivación | Administración | Consulta las áreas activas y cuántas personas activas tiene cada una | Llamada en memoria |
+| Administración | Derivación | *(Propuesta)* Pregunta si un área tiene derivaciones vigentes antes de desactivarla | Puerto inyectado en `aplicacion.ts` (ADR-015) |
+| Derivación | Firma | Solicita la firma de la derivación (spec 006; en la 003 solo hay un puerto reservado) | Llamada en memoria |
 | Observaciones | Recepción | Registra los documentos de subsanación | Llamada en memoria |
 | Observaciones | Notificaciones | Comunica la observación | Llamada en memoria + cola |
 | Recepción | Notificaciones | Envía el código de verificación y el cargo | Llamada en memoria + cola de pg-boss encolada en la misma transacción (ADR-013) |

@@ -2,7 +2,7 @@
 
 > **Proyecto:** Sistema de Gestión Documentaria – Mesa de Partes · **Backend:** Node.js + Express + TypeScript · **Módulo de referencia:** Derivación  
 > **Enfoque arquitectónico:** Clean Architecture dentro de cada módulo del monolito modular  
-> **Nivel C4:** 4 – Código · **Versión:** 1.0
+> **Nivel C4:** 4 – Código · **Versión:** 1.1 (actualizada con el plan de `specs/003-derivacion-expedientes`)
 
 ---
 
@@ -16,59 +16,77 @@ Este documento describe **cómo se organiza el código dentro de un módulo** de
 
 Se usa **Derivación** como módulo de referencia; los demás módulos siguen la misma estructura. Las carpetas y los sufijos técnicos van en inglés (`domain/`, `.use-case.ts`) y los conceptos del negocio en español (`Derivacion`, `DerivarExpedienteUseCase`).
 
+> **Cambios de la versión 1.1** (spec 003, `research.md` D1 a D15): finalidad de cada derivación, devolución, estado DERIVADA, derivación múltiple, vista de enviados, acceso por expediente (ADR-015) y rutas `/api/v1/derivacion/*`. Los diagramas `img/*derivacion*.drawio.svg` se regeneran en una tarea de la 003 para que coincidan con este texto.
+
 ## 2. Estructura de carpetas
 
 ```text
 src/
-├── main.ts                                    Junta los módulos y arranca el servidor
-├── shared/                                    Conexión a BD, errores comunes, middlewares
+├── aplicacion.ts                              Junta los módulos (composición) y arma la app Express
+├── shared/                                    Conexión a BD, unidad de trabajo, configuración, errores, middlewares
 └── modules/
     └── derivacion/
         ├── domain/
-        │   ├── derivacion.ts                  Entidad Derivacion y sus reglas
-        │   ├── estado-derivacion.ts           Enumeración EstadoDerivacion
+        │   ├── derivacion.ts                  Entidad Derivacion, sus transiciones y reglas
+        │   ├── estado-derivacion.ts           PENDIENTE_RECEPCION · RECIBIDA · DEVUELTA · DERIVADA
+        │   ├── finalidad.ts                   ATENCION · CONOCIMIENTO
+        │   ├── politica-derivacion.ts         Quién deriva, a cuántos destinos y con qué finalidad (reglas configurables)
+        │   ├── situacion-expediente.ts        Derivaciones vigentes del expediente, para aplicar la política
+        │   ├── acceso.ts                      ConsultaAcceso y Acceso: regla de acceso por expediente (ADR-015)
         │   ├── resumen-expediente.ts          DTO con los datos del expediente que entrega Recepción
-        │   ├── derivacion.repository.ts       Interfaz (puerto) de persistencia
-        │   ├── consulta-expedientes.port.ts   Interfaz para consultar expedientes
-        │   ├── consulta-areas.port.ts         Interfaz para consultar áreas
-        │   ├── registro-historial.port.ts     Interfaz para registrar actuaciones
-        │   └── solicitud-firma.port.ts        Interfaz para solicitar la firma
+        │   ├── derivacion.repository.ts       Puerto de persistencia (incluye bloquearExpediente)
+        │   ├── consulta-expedientes.port.ts   Puerto hacia Recepción (resumen, revisión, marca de derivado)
+        │   ├── consulta-areas.port.ts         Puerto hacia Administración (áreas activas, personal por área)
+        │   ├── archivos.port.ts               Puerto hacia Recepción para el documento de derivación
+        │   ├── registro-historial.port.ts     Puerto hacia Historial
+        │   └── solicitud-firma.port.ts        Reservado para la firma (spec 006); sin implementación
         ├── application/
-        │   ├── derivar-expediente.use-case.ts     Caso de uso DerivarExpediente
-        │   ├── derivar-expediente.command.ts      Datos de entrada del caso de uso
-        │   ├── confirmar-recepcion.use-case.ts    Caso de uso ConfirmarRecepcion
-        │   └── firmar-derivacion.use-case.ts      Caso de uso FirmarDerivacion
+        │   ├── preparar-derivacion.use-case.ts        Área sugerida, áreas activas y política vigente
+        │   ├── derivar-expediente.use-case.ts         Ingreso, entre áreas, múltiple y re-derivación de una devolución
+        │   ├── confirmar-recepcion.use-case.ts        Confirmar la recepción en la bandeja del área
+        │   ├── devolver-derivacion.use-case.ts        Cerrar la original y crear la inversa en una transacción
+        │   ├── consultar-bandeja.use-case.ts          Bandeja del área
+        │   ├── consultar-enviados.use-case.ts         Derivaciones que salieron del área
+        │   ├── consultar-derivacion.use-case.ts       Detalle de una derivación
+        │   ├── consultar-expediente-area.use-case.ts  Datos del expediente para un área con derivación vigente
+        │   ├── consultar-recorrido.use-case.ts        Recorrido del expediente entre áreas
+        │   ├── descargar-documento-area.use-case.ts   Documentos del expediente para el área
+        │   ├── subir-documento-derivacion.use-case.ts · descargar-documento-derivacion.use-case.ts
+        │   └── *.command.ts                           Datos de entrada de cada caso de uso
         ├── infrastructure/
-        │   ├── postgres-derivacion.repository.ts  Implementación con PostgreSQL
+        │   ├── postgres-derivacion.repository.ts  PostgreSQL: bloqueo por expediente y UPDATE condicional
+        │   ├── postgres-consulta-acceso.ts        crearConsultaAcceso(pool), solo lectura (ADR-015)
         │   ├── recepcion-expedientes.adapter.ts   Usa la API pública del módulo Recepción
+        │   ├── recepcion-archivos.adapter.ts      Usa la API pública de Recepción para los archivos (ADR-012)
         │   ├── administracion-areas.adapter.ts    Usa la API pública del módulo Administración
-        │   ├── historial.adapter.ts               Usa la API pública del módulo Historial
-        │   └── firma.adapter.ts                   Usa la API pública del módulo Firma
+        │   └── historial.adapter.ts               Usa la API pública del módulo Historial
         ├── presentation/
         │   ├── derivacion.controller.ts       Traduce HTTP ⇄ caso de uso
-        │   ├── derivacion.routes.ts           Rutas /api/v1/expedientes/{codigo}/derivaciones
+        │   ├── derivacion.routes.ts           Rutas /api/v1/derivacion/*
         │   └── derivacion.schema.ts           Validación de los datos de entrada
         ├── derivacion.module.ts               Raíz de composición del módulo
         └── index.ts                           API pública del módulo
 ```
 
+La firma digital de la derivación (`firmar-derivacion.use-case.ts`, `firma.adapter.ts`) se agrega con la spec 006. En la 003 solo existe el puerto reservado `solicitud-firma.port.ts`, sin columnas ni rutas (FR-025).
+
 | Archivo | Capa | Responsabilidad | Importa de |
 |---|---|---|---|
-| `derivacion.ts` | Dominio | Crear derivaciones válidas y cambiar su estado | Solo dominio |
-| `estado-derivacion.ts` | Dominio | Definir los estados posibles de la derivación | Nada |
+| `derivacion.ts` | Dominio | Crear derivaciones válidas y cambiar su estado solo por las transiciones permitidas | Solo dominio |
+| `estado-derivacion.ts` · `finalidad.ts` | Dominio | Definir los estados y las finalidades | Nada |
+| `politica-derivacion.ts` · `situacion-expediente.ts` | Dominio | Decidir si un área puede derivar, a cuántos destinos y si ya hay una atención vigente | Solo dominio |
+| `acceso.ts` | Dominio | Declarar la regla de acceso por expediente que usan Derivación y, por un puerto, Recepción | Nada |
 | `resumen-expediente.ts` | Dominio | Estructura de los datos del expediente que necesita el módulo | Nada |
 | `derivacion.repository.ts` | Dominio | Declarar **qué** operaciones de persistencia necesita el módulo | `derivacion.ts` |
-| `consulta-expedientes.port.ts` | Dominio | Declarar **qué** necesita saber del expediente | `resumen-expediente.ts` |
-| `consulta-areas.port.ts` · `registro-historial.port.ts` · `solicitud-firma.port.ts` | Dominio | Declarar **qué** necesita de otros módulos | Nada |
-| `derivar-expediente.use-case.ts` | Aplicación | Coordinar los pasos de la derivación | Dominio |
-| `derivar-expediente.command.ts` | Aplicación | Datos de entrada validados del caso de uso | Nada |
-| `postgres-derivacion.repository.ts` | Infraestructura | Guardar y leer derivaciones en PostgreSQL | Dominio + driver de BD |
-| `recepcion-expedientes.adapter.ts` | Infraestructura | Traducir `obtenerResumen()` a la API pública de Recepción | Dominio + `modules/recepcion/index.ts` |
-| `administracion-areas.adapter.ts` · `historial.adapter.ts` · `firma.adapter.ts` | Infraestructura | Traducir cada interfaz a la API pública del módulo correspondiente | Dominio + `index.ts` del otro módulo |
+| `consulta-expedientes.port.ts` · `consulta-areas.port.ts` · `archivos.port.ts` · `registro-historial.port.ts` · `solicitud-firma.port.ts` | Dominio | Declarar **qué** necesita de otros módulos | Dominio |
+| `*.use-case.ts` | Aplicación | Coordinar los pasos de cada acción dentro de la unidad de trabajo | Dominio |
+| `*.command.ts` | Aplicación | Datos de entrada validados del caso de uso | Nada |
+| `postgres-derivacion.repository.ts` · `postgres-consulta-acceso.ts` | Infraestructura | Guardar y leer derivaciones en PostgreSQL | Dominio + driver de BD |
+| `recepcion-*.adapter.ts` · `administracion-areas.adapter.ts` · `historial.adapter.ts` | Infraestructura | Traducir cada puerto a la API pública del módulo correspondiente | Dominio + `index.ts` del otro módulo |
 | `derivacion.controller.ts` | Presentación | Leer la petición HTTP, invocar el caso de uso y responder | Aplicación |
-| `derivacion.routes.ts` · `derivacion.schema.ts` | Presentación | Registrar las rutas en Express y validar la entrada | Presentación |
+| `derivacion.routes.ts` · `derivacion.schema.ts` | Presentación | Registrar las rutas en Express, exigir el rol y validar la entrada | Presentación |
 | `derivacion.module.ts` | Composición | Crear las instancias concretas e inyectarlas | Todas las capas |
-| `index.ts` | Composición | Exponer solo lo que otros módulos y `main.ts` pueden usar | `derivacion.module.ts` |
+| `index.ts` | Composición | Exponer solo lo que otros módulos y `aplicacion.ts` pueden usar: `crearModuloDerivacion` y `crearConsultaAcceso` | `derivacion.module.ts`, `postgres-consulta-acceso.ts` |
 
 ---
 
@@ -88,6 +106,8 @@ src/
 
 > **Cómo comprobarlo en el código:** basta revisar los `import` de `domain/`. Si aparece `express`, `pg`, otro módulo o cualquier archivo de `infrastructure/`, la regla se rompió. En la CI, dependency-cruiser lo verifica de forma automática.
 
+**Dependencias con otros módulos y sin ciclos (ADR-015).** Derivación importa los `index.ts` de Recepción, Administración e Historial. Recepción y Administración **no importan** Derivación: declaran su propio puerto (`AccesoDocumentos` en Recepción, `DerivacionesVigentesDeArea` en Administración, este último como propuesta) y `aplicacion.ts` les inyecta la `ConsultaAcceso` que crea `crearConsultaAcceso(pool)`. Así la regla `sin-ciclos` sigue en verde.
+
 ---
 
 ## 4. Diagrama de clases
@@ -101,18 +121,49 @@ src/
 | Línea continua con flecha abierta | Asociación: la clase guarda una referencia a la otra | `DerivarExpedienteUseCase` → `RepositorioDerivaciones` |
 | Línea discontinua con flecha abierta | Dependencia: la usa, la crea o la retorna, pero no la guarda | `DerivacionController` «crea» `DerivarExpedienteCommand` |
 | Línea discontinua con triángulo hueco | Realización: implementa una interfaz | `PostgresDerivacionRepository` ▷ `RepositorioDerivaciones` |
-| Nombre en cursiva + «interface» | Interfaz (contrato sin implementación) | `ConsultaExpedientes`, `RegistroHistorial` |
+| Nombre en cursiva + «interface» | Interfaz (contrato sin implementación) | `ConsultaExpedientes`, `RegistroHistorial`, `ConsultaAcceso` |
 | `-` / `+` | Privado / público | `- estado`, `+ crear()` |
 
 ### 4.2 Reglas de negocio de la derivación
 
 | ID | Regla | Estado |
 |---|---|---|
-| RN-01 | La derivación registra el expediente, el área de origen y de destino, el responsable, la fecha y hora, el motivo o las indicaciones y el estado. | [CONFIRMADO] Prompt maestro 3.5 |
+| RN-01 | La derivación registra el expediente, el área de origen y de destino, el responsable, la fecha y hora, el documento o comunicación de derivación (opcional), las indicaciones, la **finalidad** y el estado. Ningún dato es modificable: solo cambia el estado (FR-004, FR-006). | [CONFIRMADO] Spec 003, decisión 3 |
 | RN-02 | La derivación queda pendiente hasta que el área de destino confirma su recepción en su bandeja. | [CONFIRMADO] D-02, opción B |
-| RN-03 | No se deriva un expediente al área de origen. | [PROPUESTA] Se valida con `/speckit.clarify` |
-| RN-04 | No se deriva un expediente archivado. | [PROPUESTA] Se valida con `/speckit.clarify` |
-| RN-05 | Toda derivación queda registrada en el historial del expediente. | [CONFIRMADO] Constitución, principio I |
+| RN-03 | No se deriva un expediente al área de origen. | [PROPUESTA] Pendiente de validar con el instituto |
+| RN-04 | No se deriva un expediente archivado. | [PROPUESTA] Pendiente de validar; el archivo es la spec 005 |
+| RN-05 | Toda derivación, recepción y devolución queda registrada en el historial del expediente, con su actor. | [CONFIRMADO] Constitución, principio I |
+| RN-06 | **Finalidad**: cada derivación es para **atención** o para **conocimiento**, por destino. Solo las de atención pasan a atender y responder (spec 005) y a la verificación del voucher. | [CONFIRMADO] Spec 003, decisión 4 |
+| RN-07 | **Quién deriva**: Mesa de Partes al ingreso (con el área sugerida por el tipo de trámite, que puede cambiar), el área que tiene una derivación de atención RECIBIDA y Dirección como cualquier área. El área con una derivación de conocimiento deriva solo si FR-016 lo habilita. El Administrador del sistema no deriva. | [CONFIRMADO] Spec 003, decisiones 1 y 2 y clarificación 1A. FR-016 configurable **[PENDIENTE]** |
+| RN-08 | **Estado DERIVADA**: cuando un área deriva para atención, su derivación de atención pasa a DERIVADA en la misma operación y el área deja de tener el expediente vigente. | [CONFIRMADO] Spec 003, FR-018 |
+| RN-09 | **Devolución**: se cierra la derivación original como DEVUELTA y se crea otra en sentido contrario, marcada como devolución, con la misma finalidad y un **motivo obligatorio**. Se puede devolver antes o después de confirmar, sin límite. Cada destino se devuelve por separado. Mesa de Partes **no devuelve**: vuelve a derivar. | [CONFIRMADO] Spec 003, decisión 6, FR-019 a FR-022. "Mesa de Partes no devuelve": decisión del plan por el Principio V (research D10) |
+| RN-10 | **Derivación múltiple**: solo para documentos de comunicación (clases configurables, FR-024), en una sola operación, con una finalidad por destino. Cada destino es independiente. Como máximo una atención vigente por expediente, salvo que FR-017 lo permita. | [CONFIRMADO] Spec 003, decisión 7. FR-017 y FR-024 configurables **[PENDIENTE]** |
+| RN-11 | **Acceso**: un área ve los datos del administrado y los documentos solo mientras tiene una derivación vigente (PENDIENTE_RECEPCION o RECIBIDA) sobre el expediente. Mesa de Partes ve siempre los datos y el recorrido, pero descarga documentos solo si el expediente no está derivado o si tiene una devolución vigente. | [CONFIRMADO] Spec 003, FR-026 y clarificación B. ADR-015 |
+| RN-12 | **Enviados**: el área de origen ve el estado de las derivaciones que envió (pendiente, recibida con quién y cuándo, devuelta, derivada), sin datos del administrado. | [CONFIRMADO] Spec 003, FR-031 |
+| RN-13 | Derivar un ingreso virtual aún no revisado lo marca como revisado en la misma operación. | [CONFIRMADO] Spec 003, FR-032 |
+
+**Reglas configurables** (variables `DERIVACION_*`, research D8). Sus valores iniciales están **[PENDIENTE]** de validación por el instituto:
+
+| Requisito | Pregunta | Valor inicial |
+|---|---|---|
+| FR-015 | ¿El área que recibe para conocimiento debe confirmar la recepción? | Sí |
+| FR-016 | ¿Puede derivar a su vez el área que recibió para conocimiento? | No |
+| FR-017 | ¿Puede haber más de un área de atención vigente a la vez? | No |
+| FR-024 | ¿Qué clases de documento admiten derivación múltiple? | Oficio, documento externo |
+| FR-030 | ¿Debe el expediente tener todos sus documentos para derivar? | No (con "sí" el sistema no arranca hasta definir la regla) |
+
+### 4.3 Estados de la derivación
+
+Los valores técnicos son fijos; los nombres visibles están en `frontend/src/etiquetas-derivacion.ts` y son **[PENDIENTE]** de validación por el instituto (research D11).
+
+| Desde | Hacia | Acción | Quién |
+|---|---|---|---|
+| — | PENDIENTE_RECEPCION | Derivar o devolver (crea la derivación) | Ver RN-07 y RN-09 |
+| PENDIENTE_RECEPCION | RECIBIDA | Confirmar la recepción | Personal del área destino |
+| PENDIENTE_RECEPCION o RECIBIDA | DEVUELTA | Devolver | Personal del área destino, salvo Mesa de Partes |
+| RECIBIDA | DERIVADA | Derivar para atención desde el área | Personal del área destino |
+
+DEVUELTA y DERIVADA son estados de cierre. Ninguna otra transición es posible: lo comprueban la entidad y, como defensa en profundidad, el disparador `derivacion.proteger_derivacion` (research D4). Los plazos de atención no forman parte de la 003 **[PENDIENTE]**, igual que si los docentes reciben derivaciones directamente **[PENDIENTE]**.
 
 ## 5. Flujo de ejecución: derivar expediente
 
@@ -120,17 +171,46 @@ src/
 
 | Paso | Origen → destino | Acción | Capa |
 |---|---|---|---|
-| 1 | Cliente web → `DerivacionController` | `POST /api/v1/expedientes/{codigo}/derivaciones` con `areaDestinoId` y `motivo`; el usuario y su área los agrega el middleware de sesión | Presentación |
-| 2 | `DerivacionController` → `DerivarExpedienteUseCase` | `ejecutar(cmd)` | Presentación → Aplicación |
-| 3 | `DerivarExpedienteUseCase` → `ConsultaExpedientes` | `obtenerResumen(codigo)` mediante la API pública de Recepción; si no existe: `404` | Aplicación → Dominio (interfaz) |
-| 4 | `DerivarExpedienteUseCase` → `ConsultaAreas` | `existe(areaDestinoId)` mediante la API pública de Administración | Aplicación → Dominio (interfaz) |
-| 5 | `DerivarExpedienteUseCase` → `Derivacion` | `crear(resumen, datos)`; se validan RN-01 a RN-04; estado `PENDIENTE_RECEPCION` | Aplicación → Dominio |
-| 6–7 | `DerivarExpedienteUseCase` → `RepositorioDerivaciones` → PostgreSQL | `guardar(derivacion)`: `INSERT` de la derivación | Aplicación → Infraestructura → BD |
-| 8 | `DerivarExpedienteUseCase` → `RegistroHistorial` | `registrar(codigo, EXPEDIENTE_DERIVADO, detalle)` (RN-05) | Aplicación → Dominio (interfaz) |
-| 9 | `DerivacionController` → Cliente web | `201 Created` con `derivacionId` | Presentación |
-| 10–11 | Alternativa | Si se incumple una regla: no se guarda nada y se responde `409 Conflict` | Aplicación → Presentación |
+| 1 | Cliente web → `DerivacionController` | `POST /api/v1/derivacion/expedientes/{expedienteId}/derivaciones` con `Idempotency-Key` y uno o más destinos (`areaDestinoId`, `finalidad`, `indicaciones`) y un documento opcional. El usuario, su rol y su área los agrega el middleware de sesión | Presentación |
+| 2 | `DerivacionController` → `DerivarExpedienteUseCase` | `ejecutar(cmd)` dentro de `uow.ejecutar(...)` (ADR-011) | Presentación → Aplicación |
+| 3 | `DerivarExpedienteUseCase` → `RepositorioDerivaciones` | `bloquearExpediente(expedienteId)`: `pg_advisory_xact_lock`, se libera al confirmar o revertir (research D2). Si la clave de idempotencia ya existe, devuelve el resultado registrado | Aplicación → Infraestructura |
+| 4 | `DerivarExpedienteUseCase` → `ConsultaExpedientes` | `obtenerResumenPorId(id)` mediante la API pública de Recepción; si no existe: `404` | Aplicación → Dominio (interfaz) |
+| 5 | `DerivarExpedienteUseCase` → `ConsultaAreas` | Áreas destino activas, mediante la API pública de Administración | Aplicación → Dominio (interfaz) |
+| 6 | `DerivarExpedienteUseCase` → `PoliticaDerivacion` | Con la `SituacionExpediente` (derivaciones vigentes), decide si el usuario puede derivar (RN-07), cuántos destinos admite (RN-10) y qué derivación del área se cierra (RN-08). Si no tiene permiso: `403` + `ACCESO_DENEGADO`; si una regla lo impide: `409` | Aplicación → Dominio |
+| 7 | `DerivarExpedienteUseCase` → `Derivacion` | `crear(...)` por cada destino, en estado `PENDIENTE_RECEPCION` (RN-01, RN-02) | Aplicación → Dominio |
+| 8 | `DerivarExpedienteUseCase` → `RepositorioDerivaciones` → PostgreSQL | `INSERT` de la operación y de cada derivación; si corresponde, `UPDATE … SET estado = 'DERIVADA' WHERE id = $1 AND estado = 'RECIBIDA'` de la derivación del área (si no afecta filas: `409 DERIVACION_CAMBIO_ESTADO`) | Aplicación → Infraestructura → BD |
+| 9 | `DerivarExpedienteUseCase` → `ConsultaExpedientes` | Solo al ingreso: `marcarRevisadoSiFalta(id)` (RN-13) y `marcarDerivado(id)`; si ya estaba derivado: `409 EXPEDIENTE_YA_DERIVADO` | Aplicación → Recepción |
+| 10 | `DerivarExpedienteUseCase` → `Archivos` | Si hay documento, `confirmar(temporalId)`: `link` del temporal al definitivo (ADR-012) | Aplicación → Recepción |
+| 11 | `DerivarExpedienteUseCase` → `RegistroHistorial` | Un `EXPEDIENTE_DERIVADO` por destino (RN-05) y, si se adjuntó, `DOCUMENTO_DERIVACION_INCORPORADO` | Aplicación → Dominio (interfaz) |
+| 12 | `DerivacionController` → Cliente web | `201 Created` con la operación y sus derivaciones | Presentación |
 
-Los pasos 6 a 8 se ejecutan en **una misma transacción** de base de datos: si el registro en el historial falla, la derivación tampoco se guarda. La forma concreta de compartir la transacción se define en el plan de la spec.
+Los pasos 3 a 11 se ejecutan en **una misma transacción** de base de datos (ADR-011): si cualquiera falla, no queda nada guardado, ni la revisión del ingreso, ni el cierre de la derivación anterior, ni el evento.
+
+### 5.1 Flujo de devolver una derivación
+
+`POST /api/v1/derivacion/derivaciones/{derivacionId}/devolucion`, con `Idempotency-Key` y `motivo`, dentro de una sola transacción (research D3):
+
+1. Se bloquea el expediente de la derivación.
+2. La entidad valida que el usuario pertenece al área destino, que la derivación está vigente, que hay motivo y que el usuario no actúa como Mesa de Partes (RN-09).
+3. Se registra la operación con su clave de idempotencia.
+4. `UPDATE … SET estado = 'DEVUELTA' WHERE id = $1 AND estado IN ('PENDIENTE_RECEPCION','RECIBIDA')`. Si no afecta filas (otra persona confirmó o devolvió antes): `409 DERIVACION_CAMBIO_ESTADO` con el estado actual.
+5. Se inserta la derivación inversa: origen y destino intercambiados, misma finalidad, `es_devolucion = true`, `devuelve_id` = la original.
+6. Se registra `DERIVACION_DEVUELTA` con el motivo.
+
+La confirmación de la recepción sigue el mismo patrón: bloqueo, `UPDATE` condicional de PENDIENTE_RECEPCION a RECIBIDA y evento `DERIVACION_RECIBIDA`. Si dos personas confirman a la vez, una gana y la otra recibe `409` con quién y cuándo confirmó.
+
+### 5.2 Rutas del módulo
+
+Todas bajo `/api/v1/derivacion/*`, con sesión, CSRF y los roles Operador de Mesa de Partes, Usuario de área y Dirección General. Detalle en `specs/003-derivacion-expedientes/contracts/openapi.yaml`.
+
+| Ruta | Uso |
+|---|---|
+| `GET /expedientes/{id}/preparacion` · `POST /expedientes/{id}/derivaciones` · `POST /adjuntos` | Derivar (ingreso, entre áreas, múltiple) |
+| `GET /derivaciones/{id}` · `POST /derivaciones/{id}/recepcion` · `POST /derivaciones/{id}/devolucion` | Detalle, confirmar y devolver una derivación |
+| `GET /bandeja` · `GET /enviados` | Bandeja del área y enviados |
+| `GET /expedientes/{id}` · `GET /expedientes/{id}/recorrido` · `GET /expedientes/{id}/documentos/{documentoId}` · `GET /operaciones/{id}/documento` | Datos, recorrido y documentos, sujetos a RN-11 |
+
+> La ruta del diseño original, `/api/v1/expedientes/{codigo}/derivaciones`, se reemplaza: con varias derivaciones por expediente, confirmar y devolver actúan sobre **una derivación**, por su id (research D10).
 
 ## 6. Código de referencia
 
@@ -139,43 +219,80 @@ Los fragmentos son **ilustrativos**: muestran la estructura acordada. El código
 ### 6.1 Dominio · entidad e interfaces
 
 ```ts
+// domain/estado-derivacion.ts — nombres visibles [PENDIENTE] (frontend/src/etiquetas-derivacion.ts)
+export enum EstadoDerivacion {
+  PENDIENTE_RECEPCION = 'PENDIENTE_RECEPCION',
+  RECIBIDA = 'RECIBIDA',
+  DEVUELTA = 'DEVUELTA',      // cierre por devolución (RN-09)
+  DERIVADA = 'DERIVADA',      // cierre al derivar para atención (RN-08)
+}
+
+// domain/finalidad.ts
+export enum Finalidad { ATENCION = 'ATENCION', CONOCIMIENTO = 'CONOCIMIENTO' }   // RN-06
+```
+
+```ts
 // domain/derivacion.ts
 import { EstadoDerivacion } from './estado-derivacion';
-import { ResumenExpediente } from './resumen-expediente';
+import { Finalidad } from './finalidad';
 import { ReglaNegocioError } from '../../../shared/errores';
 
 export class Derivacion {
   private constructor(
     readonly id: string,
-    readonly codigoExpediente: string,
+    readonly expedienteId: string,
+    readonly operacionId: string,
     readonly areaOrigenId: string,
     readonly areaDestinoId: string,
     readonly responsableId: string,
-    readonly motivo: string,
-    readonly fechaHora: Date,
+    readonly finalidad: Finalidad,
+    readonly indicaciones: string,
+    readonly esDevolucion: boolean,
+    readonly devuelveId: string | null,
+    readonly creadaEn: Date,
     private estado: EstadoDerivacion,
   ) {}
 
-  static crear(expediente: ResumenExpediente, datos: {
-    areaOrigenId: string; areaDestinoId: string; responsableId: string; motivo: string;
+  static crear(datos: {
+    expedienteId: string; operacionId: string; areaOrigenId: string; areaDestinoId: string;
+    responsableId: string; finalidad: Finalidad; indicaciones: string; ahora: Date;
   }): Derivacion {
-    if (!datos.motivo?.trim()) throw new ReglaNegocioError('RN-01: la derivación debe indicar el motivo');
-    if (datos.areaDestinoId === datos.areaOrigenId) {
-      throw new ReglaNegocioError('RN-03: no se deriva al área de origen');
-    }
-    if (expediente.archivado) throw new ReglaNegocioError('RN-04: el expediente está archivado');
-    return new Derivacion(crypto.randomUUID(), expediente.codigo, datos.areaOrigenId, datos.areaDestinoId,
-      datos.responsableId, datos.motivo, new Date(), EstadoDerivacion.PENDIENTE_RECEPCION);   // RN-02
+    if (!datos.indicaciones?.trim()) throw new ReglaNegocioError('RN-01: faltan las indicaciones');
+    return new Derivacion(crypto.randomUUID(), datos.expedienteId, datos.operacionId, datos.areaOrigenId,
+      datos.areaDestinoId, datos.responsableId, datos.finalidad, datos.indicaciones, false, null,
+      datos.ahora, EstadoDerivacion.PENDIENTE_RECEPCION);                                   // RN-02
   }
 
-  confirmarRecepcion(usuarioAreaId: string): void {                                        // RN-02
-    if (usuarioAreaId !== this.areaDestinoId) {
-      throw new ReglaNegocioError('RN-02: solo el área de destino confirma la recepción');
-    }
-    if (this.estado !== EstadoDerivacion.PENDIENTE_RECEPCION) {
-      throw new ReglaNegocioError('RN-02: la recepción ya fue confirmada');
-    }
-    this.estado = EstadoDerivacion.RECIBIDA;
+  get vigente(): boolean {                                                                  // RN-11
+    return this.estado === EstadoDerivacion.PENDIENTE_RECEPCION || this.estado === EstadoDerivacion.RECIBIDA;
+  }
+
+  confirmarRecepcion(areaUsuarioId: string): void {                                         // RN-02
+    if (areaUsuarioId !== this.areaDestinoId) throw new ReglaNegocioError('Solo el área destino confirma');
+    this.transicion(EstadoDerivacion.PENDIENTE_RECEPCION, EstadoDerivacion.RECIBIDA);
+  }
+
+  /** Cierra esta derivación y devuelve la inversa (RN-09). El caso de uso guarda las dos en una transacción. */
+  devolver(datos: { areaUsuarioId: string; actuaComoMesaDePartes: boolean; responsableId: string;
+                    motivo: string; operacionId: string; ahora: Date }): Derivacion {
+    if (datos.areaUsuarioId !== this.areaDestinoId) throw new ReglaNegocioError('Solo el área destino devuelve');
+    if (datos.actuaComoMesaDePartes) throw new ReglaNegocioError('Mesa de Partes no devuelve: vuelve a derivar');
+    if (!datos.motivo?.trim()) throw new ReglaNegocioError('RN-09: el motivo es obligatorio');
+    if (!this.vigente) throw new ReglaNegocioError('La derivación ya está cerrada');
+    this.estado = EstadoDerivacion.DEVUELTA;
+    return new Derivacion(crypto.randomUUID(), this.expedienteId, datos.operacionId, this.areaDestinoId,
+      this.areaOrigenId, datos.responsableId, this.finalidad, datos.motivo, true, this.id,
+      datos.ahora, EstadoDerivacion.PENDIENTE_RECEPCION);
+  }
+
+  cerrarPorDerivacion(): void {                                                            // RN-08
+    if (this.finalidad !== Finalidad.ATENCION) throw new ReglaNegocioError('Solo se cierra una atención');
+    this.transicion(EstadoDerivacion.RECIBIDA, EstadoDerivacion.DERIVADA);
+  }
+
+  private transicion(desde: EstadoDerivacion, hacia: EstadoDerivacion): void {
+    if (this.estado !== desde) throw new ReglaNegocioError(`La derivación está ${this.estado}`);
+    this.estado = hacia;
   }
 }
 ```
@@ -185,52 +302,56 @@ export class Derivacion {
 import { Derivacion } from './derivacion';
 
 export interface RepositorioDerivaciones {
-  guardar(derivacion: Derivacion): Promise<void>;
+  bloquearExpediente(expedienteId: string): Promise<void>;          // research D2
+  vigentesDelExpediente(expedienteId: string): Promise<Derivacion[]>;
+  insertar(derivacion: Derivacion): Promise<void>;
+  /** UPDATE condicional: false si el estado ya no era el esperado (409). */
+  cambiarEstado(derivacion: Derivacion, esperados: string[]): Promise<boolean>;
   buscarPorId(id: string): Promise<Derivacion | null>;
 }
 ```
 
 ```ts
-// domain/consulta-expedientes.port.ts
-import { ResumenExpediente } from './resumen-expediente';
+// domain/acceso.ts — ADR-015: única fuente de la regla de acceso por expediente
+export interface Acceso {
+  datos: boolean;
+  documentos: boolean;
+  motivo: 'DERIVACION_VIGENTE' | 'SIN_DERIVACION_VIGENTE';
+}
 
-export interface ConsultaExpedientes {
-  obtenerResumen(codigo: string): Promise<ResumenExpediente | null>;
+export interface ConsultaAcceso {
+  accesoDeArea(expedienteId: string, areaId: string): Promise<Acceso>;
+  tieneDerivacionVigente(expedienteId: string, areaId: string): Promise<boolean>;
 }
 ```
 
 ### 6.2 Aplicación · caso de uso
 
 ```ts
-// application/derivar-expediente.use-case.ts
-import { Derivacion } from '../domain/derivacion';
-import { RepositorioDerivaciones } from '../domain/derivacion.repository';
-import { ConsultaExpedientes } from '../domain/consulta-expedientes.port';
-import { ConsultaAreas } from '../domain/consulta-areas.port';
-import { RegistroHistorial } from '../domain/registro-historial.port';
-import { DerivarExpedienteCommand } from './derivar-expediente.command';
-import { NoEncontradoError, ReglaNegocioError } from '../../../shared/errores';
-
-export class DerivarExpedienteUseCase {
+// application/devolver-derivacion.use-case.ts
+export class DevolverDerivacionUseCase {
   constructor(
-    private readonly repositorio: RepositorioDerivaciones,   // interfaz, no PostgreSQL
-    private readonly expedientes: ConsultaExpedientes,       // interfaz, no el módulo Recepción
-    private readonly areas: ConsultaAreas,
+    private readonly uow: UnidadDeTrabajo,                  // ADR-011
+    private readonly repositorio: RepositorioDerivaciones,  // interfaz, no PostgreSQL
     private readonly historial: RegistroHistorial,
+    private readonly reloj: Reloj,
   ) {}
 
-  async ejecutar(cmd: DerivarExpedienteCommand): Promise<string> {
-    const expediente = await this.expedientes.obtenerResumen(cmd.codigoExpediente);
-    if (!expediente) throw new NoEncontradoError('El expediente no existe');
-    if (!(await this.areas.existe(cmd.areaDestinoId))) throw new ReglaNegocioError('El área de destino no existe');
+  async ejecutar(cmd: DevolverDerivacionCommand): Promise<string> {
+    return this.uow.ejecutar(async () => {
+      const original = await this.repositorio.buscarPorId(cmd.derivacionId);
+      if (!original) throw new NoEncontradoError('La derivación no existe');
+      await this.repositorio.bloquearExpediente(original.expedienteId);
 
-    const derivacion = Derivacion.crear(expediente, cmd);
-
-    await this.repositorio.guardar(derivacion);
-    await this.historial.registrar(cmd.codigoExpediente, 'EXPEDIENTE_DERIVADO', {     // RN-05
-      derivacionId: derivacion.id, areaDestinoId: cmd.areaDestinoId, motivo: cmd.motivo,
-    });
-    return derivacion.id;
+      const inversa = original.devolver({ ...cmd, ahora: this.reloj.ahora() });     // RN-09
+      const cambio = await this.repositorio.cambiarEstado(original, ['PENDIENTE_RECEPCION', 'RECIBIDA']);
+      if (!cambio) throw new CambioDeEstadoError(original.id);                       // 409
+      await this.repositorio.insertar(inversa);
+      await this.historial.registrar(original.expedienteId, 'DERIVACION_DEVUELTA', { // RN-05
+        derivacionId: original.id, devolucionId: inversa.id, motivo: cmd.motivo,
+      });
+      return inversa.id;
+    });                                                     // si algo falla, no queda nada
   }
 }
 ```
@@ -239,16 +360,19 @@ export class DerivarExpedienteUseCase {
 
 ```ts
 // infrastructure/recepcion-expedientes.adapter.ts
-import { recepcion } from '../../recepcion';            // solo el index.ts de Recepción
+import type { ModuloRecepcion } from '../../recepcion';     // solo el index.ts de Recepción
 import { ConsultaExpedientes } from '../domain/consulta-expedientes.port';
 import { ResumenExpediente } from '../domain/resumen-expediente';
 
 export class RecepcionExpedientesAdapter implements ConsultaExpedientes {
-  async obtenerResumen(codigo: string): Promise<ResumenExpediente | null> {
+  constructor(private readonly recepcion: Pick<ModuloRecepcion, 'expedientes'>) {}
+
+  async obtenerResumenPorId(id: string): Promise<ResumenExpediente | null> {
     // Traduce el lenguaje de Recepción al lenguaje de Derivación.
-    const expediente = await recepcion.buscarExpediente(codigo);
-    if (!expediente) return null;
-    return { codigo: expediente.codigo, estado: expediente.estado, archivado: expediente.estado === 'ARCHIVADO' };
+    const e = await this.recepcion.expedientes.obtenerResumenPorId(id);
+    if (!e) return null;
+    return { id: e.id, codigo: e.codigo, areaSugeridaId: e.areaDestinoId, claseDocumento: e.claseDocumento,
+             canal: e.canal, revisado: e.revisadoEn !== null, derivado: e.derivadoEn !== null };
   }
 }
 ```
@@ -258,20 +382,19 @@ export class RecepcionExpedientesAdapter implements ConsultaExpedientes {
 ```ts
 // presentation/derivacion.controller.ts
 import { Request, Response } from 'express';
-import { DerivarExpedienteUseCase } from '../application/derivar-expediente.use-case';
 
 export class DerivacionController {
   constructor(private readonly derivarExpediente: DerivarExpedienteUseCase) {}
 
   derivar = async (req: Request, res: Response): Promise<void> => {
-    const derivacionId = await this.derivarExpediente.ejecutar({
-      codigoExpediente: req.params.codigo,
-      areaOrigenId: req.usuario.areaId,          // lo agrega el middleware de sesión; no viene del body
-      responsableId: req.usuario.id,
-      areaDestinoId: req.body.areaDestinoId,
-      motivo: req.body.motivo,
+    const resultado = await this.derivarExpediente.ejecutar({
+      expedienteId: req.params.expedienteId,
+      claveIdempotencia: req.get('Idempotency-Key')!,   // obligatoria: 428 si falta
+      usuario: req.usuario,                             // id, rol y área: los agrega la sesión, no el body
+      destinos: req.body.destinos,                      // [{ areaDestinoId, finalidad, indicaciones }]
+      documentoTemporalId: req.body.documentoTemporalId ?? null,
     });
-    res.status(201).json({ derivacionId });
+    res.status(201).json(resultado);
   };
 }
 ```
@@ -280,27 +403,23 @@ export class DerivacionController {
 
 ```ts
 // derivacion.module.ts
-import { Pool } from 'pg';
-import { PostgresDerivacionRepository } from './infrastructure/postgres-derivacion.repository';
-import { RecepcionExpedientesAdapter } from './infrastructure/recepcion-expedientes.adapter';
-import { AdministracionAreasAdapter } from './infrastructure/administracion-areas.adapter';
-import { HistorialAdapter } from './infrastructure/historial.adapter';
-import { DerivarExpedienteUseCase } from './application/derivar-expediente.use-case';
-import { DerivacionController } from './presentation/derivacion.controller';
-import { crearRutasDerivacion } from './presentation/derivacion.routes';
+export function crearModuloDerivacion(deps: DependenciasDerivacion): ModuloDerivacion {
+  const repositorio = new PostgresDerivacionRepository(deps.uow);
+  const expedientes = new RecepcionExpedientesAdapter(deps.recepcion);   // cambiar la implementación = cambiar esta línea
+  const areas = new AdministracionAreasAdapter(deps.areas, deps.usuarios);
+  const historial = new HistorialAdapter(deps.historial);
+  const politica = new PoliticaDerivacion(deps.politica);                // reglas configurables (research D8)
 
-export function crearModuloDerivacion(db: Pool) {
-  const derivarExpediente = new DerivarExpedienteUseCase(
-    new PostgresDerivacionRepository(db),
-    new RecepcionExpedientesAdapter(),         // cambiar la implementación = cambiar esta línea
-    new AdministracionAreasAdapter(),
-    new HistorialAdapter(),
-  );
-  return { rutas: crearRutasDerivacion(new DerivacionController(derivarExpediente)) };
+  const derivar = new DerivarExpedienteUseCase(deps.uow, repositorio, expedientes, areas, historial, politica);
+  const devolver = new DevolverDerivacionUseCase(deps.uow, repositorio, historial, deps.reloj);
+  // … confirmar, bandeja, enviados, consultas y descargas …
+  return { rutas: crearRutasDerivacion(new DerivacionController(derivar /* , … */), deps.requerirRol) };
 }
 ```
 
 ```ts
-// index.ts — lo único que otros módulos y src/main.ts pueden importar
+// index.ts — lo único que otros módulos y src/aplicacion.ts pueden importar
 export { crearModuloDerivacion } from './derivacion.module';
+export { crearConsultaAcceso } from './infrastructure/postgres-consulta-acceso';   // ADR-015
+export type { ConsultaAcceso, Acceso } from './domain/acceso';
 ```
