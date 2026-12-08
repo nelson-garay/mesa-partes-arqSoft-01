@@ -30,7 +30,9 @@ catálogo con versiones de condiciones FR-021 a FR-025 e historial inalterable F
   escribe en el formulario antes de enviar el trámite.
 - P: ¿Quién verifica el voucher de pago adjunto, y en qué momento? → R: el área destino, al
   atender el trámite (funcionalidades 003 y 004); en esta funcionalidad el voucher solo se recibe,
-  se guarda y queda visible.
+  se guarda y queda visible. *(Nota posterior del 2026-12-08, al especificar la 003: en la 003 el
+  voucher solo queda visible para el área de atención; su conformidad se registra en la 005 y, si
+  no es conforme, el área lo observa según la 004.)*
 - P: ¿Puede el administrado presentar por la web un documento que no corresponde a ningún tipo
   del catálogo? → R: sí; el formulario web ofrece "Otro documento (fuera del catálogo)", con su
   clase (oficio, documento externo, denuncia u otro) y su asunto, sin costo ni voucher.
@@ -257,8 +259,9 @@ documentos, lo marca como revisado y comprueba que:
   presenta cuando el administrado completa el formulario.
 - **FR-006**: El voucher se registra como un documento más del expediente, marcado como
   "voucher de pago", y queda visible para el operador. Esta funcionalidad **no** verifica el
-  voucher ni registra su conformidad: lo verifica el área destino al atender el trámite
-  (funcionalidades 003 y 004), y si no es conforme, esa área lo observa (Principio V).
+  voucher ni registra su conformidad: lo verifica el área destino al atender el trámite. La
+  funcionalidad 003 lo deja visible para el área de atención, la conformidad se registra en la
+  005 y, si no es conforme, esa área lo observa (004, Principio V).
 
 **Adjuntos (RF02, Principio II)**
 
@@ -484,7 +487,8 @@ documentos, lo marca como revisado y comprueba que:
   (005).
 - Firma digital (006) y reportes (007).
 - Pagos en línea y conciliación automática de vouchers (RC04).
-- La verificación del voucher y su conformidad (las hace el área destino en 003 y 004).
+- La verificación del voucher y su conformidad (las hace el área destino al atender; la
+  conformidad se registra en 005 y la observación, en 004).
 - Recuperar o regenerar la clave de consulta perdida (se definirá con la consulta, en 005).
 - Integración con la mesa virtual de la DREA o con Mesa Digital Perú (D-04).
 - Denuncias anónimas o con reserva de identidad: el denunciante se identifica como cualquier
