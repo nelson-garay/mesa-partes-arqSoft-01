@@ -369,3 +369,137 @@ a.boton:hover {
 input:disabled {
   background: var(--color-fondo);
 }
+
+/* Portal del administrado (002): mismas bases, con un ancho más cómodo para formularios. */
+.cabecera {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.portal {
+  max-width: 44rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem 3rem;
+}
+
+.portal section,
+.tramite {
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: 8px;
+  padding: 1.25rem 1.5rem;
+  margin: 1rem 0;
+}
+
+.portal label {
+  display: block;
+  margin: 0.9rem 0 0.25rem;
+  font-weight: 600;
+}
+
+.portal .casilla {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 400;
+}
+
+.portal input:not([type='checkbox']):not([type='file']),
+.portal select {
+  width: 100%;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--color-borde);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.portal .acciones {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.portal .ayuda,
+.ayuda {
+  color: var(--color-secundario);
+  font-size: 0.9rem;
+}
+
+.aviso-finalidad {
+  background: var(--color-aviso-fondo);
+}
+
+.marca-pendiente {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid #8a6d00;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.boton {
+  display: inline-block;
+  padding: 0.55rem 1rem;
+  border-radius: 6px;
+  background: var(--color-primario);
+  color: #fff;
+  text-decoration: none;
+}
+
+.boton.secundario {
+  background: var(--color-superficie);
+  color: var(--color-primario);
+  border: 1px solid var(--color-primario);
+}
+
+.clave-consulta {
+  border: 2px solid var(--color-primario);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  margin-top: 1rem;
+}
+
+.clave {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 1.75rem;
+  letter-spacing: 0.15em;
+  margin: 0.25rem 0;
+}
+
+.cargo dt {
+  font-weight: 600;
+  margin-top: 0.6rem;
+}
+
+.cargo dd {
+  margin: 0.1rem 0 0;
+}
+
+.destacado {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.adjuntos {
+  list-style: none;
+  padding: 0;
+}
+
+/* Cargo para imprimir (002, FR-017): solo el cargo y la clave, sin menús ni botones. */
+@media print {
+  .sin-imprimir,
+  .cabecera,
+  .acciones button {
+    display: none !important;
+  }
+
+  .portal {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+}

@@ -1,0 +1,769 @@
+openapi: 3.1.0
+info:
+  title: Mesa de Partes – Recepción y registro de expedientes
+  version: 1.1.0
+  description: |
+    Contrato de la funcionalidad 002-recepcion-expedientes (ADR-009). Se suma al de
+    001-base-administracion: al implementarlo, estas rutas y esquemas se fusionan en
+    `backend/openapi/openapi.yaml`.
+
+    - Las rutas `/publico/*` NO requieren sesión (`security: []`) e ignoran la cookie del personal
+      si llega: nunca leen la sesión (research D12). Las de `/recepcion/*` requieren la cookie
+      `__Host-sesion` y el rol Operador de Mesa de Partes (FR-014 de 001).
+    - Todo POST debe enviar `X-Requested-With: mesa-partes` y el `Origin` permitido (protección
+      CSRF global).
+    - Los errores usan application/problem+json (RFC 9457) con mensajes en español.
+    - La clave de consulta solo aparece en la respuesta del registro y en el cargo pedido con la
+      clave (FR-017).
+servers:
+  - url: /api/v1
+security:
+  - cookieSesion: []
+
+tags:
+  - name: Portal público
+  - name: Recepción
+
+paths:
+  # ------------------------------------------------------------------ Portal público (sin sesión)
+  /publico/aviso-datos:
+    get:
+      tags: [Portal público]
+      summary: Aviso de finalidad del tratamiento de los datos personales (FR-019, Ley N.° 29733)
+      description: |
+        Texto que el formulario muestra antes de pedir los datos. Sale de un archivo de
+        configuración que el instituto edita sin cambiar el sistema. Mientras el instituto no lo
+        valide, `pendienteValidacion` es true y el texto es provisional (Principio III).
+      security: []
+      responses:
+        '200':
+          description: Aviso vigente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvisoDatos' }
+
+  /publico/tipos-tramite:
+    get:
+      tags: [Portal público]
+      summary: Catálogo público de tipos de trámite ofrecibles (FR-001, FR-002, RF04)
+      security: []
+      responses:
+        '200':
+          description: Tipos ofrecibles con sus condiciones vigentes, sin datos internos
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TipoTramitePublico' } }
+
+  /publico/verificaciones-correo:
+    post:
+      tags: [Portal público]
+      summary: Pedir un código de verificación del correo (FR-004, research D6)
+      security: []
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo]
+              properties:
+                correo: { type: string, format: email, maxLength: 254 }
+      responses:
+        '202':
+          description: Código enviado en segundo plano al correo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, codigoExpiraEn]
+                properties:
+                  id: { type: string, format: uuid }
+                  codigoExpiraEn: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
+
+  /publico/verificaciones-correo/{id}/confirmacion:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Portal público]
+      summary: Confirmar el código y obtener el token de envío (FR-004)
+      security: []
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [codigoVerificacion]
+              properties:
+                codigoVerificacion:
+                  type: string
+                  pattern: '^\d{6}$'
+                  description: Se llama así (y no `codigo`) para censurarlo en los registros sin ocultar otros campos `codigo` (research D5)
+      responses:
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '200':
+          description: Correo verificado; el token permite subir adjuntos y enviar el trámite una vez
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokenEnvio, tokenExpiraEn]
+                properties:
+                  tokenEnvio: { type: string, minLength: 43, maxLength: 43 }
+                  tokenExpiraEn: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422':
+          description: Código incorrecto, vencido o con los intentos agotados (`codigo` = CODIGO_INCORRECTO | CODIGO_VENCIDO | INTENTOS_AGOTADOS)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemaVerificacion' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
+
+  /publico/adjuntos:
+    post:
+      tags: [Portal público]
+      summary: Subir un adjunto validado (FR-007, research D1 y D10)
+      security: []
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/XTokenEnvio' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/SubidaAdjunto' }
+      responses:
+        '201':
+          description: Archivo aceptado (temporal hasta que se envíe el trámite)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdjuntoTemporal' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/TokenInvalido' }
+        '413': { $ref: '#/components/responses/ArchivoMuyGrande' }
+        '422': { $ref: '#/components/responses/ArchivoRechazado' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
+
+  /publico/expedientes:
+    post:
+      tags: [Portal público]
+      summary: Presentar un trámite por la web sin cuenta (FR-003, FR-005, FR-011, RF01)
+      security: []
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/XTokenEnvio' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PresentacionVirtual' }
+      responses:
+        '201':
+          description: Expediente registrado; la respuesta trae la clave de consulta una sola vez
+          headers: { Location: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistroConClave' }
+        '200':
+          description: Envío repetido con la misma Idempotency-Key; mismo expediente, sin la clave
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cargo' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/TokenInvalido' }
+        '409':
+          description: El tipo ya no es ofrecible (`codigo` = TIPO_NO_OFRECIBLE) o no hay documentos (`codigo` = SIN_DOCUMENTOS)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '413': { $ref: '#/components/responses/ArchivoMuyGrande' }
+        '422':
+          description: Falta el voucher de pago en un trámite con costo (`codigo` = VOUCHER_OBLIGATORIO, FR-005). No es un rechazo del ingreso; el trámite aún no se presentó
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
+
+  /publico/expedientes/{id}/cargo:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Portal público]
+      summary: Descargar el cargo con la clave de consulta (FR-016, FR-017, research D3)
+      description: Quien conoce la clave la entrega para obtener el PDF que la incluye; el servidor la verifica contra su hash. Limitado por IP con `RATE_LIMIT_PUBLICO_CARGO_IP` (research D8).
+      security: []
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [claveConsulta]
+              properties:
+                claveConsulta: { type: string, maxLength: 20 }
+      responses:
+        '200':
+          description: Cargo en PDF
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+        '404':
+          description: El expediente no existe o la clave no corresponde (mismo estado y mismo cuerpo, para no revelar cuál)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '429': { $ref: '#/components/responses/DemasiadasPeticionesPublico' }
+
+  # ------------------------------------------------------------------ Recepción (personal)
+  /recepcion/adjuntos:
+    post:
+      tags: [Recepción]
+      summary: Subir un documento digitalizado (FR-010)
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/SubidaAdjunto' }
+      responses:
+        '201':
+          description: Archivo aceptado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdjuntoTemporal' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '413': { $ref: '#/components/responses/ArchivoMuyGrande' }
+        '422': { $ref: '#/components/responses/ArchivoRechazado' }
+
+  /recepcion/expedientes:
+    get:
+      tags: [Recepción]
+      summary: Bandeja de ingresos (FR-025); por defecto, los virtuales pendientes de revisión
+      parameters:
+        - {
+            name: canal,
+            in: query,
+            schema: { type: string, enum: [VIRTUAL, PRESENCIAL], default: VIRTUAL },
+          }
+        - {
+            name: revision,
+            in: query,
+            schema: { type: string, enum: [PENDIENTE, REVISADO, TODOS], default: PENDIENTE },
+          }
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+        - { name: tipoTramiteId, in: query, schema: { type: string, format: uuid } }
+        - { name: codigo, in: query, schema: { type: string, maxLength: 30 } }
+        - { $ref: '#/components/parameters/Pagina' }
+        - { $ref: '#/components/parameters/TamanoPagina' }
+      responses:
+        '200':
+          description: Página de ingresos, del más antiguo al más reciente
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elementos, total]
+                properties:
+                  elementos:
+                    { type: array, items: { $ref: '#/components/schemas/ResumenExpediente' } }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+    post:
+      tags: [Recepción]
+      summary: Registrar un ingreso presencial (FR-010, FR-011, FR-012, RF05)
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegistroPresencial' }
+      responses:
+        '201':
+          description: Expediente registrado; la respuesta trae la clave de consulta una sola vez
+          headers: { Location: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistroConClave' }
+        '200':
+          description: Registro repetido con la misma Idempotency-Key; mismo expediente, sin la clave
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cargo' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409':
+          description: El tipo ya no es ofrecible o no hay documentos (`codigo` = TIPO_NO_OFRECIBLE | SIN_DOCUMENTOS)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+
+  /recepcion/expedientes/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Recepción]
+      summary: Detalle de un expediente (FR-026); registra EXPEDIENTE_CONSULTADO (FR-020)
+      responses:
+        '200':
+          description: Expediente con su administrado, condiciones congeladas, documentos y envíos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DetalleExpediente' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /recepcion/expedientes/{id}/documentos/{documentoId}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: documentoId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Recepción]
+      summary: Descargar un documento; verifica su huella ANTES de enviar el primer byte y registra DOCUMENTO_DESCARGADO (FR-009, FR-020)
+      responses:
+        '200':
+          description: El archivo tal como se recibió
+          headers:
+            Content-Disposition: { schema: { type: string } }
+            Digest: { description: 'sha-256=<base64>', schema: { type: string } }
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '500':
+          description: El archivo no coincide con su huella o falta (`codigo` = DOCUMENTO_ALTERADO). La huella se comprueba antes de enviar, así que no se entrega ningún byte del archivo alterado; queda en el historial
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+  /recepcion/expedientes/{id}/revision:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Recepción]
+      summary: Marcar un ingreso virtual como revisado (FR-026); no modifica lo presentado y no rechaza
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      responses:
+        '204': { description: 'Revisado (si ya lo estaba, no cambia nada)' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: Es un ingreso presencial (`codigo` = NO_ES_VIRTUAL)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+  /recepcion/expedientes/{id}/cargo:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Recepción]
+      summary: Reimprimir el cargo, sin la clave (FR-016, FR-017); registra CARGO_REIMPRESO
+      responses:
+        '200':
+          description: Cargo en PDF con la leyenda "Reimpresión"
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    post:
+      tags: [Recepción]
+      summary: Imprimir el cargo con la clave, justo después del registro presencial (FR-017)
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [claveConsulta]
+              properties:
+                claveConsulta: { type: string, maxLength: 20 }
+      responses:
+        '200':
+          description: Cargo en PDF con la clave
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422':
+          description: La clave no corresponde al expediente (`codigo` = CLAVE_INCORRECTA)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+  /recepcion/expedientes/{id}/notificaciones/{envioId}/reenvio:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: envioId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Recepción]
+      summary: Reenviar un cargo cuyo envío falló, sin la clave (FR-024)
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      responses:
+        '202':
+          description: Nuevo envío programado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvioNotificacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: El envío no está FALLIDO (`codigo` = ENVIO_NO_FALLIDO) o el expediente no tiene correo
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+components:
+  securitySchemes:
+    cookieSesion: { type: apiKey, in: cookie, name: __Host-sesion }
+
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    XRequestedWith:
+      {
+        name: X-Requested-With,
+        in: header,
+        required: true,
+        schema: { type: string, const: mesa-partes },
+      }
+    XTokenEnvio:
+      name: X-Token-Envio
+      in: header
+      required: true
+      description: Token que entrega la confirmación del código de verificación (research D6)
+      schema: { type: string, minLength: 43, maxLength: 43 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID generado por la aplicación para cada formulario (research D8)
+      schema: { type: string, format: uuid }
+    Pagina: { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    TamanoPagina:
+      {
+        name: tamanoPagina,
+        in: query,
+        schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+      }
+
+  responses:
+    EntradaInvalida:
+      description: La entrada no cumple el esquema o las reglas de forma (con `errores` por campo)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+    NoAutenticado:
+      description: No hay una sesión válida
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+    Prohibido:
+      description: El rol no permite la operación o falta la protección CSRF; el intento se registra (FR-015 de 001)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+    NoEncontrado:
+      description: El recurso no existe
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+    TokenInvalido:
+      description: Falta el token de envío, no es válido, venció o ya se usó (`codigo` = TOKEN_INVALIDO)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+    ArchivoMuyGrande:
+      description: El archivo o el envío supera el tamaño máximo (`codigo` = ARCHIVO_MUY_GRANDE | ENVIO_MUY_GRANDE). En las rutas de adjuntos, Caddy también puede responder 413 (sin cuerpo JSON) si el cuerpo supera `ADJUNTO_MAXIMO_CUERPO` (research D10); la aplicación muestra el mismo mensaje que ARCHIVO_MUY_GRANDE
+      content:
+        { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaArchivo' } } }
+    ArchivoRechazado:
+      description: El archivo no pasó la validación (tipo real, PDF o ZIP; research D1). Si el motivo viene de un PDF dentro de un ZIP, `entrada` indica cuál
+      content:
+        { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaArchivo' } } }
+    FaltaIdempotencyKey:
+      description: Falta la cabecera Idempotency-Key
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+    DemasiadasPeticionesPublico:
+      description: Se superó un límite de uso del formulario público (FR-022)
+      headers: { Retry-After: { schema: { type: integer } } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+
+  schemas:
+    AvisoDatos:
+      type: object
+      required: [texto, pendienteValidacion]
+      properties:
+        texto:
+          {
+            type: string,
+            description: 'Texto del aviso, en párrafos separados por una línea en blanco',
+          }
+        pendienteValidacion:
+          { type: boolean, description: 'true mientras el instituto no valide el texto' }
+
+    Problema:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        codigo: { type: string }
+        errores:
+          type: array
+          items:
+            type: object
+            required: [campo, mensaje]
+            properties:
+              campo: { type: string }
+              mensaje: { type: string }
+
+    ProblemaVerificacion:
+      allOf:
+        - { $ref: '#/components/schemas/Problema' }
+        - type: object
+          properties:
+            intentosRestantes: { type: integer, minimum: 0 }
+
+    ProblemaArchivo:
+      allOf:
+        - { $ref: '#/components/schemas/Problema' }
+        - type: object
+          properties:
+            motivo:
+              type: string
+              enum:
+                - ARCHIVO_MUY_GRANDE
+                - ENVIO_MUY_GRANDE
+                - TIPO_NO_PERMITIDO
+                - PDF_ILEGIBLE
+                - PDF_PROTEGIDO
+                - PDF_CONTENIDO_ACTIVO
+                - ZIP_DANADO
+                - ZIP_CIFRADO
+                - ZIP_ANIDADO
+                - ZIP_CONTENIDO_NO_PERMITIDO
+                - ZIP_DEMASIADO_GRANDE
+            maximoMb: { type: integer }
+            entrada:
+              { type: string, description: 'Nombre de la entrada del ZIP que falló, si aplica' }
+
+    TipoTramitePublico:
+      type: object
+      required: [id, nombre, requisitos, costo, gratuito, plazoDiasHabiles]
+      description: Sin el área destino ni quién registró las condiciones (FR-002)
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        requisitos: { type: array, items: { type: string } }
+        costo: { type: string, description: 'Soles con 2 decimales; "0.00" = gratuito' }
+        gratuito: { type: boolean }
+        plazoDiasHabiles: { type: integer }
+
+    ClaseAdjunto: { type: string, enum: [SOLICITUD, DOCUMENTO, VOUCHER, DIGITALIZADO] }
+    ClaseDocumento: { type: string, enum: [OFICIO, DOCUMENTO_EXTERNO, DENUNCIA, OTRO] }
+
+    SubidaAdjunto:
+      type: object
+      required: [archivo, clase]
+      properties:
+        archivo:
+          { type: string, format: binary, description: 'PDF o ZIP; máximo ADJUNTO_MAXIMO_MB' }
+        clase: { $ref: '#/components/schemas/ClaseAdjunto' }
+
+    AdjuntoTemporal:
+      type: object
+      required: [id, clase, nombre, tipo, tamanoBytes, huella, expiraEn]
+      properties:
+        id: { type: string, format: uuid }
+        clase: { $ref: '#/components/schemas/ClaseAdjunto' }
+        nombre: { type: string }
+        tipo: { type: string, enum: [application/pdf, application/zip] }
+        tamanoBytes: { type: integer }
+        huella: { type: string, pattern: '^[0-9a-f]{64}$' }
+        expiraEn: { type: string, format: date-time }
+
+    DatosAdministrado:
+      type: object
+      required: [tipoDocumento, numeroDocumento, nombres, apellidos]
+      properties:
+        tipoDocumento: { type: string, enum: [DNI, CE, PASAPORTE] }
+        numeroDocumento: { type: string, minLength: 6, maxLength: 15 }
+        nombres: { type: string, minLength: 1, maxLength: 100 }
+        apellidos: { type: string, minLength: 1, maxLength: 100 }
+        correo:
+          {
+            type: string,
+            format: email,
+            maxLength: 254,
+            description: 'En el canal virtual se toma el correo verificado',
+          }
+        telefono: { type: string, pattern: '^\+?\d{6,15}$' }
+        entidad:
+          type: object
+          description: Solo si presenta en nombre de una entidad (FR-019)
+          required: [razonSocial, ruc]
+          properties:
+            razonSocial: { type: string, minLength: 2, maxLength: 200 }
+            ruc: { type: string, pattern: '^\d{11}$' }
+        aceptaTratamientoDatos:
+          { type: boolean, description: 'Constancia de que se informó la finalidad (Ley 29733)' }
+
+    ObjetoDelIngreso:
+      description: Un tipo ofrecible del catálogo, o un documento fuera del catálogo con su clase y su asunto (FR-011)
+      oneOf:
+        - type: object
+          required: [tipoTramiteId]
+          properties:
+            tipoTramiteId: { type: string, format: uuid }
+        - type: object
+          required: [claseDocumento, asunto]
+          properties:
+            claseDocumento: { $ref: '#/components/schemas/ClaseDocumento' }
+            asunto: { type: string, minLength: 3, maxLength: 300 }
+
+    PresentacionVirtual:
+      type: object
+      required: [ingreso, administrado, adjuntos]
+      properties:
+        ingreso: { $ref: '#/components/schemas/ObjetoDelIngreso' }
+        administrado: { $ref: '#/components/schemas/DatosAdministrado' }
+        adjuntos:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            { type: string, format: uuid, description: 'Ids de AdjuntoTemporal del mismo token' }
+
+    RegistroPresencial:
+      type: object
+      required: [ingreso, administrado, adjuntos]
+      properties:
+        ingreso: { $ref: '#/components/schemas/ObjetoDelIngreso' }
+        administrado: { $ref: '#/components/schemas/DatosAdministrado' }
+        adjuntos: { type: array, minItems: 1, maxItems: 30, items: { type: string, format: uuid } }
+
+    CondicionesCongeladas:
+      type: object
+      required:
+        [condicionId, numeroVersion, nombreTipo, requisitos, costo, gratuito, plazoDiasHabiles]
+      properties:
+        condicionId: { type: string, format: uuid }
+        numeroVersion: { type: integer }
+        nombreTipo: { type: string }
+        requisitos: { type: array, items: { type: string } }
+        costo: { type: string }
+        gratuito: { type: boolean }
+        plazoDiasHabiles: { type: integer }
+
+    DocumentoRecibido:
+      type: object
+      required: [id, clase, nombre, tipo, tamanoBytes, huella, incorporadoEn]
+      properties:
+        id: { type: string, format: uuid }
+        clase: { $ref: '#/components/schemas/ClaseAdjunto' }
+        nombre: { type: string }
+        tipo: { type: string, enum: [application/pdf, application/zip] }
+        tamanoBytes: { type: integer }
+        huella: { type: string, pattern: '^[0-9a-f]{64}$' }
+        incorporadoEn: { type: string, format: date-time }
+
+    Cargo:
+      type: object
+      description: Datos del cargo de recepción (FR-016); el PDF se pide aparte
+      required:
+        [id, codigo, canal, recibidoEn, fechaPresentacion, administrado, documentos, sinVoucher]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string, examples: [EXP-2026-000123] }
+        canal: { type: string, enum: [VIRTUAL, PRESENCIAL] }
+        recibidoEn: { type: string, format: date-time }
+        fechaPresentacion: { type: string, format: date }
+        condiciones: { $ref: '#/components/schemas/CondicionesCongeladas' }
+        claseDocumento: { $ref: '#/components/schemas/ClaseDocumento' }
+        asunto: { type: string }
+        administrado: { type: string, description: 'Nombres y apellidos' }
+        documentos: { type: array, items: { $ref: '#/components/schemas/DocumentoRecibido' } }
+        sinVoucher: { type: boolean }
+
+    RegistroConClave:
+      allOf:
+        - { $ref: '#/components/schemas/Cargo' }
+        - type: object
+          required: [claveConsulta]
+          properties:
+            claveConsulta:
+              type: string
+              pattern: '^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'
+              description: Solo en esta respuesta; nunca se vuelve a mostrar (FR-017)
+
+    ResumenExpediente:
+      type: object
+      required: [id, codigo, canal, recibidoEn, administrado, revisado]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        canal: { type: string, enum: [VIRTUAL, PRESENCIAL] }
+        recibidoEn: { type: string, format: date-time }
+        tipoTramite:
+          {
+            type: [string, 'null'],
+            description: 'Nombre del tipo, o null si está fuera del catálogo',
+          }
+        claseDocumento:
+          { oneOf: [{ $ref: '#/components/schemas/ClaseDocumento' }, { type: 'null' }] }
+        administrado: { type: string }
+        revisado: { type: boolean }
+
+    EnvioNotificacion:
+      type: object
+      required: [id, estado, intentos, creadoEn, incluyeClave]
+      properties:
+        id: { type: string, format: uuid }
+        estado: { type: string, enum: [PENDIENTE, ENVIADO, FALLIDO] }
+        intentos: { type: integer }
+        ultimoError: { type: [string, 'null'] }
+        causa:
+          type: [string, 'null']
+          enum: [DESTINATARIO, CONFIGURACION, TEMPORAL, CONTENIDO_INVALIDO, null]
+          description: Causa del último error (research D7). CONFIGURACION se muestra como "Problema del servidor de correo, avise a TI"
+        creadoEn: { type: string, format: date-time }
+        enviadoEn: { type: [string, 'null'], format: date-time }
+        fallidoEn: { type: [string, 'null'], format: date-time }
+        incluyeClave: { type: boolean }
+
+    DetalleExpediente:
+      allOf:
+        - { $ref: '#/components/schemas/Cargo' }
+        - type: object
+          required: [datosAdministrado, revision, envios]
+          properties:
+            datosAdministrado:
+              type: object
+              required: [tipoDocumento, numeroDocumento, nombres, apellidos, correoVerificado]
+              properties:
+                tipoDocumento: { type: string }
+                numeroDocumento: { type: string }
+                nombres: { type: string }
+                apellidos: { type: string }
+                correo: { type: [string, 'null'] }
+                correoVerificado: { type: boolean }
+                telefono: { type: [string, 'null'] }
+                razonSocial: { type: [string, 'null'] }
+                ruc: { type: [string, 'null'] }
+            revision:
+              type: [object, 'null']
+              description: Solo en los ingresos virtuales
+              properties:
+                revisado: { type: boolean }
+                revisadoEn: { type: [string, 'null'], format: date-time }
+                revisadoPor: { type: [string, 'null'], description: Nombre de usuario }
+            envios: { type: array, items: { $ref: '#/components/schemas/EnvioNotificacion' } }

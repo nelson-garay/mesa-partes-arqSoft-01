@@ -1,6 +1,6 @@
 # Sistema de Gestión Documentaria – Mesa de Partes
 
-IES Público Manuel Antonio Hierro Pozo. Esta primera funcionalidad
+IES Público Manuel Antonio Hierro Pozo. La primera funcionalidad
 ([specs/001-base-administracion](specs/001-base-administracion/spec.md)) cubre:
 
 - el acceso del personal;
@@ -8,6 +8,13 @@ IES Público Manuel Antonio Hierro Pozo. Esta primera funcionalidad
 - los usuarios con sus asignaciones de rol y área;
 - las áreas;
 - el catálogo de tipos de trámite.
+
+La segunda ([specs/002-recepcion-expedientes](specs/002-recepcion-expedientes/spec.md)) agrega:
+
+- la presentación de trámites por la web, sin cuenta, con verificación del correo;
+- el registro presencial en ventanilla;
+- la bandeja del personal con los ingresos virtuales;
+- el cargo de recepción en PDF y su envío por correo.
 
 Esta guía es para el **personal de TI** que instala y mantiene el sistema (Principio VI).
 Para comprobar el sistema de punta a punta, vea la
@@ -17,15 +24,19 @@ Para comprobar el sistema de punta a punta, vea la
 
 Son cinco contenedores en una red interna. Solo Caddy publica puertos (80 y 443).
 
-| Servicio | Qué hace | Datos |
-|---|---|---|
-| `caddy` | HTTPS automático (Let's Encrypt para un dominio real; CA local para `localhost`) y enrutamiento: `/api/*` va al backend; el resto, al frontend | volumen `caddy-datos` (certificados) |
-| `frontend` | La aplicación web (archivos estáticos) | — |
-| `backend` | API REST `/api/v1` y tareas programadas (pg-boss). Aplica las migraciones al arrancar | volumen `archivos` (ancla del historial) |
-| `postgres` | PostgreSQL 18: datos y tareas | volumen `pg-datos` |
-| `redis` | Caché prescindible del catálogo; si falla, el sistema sigue con PostgreSQL | volumen `redis-datos` |
+| Servicio   | Qué hace                                                                                                                                                                          | Datos                                                                               |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `caddy`    | HTTPS automático (Let's Encrypt para un dominio real; CA local para `localhost`) y enrutamiento: `/api/*` va al backend; el resto, al frontend                                    | volumen `caddy-datos` (certificados)                                                |
+| `frontend` | La aplicación web (archivos estáticos)                                                                                                                                            | —                                                                                   |
+| `backend`  | API REST `/api/v1` y tareas programadas (pg-boss): envío de correos, limpieza de adjuntos temporales y verificación semanal de los documentos. Aplica las migraciones al arrancar | volumen `archivos`: ancla del historial, `documentos/` (solo lectura) y `temporal/` |
+| `postgres` | PostgreSQL 18: datos y tareas                                                                                                                                                     | volumen `pg-datos`                                                                  |
+| `redis`    | Caché prescindible del catálogo; si falla, el sistema sigue con PostgreSQL                                                                                                        | volumen `redis-datos`                                                               |
 
 Requisitos: un servidor con Docker Engine y Docker Compose v2, y los puertos 80 y 443 libres.
+
+**Mailpit no forma parte de la instalación.** Es el servidor de correo de pruebas y vive solo en
+`docker-compose.pruebas.yml` (desarrollo, E2E y CI). Con `NODE_ENV=production` y
+`SMTP_SERVIDOR=mailpit` el backend no arranca. No use ese archivo en el servidor del instituto.
 
 ## 2. Instalación
 
@@ -41,6 +52,13 @@ sí. Por ejemplo, genere cada una con `openssl rand -hex 24`:
 - `DB_MIGRADOR_PASSWORD`: rol `migrador`, dueño de los esquemas, que aplica las migraciones.
 - `DB_APP_PASSWORD`: rol `app_mesa_partes`, con el que se conecta la API. No tiene `DELETE`
   ni `TRUNCATE`, porque nada se borra (FR-031).
+
+Los **secretos nuevos de la segunda funcionalidad** son obligatorios: sin ellos el backend no
+arranca. Genere cada uno con `openssl rand -base64 32`:
+
+- `SECRETO_VERIFICACION`: firma (HMAC) de los códigos de verificación del correo.
+- `CLAVE_CIFRADO_NOTIFICACIONES`: llave AES-256-GCM con la que se guarda, cifrado, el contenido
+  de los correos pendientes. Si la pierde, los correos que aún no salieron no se pueden enviar.
 
 `.env` **nunca** se versiona ni se envía por correo. Guárdelo en un lugar seguro, junto con
 los respaldos.
@@ -62,6 +80,16 @@ En la **primera** instalación, con el volumen `pg-datos` vacío, PostgreSQL eje
 
 Si cambia esas contraseñas en `.env` **después** de la instalación, el script no vuelve a
 ejecutarse. Cámbielas también en PostgreSQL con `ALTER ROLE ... PASSWORD`.
+
+### Cuenta de correo (SMTP)
+
+El cargo y el código de verificación salen por SMTP. Complete `SMTP_SERVIDOR`, `SMTP_PUERTO`,
+`SMTP_SEGURO`, `SMTP_USUARIO`, `CORREO_REMITENTE` y, como **secreto**, `SMTP_CLAVE`.
+
+> **Requisito de despliegue PENDIENTE con el instituto** (research D13): la cuenta debe ser
+> **exclusiva del sistema**, sin copia en "Enviados", o con ese buzón restringido a TI. El primer
+> correo del cargo lleva la clave de consulta del expediente; quien lea el buzón la vería. Hasta
+> que el instituto entregue esa cuenta, no instale el sistema para uso real.
 
 ### Administrador inicial
 
@@ -86,23 +114,63 @@ Todas están en `.env` (ver [.env.example](.env.example)). Los valores marcados 
 iniciales y están **pendientes de validación por el instituto**. Tras cambiar una variable,
 aplíquela con `docker compose up -d`.
 
-| Variable | Valor inicial | Qué controla |
-|---|---|---|
-| `SESION_INACTIVIDAD_MINUTOS` (*) | 30 | Cierre de la sesión por inactividad (FR-003) |
-| `SESION_DURACION_MAXIMA_HORAS` (*) | 12 | Duración máxima de una sesión, aunque haya actividad (FR-034) |
-| `BLOQUEO_INTENTOS` (*) | 5 | Intentos fallidos seguidos antes de bloquear la cuenta (FR-007) |
-| `BLOQUEO_MINUTOS` (*) | 15 | Duración del bloqueo (FR-007) |
-| `CONTRASENA_MINIMO` (*) | 15 | Longitud mínima de las contraseñas (FR-033) |
-| `RATE_LIMIT_SESION` | 30 | Intentos de inicio de sesión por IP cada 15 minutos |
-| `ARGON2_MEMORIA_KIB`, `ARGON2_ITERACIONES` | 19456, 2 | Costo del hash de contraseñas (Argon2id, OWASP) |
-| `HISTORIAL_VERIFICACION_CRON` | `0 2 * * *` | Hora de la verificación diaria de integridad del historial (hora de Lima) |
-| `HISTORIAL_ANCLA_RUTA` | `/datos/historial/anclas.log` | Archivo del **ancla** del historial, dentro del volumen `archivos` (ver §4) |
-| `DOMINIO` | `localhost` | Dominio del sistema (certificado HTTPS) |
-| `ORIGEN_PERMITIDO` | `https://<DOMINIO>` | Origen aceptado en las peticiones que modifican datos (protección CSRF) |
+| Variable                                                                                             | Valor inicial                 | Qué controla                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESION_INACTIVIDAD_MINUTOS` (*)                                                                     | 30                            | Cierre de la sesión por inactividad (FR-003)                                                                                                                                                                                                                                                                                                                                            |
+| `SESION_DURACION_MAXIMA_HORAS` (*)                                                                   | 12                            | Duración máxima de una sesión, aunque haya actividad (FR-034)                                                                                                                                                                                                                                                                                                                           |
+| `BLOQUEO_INTENTOS` (*)                                                                               | 5                             | Intentos fallidos seguidos antes de bloquear la cuenta (FR-007)                                                                                                                                                                                                                                                                                                                         |
+| `BLOQUEO_MINUTOS` (*)                                                                                | 15                            | Duración del bloqueo (FR-007)                                                                                                                                                                                                                                                                                                                                                           |
+| `CONTRASENA_MINIMO` (*)                                                                              | 15                            | Longitud mínima de las contraseñas (FR-033)                                                                                                                                                                                                                                                                                                                                             |
+| `RATE_LIMIT_SESION`                                                                                  | 30                            | Intentos de inicio de sesión por IP cada 15 minutos                                                                                                                                                                                                                                                                                                                                     |
+| `NOTIFICACION_REINTENTOS`, `NOTIFICACION_ESPERA_SEGUNDOS`, `NOTIFICACION_ESPERA_MAXIMA_SEGUNDOS` (*) | 7, 360, 21600                 | Reintentos del correo con espera creciente: 8 intentos en **12,3 a 18,2 horas** en total (la spec admite hasta 24 h). Solo el rechazo del destinatario termina el envío; un fallo del servidor de correo se reintenta y genera una alerta                                                                                                                                               |
+| `NOTIFICACIONES_CONCURRENCIA` (*)                                                                    | 3                             | Correos que el worker envía a la vez (entero desde 1; con otro valor el backend no arranca). Cada trabajador atiende como mucho uno cada 2 s: 3 ≈ 1,5 correos/s. Códigos y cargos comparten la cola. **Antes de subirlo, pregunte al instituto el límite de envío de su cuenta SMTP** (por minuto y por día): superarlo puede hacer que el proveedor rechace envíos o bloquee la cuenta |
+| `ADJUNTO_MAXIMO_MB` y `ADJUNTO_MAXIMO_CUERPO` (*)                                                    | 10, `11MB`                    | Tamaño máximo de cada archivo y límite del cuerpo en Caddy para `/adjuntos`. **Van juntos**: el segundo debe ser algo mayor que el primero (el multipart agrega cabeceras). Si cambia uno, cambie el otro                                                                                                                                                                               |
+| `DOCUMENTOS_VERIFICACION_CRON`                                                                       | `0 3 * * 0`                   | Verificación semanal de la huella de los documentos (domingo, 03:00, hora de Lima)                                                                                                                                                                                                                                                                                                      |
+| `AVISO_DATOS_VALIDADO`                                                                               | `false`                       | Mientras valga `false`, el aviso de finalidad de los datos se muestra marcado como PENDIENTE DE VALIDACIÓN                                                                                                                                                                                                                                                                              |
+| `ARGON2_MEMORIA_KIB`, `ARGON2_ITERACIONES`                                                           | 19456, 2                      | Costo del hash de contraseñas (Argon2id, OWASP)                                                                                                                                                                                                                                                                                                                                         |
+| `HISTORIAL_VERIFICACION_CRON`                                                                        | `0 2 * * *`                   | Hora de la verificación diaria de integridad del historial (hora de Lima)                                                                                                                                                                                                                                                                                                               |
+| `HISTORIAL_ANCLA_RUTA`                                                                               | `/datos/historial/anclas.log` | Archivo del **ancla** del historial, dentro del volumen `archivos` (ver §4)                                                                                                                                                                                                                                                                                                             |
+| `DOMINIO`                                                                                            | `localhost`                   | Dominio del sistema (certificado HTTPS)                                                                                                                                                                                                                                                                                                                                                 |
+| `ORIGEN_PERMITIDO`                                                                                   | `https://<DOMINIO>`           | Origen aceptado en las peticiones que modifican datos (protección CSRF)                                                                                                                                                                                                                                                                                                                 |
 
-La lista de contraseñas bloqueadas y los términos del instituto están en
-[backend/config/](backend/config/). Se pueden editar sin cambiar el código. Después,
-reconstruya el backend: `docker compose up -d --build backend`.
+La lista de contraseñas bloqueadas, los términos del instituto, el aviso de finalidad de los datos
+y los días no hábiles están en [backend/config/](backend/config/). Se pueden editar sin cambiar el
+código, pero esa carpeta va **dentro de la imagen** del backend: después de editar un archivo hay
+que **reconstruir la imagen**, no basta reiniciar:
+
+```bash
+docker compose up -d --build backend
+```
+
+- [`dias-no-habiles.txt`](backend/config/dias-no-habiles.txt): una fecha por línea
+  (`AAAA-MM-DD motivo`). Solo se usa con `FECHA_PRESENTACION_MODO=SIGUIENTE_DIA_HABIL`. La lista
+  inicial trae solo los feriados nacionales; falta lo que el Gobierno decrete cada año y los días
+  propios del instituto.
+- [`aviso-finalidad-datos.txt`](backend/config/aviso-finalidad-datos.txt): el aviso que ven el
+  administrado y el operador antes de dar sus datos (Ley N.° 29733). Su texto actual es
+  **provisional**. Cuando el instituto lo valide: reemplace el texto, ponga
+  `AVISO_DATOS_VALIDADO=true` en `.env` y reconstruya el backend. Si el archivo falta, el backend
+  no arranca y lo dice en el registro.
+
+### Valores pendientes de validación por el instituto
+
+Todos son valores iniciales razonables, **no decididos por el instituto**. Cada uno se cambia
+en `.env` (con `docker compose up -d`), salvo los que indican otro lugar.
+
+| Valor                                                                           | Valor inicial                                                                                                                                                                       | Dónde se cambia                                                                                                            |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Modo de la fecha de presentación (D-01, pendiente de confirmación del Director) | `MISMA_FECHA`                                                                                                                                                                       | `FECHA_PRESENTACION_MODO` (`MISMA_FECHA` o `SIGUIENTE_DIA_HABIL`)                                                          |
+| Horario de atención                                                             | lunes a viernes, 08:00 a 16:00                                                                                                                                                      | `HORARIO_ATENCION_DIAS`, `HORARIO_ATENCION_INICIO`, `HORARIO_ATENCION_FIN`                                                 |
+| Feriados y días no hábiles                                                      | feriados nacionales conocidos                                                                                                                                                       | `backend/config/dias-no-habiles.txt` (reconstruir la imagen)                                                               |
+| Tamaños de los archivos                                                         | 10 MB por archivo, 30 MB por envío, ZIP de hasta 50 MB y 50 archivos                                                                                                                | `ADJUNTO_MAXIMO_MB` (con `ADJUNTO_MAXIMO_CUERPO`), `ENVIO_MAXIMO_MB`, `ZIP_DESCOMPRIMIDO_MAXIMO_MB`, `ZIP_ARCHIVOS_MAXIMO` |
+| Vigencia de un adjunto sin confirmar                                            | 2 horas                                                                                                                                                                             | `ADJUNTO_TEMPORAL_HORAS`                                                                                                   |
+| Formato del código del expediente                                               | `EXP-{AAAA}-{NNNNNN}`                                                                                                                                                               | `CODIGO_EXPEDIENTE_FORMATO`                                                                                                |
+| Vigencia e intentos del código de verificación                                  | 10 minutos, 5 intentos                                                                                                                                                              | `VERIFICACION_CODIGO_MINUTOS`, `VERIFICACION_INTENTOS` (el token de envío dura `TOKEN_ENVIO_MINUTOS`, 60)                  |
+| Reintentos del correo                                                           | 7 reintentos, 12,3 a 18,2 horas                                                                                                                                                     | `NOTIFICACION_REINTENTOS`, `NOTIFICACION_ESPERA_SEGUNDOS`, `NOTIFICACION_ESPERA_MAXIMA_SEGUNDOS`                           |
+| Envíos de correo simultáneos y límite de envío de la cuenta SMTP                | 3; límite del proveedor desconocido                                                                                                                                                 | `NOTIFICACIONES_CONCURRENCIA`; **preguntar el límite al instituto**                                                        |
+| Límites del formulario público                                                  | 10 códigos por IP y 3 por correo cada hora; 30 confirmaciones por IP cada 15 minutos; 60 adjuntos por IP por hora y 20 por token; 10 envíos y 20 consultas de cargo por IP por hora | `RATE_LIMIT_PUBLICO_*`                                                                                                     |
+| Cuenta SMTP                                                                     | sin definir                                                                                                                                                                         | `SMTP_*` y `CORREO_REMITENTE`; **requisito de la cuenta exclusiva: pendiente** (§2)                                        |
+| Texto del aviso de finalidad de los datos                                       | provisional                                                                                                                                                                         | `backend/config/aviso-finalidad-datos.txt` y luego `AVISO_DATOS_VALIDADO=true`                                             |
 
 ## 4. Respaldos
 
@@ -117,7 +185,7 @@ FECHA=$(date +%Y%m%d-%H%M)
 mkdir -p respaldos
 # 1. Base de datos (consistente, sin detener el sistema).
 docker compose exec -T postgres pg_dump -U postgres -d mesa_partes -Fc > respaldos/bd-$FECHA.dump
-# 2. Volumen `archivos` (ancla del historial y, más adelante, documentos).
+# 2. Volumen `archivos` (ancla del historial y documentos recibidos).
 docker run --rm -v mesa-partes_archivos:/datos:ro -v "$PWD/respaldos:/respaldo" alpine \
   tar czf /respaldo/archivos-$FECHA.tgz -C /datos .
 ```
@@ -136,7 +204,12 @@ docker compose up -d --wait
 ```
 
 Después de restaurar, pida una verificación de integridad desde la aplicación (Inicio >
-Verificar la integridad del historial). Debe responder CORRECTA.
+Verificar la integridad del historial). Debe responder CORRECTA. Luego compruebe los documentos
+(§6): `npm run verificar-documentos` no debe reportar alterados ni faltantes.
+
+Los documentos que reciben los expedientes viven en `documentos/` **dentro del volumen
+`archivos`**, el mismo que ya se respalda: no hay un respaldo aparte. Se guardan una sola vez y
+en solo lectura; nada los sobrescribe ni los borra.
 
 El volumen `redis-datos` no necesita respaldo: es una caché.
 
@@ -159,21 +232,50 @@ En ese caso, restaure el respaldo y comuníquese con el equipo de desarrollo.
 - **Verificación de integridad:** corre sola cada día, a la hora de
   `HISTORIAL_VERIFICACION_CRON`. Si detecta una alteración, todo Administrador del sistema ve
   una alerta al iniciar sesión.
+- **Integridad de los documentos:** cada descarga compara la huella SHA-256 antes de entregar el
+  archivo y, además, corre sola cada semana (`DOCUMENTOS_VERIFICACION_CRON`). A pedido:
+
+  ```bash
+  docker compose exec backend npm run verificar-documentos
+  ```
+
+  Lista los documentos **alterados** (la huella no coincide), **faltantes** (hay registro y no hay
+  archivo) y **huérfanos** (hay archivo y no hay registro), y sale con código 1 si hay alterados o
+  faltantes. Solo informa: **los huérfanos se reportan y no se borran**; revíselos con el equipo
+  de desarrollo antes de decidir qué hacer. Si una descarga detecta una alteración, responde error
+  y deja el evento `DOCUMENTO_ALTERADO` en el historial.
+
+- **Correos que no salen:** el detalle de cada envío está en la ficha del expediente (Envíos de
+  correo). Un problema del servidor de correo (credenciales, conexión) se reintenta solo y se
+  muestra como "Problema del servidor de correo"; corrija `SMTP_*` y reconstruya. El operador
+  puede reenviar el cargo de un envío fallido.
 - **Redis caído:** el sistema sigue funcionando con PostgreSQL. Revise
   `docker compose logs redis` y reinícielo con `docker compose restart redis`.
 
 ## 7. Desarrollo y pruebas
 
-| Ámbito | Herramientas |
-|---|---|
-| Backend | Node.js 26, TypeScript, Express 5, PostgreSQL 18, pg-boss, Redis |
-| Frontend | React 19 y Vite |
-| Pruebas | Jest, Testcontainers, Playwright y k6 |
+| Ámbito   | Herramientas                                                     |
+| -------- | ---------------------------------------------------------------- |
+| Backend  | Node.js 26, TypeScript, Express 5, PostgreSQL 18, pg-boss, Redis |
+| Frontend | React 19 y Vite                                                  |
+| Pruebas  | Jest, Testcontainers, Playwright y k6                            |
 
 Los comandos de cada suite y la prueba de rendimiento están en la
 [guía de validación](specs/001-base-administracion/quickstart.md). La integración continua
 ([.github/workflows/ci.yml](.github/workflows/ci.yml)) publica como artefactos las capturas y
 los videos de las pruebas end-to-end y los resúmenes de k6.
+
+Para desarrollo y pruebas se usa **además** [`docker-compose.pruebas.yml`](docker-compose.pruebas.yml),
+que agrega Mailpit (bandeja en <http://127.0.0.1:8025>, solo en esta máquina) y apunta el correo
+del backend a él:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d --build --wait
+```
+
+Ese archivo es **solo para desarrollo, E2E y CI**: nunca en el servidor de producción. También
+amplía los límites por IP para que las pruebas, que salen de una sola IP, no los agoten. Las
+pruebas de rendimiento (`perf/`) usan además `perf/.env.k6`.
 
 La documentación de arquitectura está en [docs/](docs/): análisis, decisiones (ADR), diseño y
 modelo C4.

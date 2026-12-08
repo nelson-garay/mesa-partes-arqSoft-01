@@ -104,3 +104,102 @@ export class AccesoDenegadoError extends ErrorDelSistema {
     super(mensaje);
   }
 }
+
+// --------------------------------------------------------------------------- 002: Recepción
+
+/** Motivos de rechazo de un archivo (FR-007, research D1; contracts/openapi.yaml › ProblemaArchivo). */
+export type MotivoRechazoArchivo =
+  | 'ARCHIVO_MUY_GRANDE'
+  | 'TIPO_NO_PERMITIDO'
+  | 'PDF_ILEGIBLE'
+  | 'PDF_PROTEGIDO'
+  | 'PDF_CONTENIDO_ACTIVO'
+  | 'ZIP_DANADO'
+  | 'ZIP_CIFRADO'
+  | 'ZIP_ANIDADO'
+  | 'ZIP_CONTENIDO_NO_PERMITIDO'
+  | 'ZIP_DEMASIADO_GRANDE';
+
+/** El archivo no pasó la validación → 422 con su motivo (y la entrada del ZIP, si aplica). */
+export class ArchivoRechazadoError extends ErrorDelSistema {
+  readonly codigo = 'ARCHIVO_RECHAZADO';
+  constructor(
+    readonly motivo: MotivoRechazoArchivo,
+    mensaje: string,
+    readonly entrada?: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+/**
+ * Falta un requisito del formulario (p. ej., el voucher en un trámite con costo, FR-005) → 422.
+ * No es un rechazo del ingreso: el trámite todavía no se presentó.
+ */
+export class RequisitoFaltanteError extends ErrorDelSistema {
+  constructor(
+    readonly codigo: string,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+/** El archivo o el envío supera su tamaño máximo (ARCHIVO_MUY_GRANDE | ENVIO_MUY_GRANDE) → 413. */
+export class CargaMuyGrandeError extends ErrorDelSistema {
+  constructor(
+    readonly codigo: 'ARCHIVO_MUY_GRANDE' | 'ENVIO_MUY_GRANDE',
+    readonly maximoMb: number,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+/** Un documento no coincide con su huella o falta (FR-009, research D2) → 500 y alerta a TI. */
+export class DocumentoAlteradoError extends ErrorDelSistema {
+  readonly codigo = 'DOCUMENTO_ALTERADO';
+  constructor(
+    readonly ruta: string,
+    readonly faltante: boolean,
+  ) {
+    super(
+      faltante
+        ? 'El documento no se encuentra en el almacenamiento. Avise al personal de TI.'
+        : 'El documento no coincide con su huella registrada. Avise al personal de TI.',
+    );
+  }
+}
+
+/** Un límite de uso del formulario público se superó (FR-022, research D8) → 429. */
+export class DemasiadasPeticionesError extends ErrorDelSistema {
+  readonly codigo = 'DEMASIADAS_PETICIONES';
+  constructor(
+    mensaje: string,
+    /** Cuándo vuelve a poder intentarlo. */
+    readonly reintentarEn: Date,
+  ) {
+    super(mensaje);
+  }
+}
+
+export type MotivoCodigoVerificacion = 'CODIGO_INCORRECTO' | 'CODIGO_VENCIDO' | 'INTENTOS_AGOTADOS';
+
+/** El código de verificación no se aceptó (research D6) → 422 con los intentos restantes. */
+export class CodigoVerificacionError extends ErrorDelSistema {
+  constructor(
+    readonly codigo: MotivoCodigoVerificacion,
+    readonly intentosRestantes: number,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+/** Falta la cabecera Idempotency-Key en una presentación (research D8) → 428. */
+export class FaltaIdempotencyKeyError extends ErrorDelSistema {
+  readonly codigo = 'FALTA_IDEMPOTENCY_KEY';
+  constructor(mensaje = 'Falta la cabecera Idempotency-Key con la clave del formulario.') {
+    super(mensaje);
+  }
+}

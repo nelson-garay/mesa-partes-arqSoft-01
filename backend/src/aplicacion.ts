@@ -11,6 +11,8 @@ import type { PgBoss } from 'pg-boss';
 import type { Logger } from 'pino';
 import { crearModuloAdministracion } from './modules/administracion/index.js';
 import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/index.js';
+import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
+import { crearModuloRecepcion } from './modules/recepcion/index.js';
 import type { AlmacenCache } from './shared/cache.js';
 import type { Config } from './shared/config.js';
 import { UnidadDeTrabajoPg } from './shared/db/unidad-de-trabajo.js';
@@ -32,6 +34,8 @@ export interface DependenciasAplicacion {
   sondeoTareasSegundos?: number;
   /** Caché del catálogo (Redis, ADR-006). Sin ella se lee siempre de PostgreSQL. */
   cache?: AlmacenCache;
+  /** Raíz del volumen `archivos` (por defecto /datos); las pruebas usan un directorio temporal. */
+  raizArchivos?: string;
 }
 
 export async function construirAplicacion(deps: DependenciasAplicacion) {
@@ -87,18 +91,60 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     ...(deps.cache ? { cache: deps.cache } : {}),
   });
 
+  // 002: Notificaciones (correo por SMTP con pg-boss) y Recepción (T047, T057).
+  const notificaciones = crearModuloNotificaciones({
+    pool,
+    uow,
+    historial,
+    logger,
+    reloj,
+    ...(deps.tareas ? { tareas: deps.tareas } : {}),
+    correo: config.correo,
+    claveCifrado: config.notificaciones.claveCifrado,
+    concurrencia: config.notificaciones.concurrencia,
+    reintentos: {
+      limite: config.notificaciones.reintentos,
+      esperaSegundos: config.notificaciones.esperaSegundos,
+      esperaMaximaSegundos: config.notificaciones.esperaMaximaSegundos,
+    },
+    ...(deps.sondeoTareasSegundos === undefined
+      ? {}
+      : { sondeoSegundos: deps.sondeoTareasSegundos }),
+  });
+  const recepcion = await crearModuloRecepcion({
+    pool,
+    uow,
+    historial,
+    catalogo: administracion.catalogo,
+    notificaciones,
+    usuarios: administracion.usuarios,
+    config: config.recepcion,
+    argon2: config.contrasena.argon2,
+    logger,
+    reloj,
+    requerirRol,
+    ...(deps.tareas ? { tareas: deps.tareas } : {}),
+    ...(deps.sondeoTareasSegundos === undefined
+      ? {}
+      : { sondeoTareasSegundos: deps.sondeoTareasSegundos }),
+    ...(deps.raizArchivos ? { raizArchivos: deps.raizArchivos } : {}),
+  });
+
   const app = crearApp({
     logger,
     configurar(app) {
       // CSRF una sola vez y de forma global, antes de las rutas (T043, research D2).
       app.use('/api/v1', proteccionCsrf(config.origenPermitido));
       app.use('/api/v1', administracion.rutasPublicas);
+      // Portal público sin sesión (002): ANTES de la autenticación; nunca lee la sesión (D12).
+      app.use('/api/v1', recepcion.rutasPublicas);
       app.use('/api/v1', autenticacion(administracion.verificadorSesion));
       app.use('/api/v1', cambioContrasenaObligatorio());
       app.use('/api/v1', administracion.rutas);
       app.use('/api/v1', historial.rutas);
+      app.use('/api/v1', recepcion.rutas);
     },
   });
 
-  return { app, uow, historial, administracion };
+  return { app, uow, historial, administracion, notificaciones, recepcion };
 }

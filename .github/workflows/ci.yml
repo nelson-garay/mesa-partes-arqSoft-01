@@ -23,8 +23,8 @@ jobs:
     name: Calidad y pruebas unitarias
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -51,6 +51,11 @@ jobs:
       - name: Backend · reglas de dependencia
         working-directory: backend
         run: npm run depcruise
+      # Vulnerabilidades conocidas en las dependencias de producción (002, research D1: riesgo de
+      # @cantoo/pdf-lib). Falla con severidad alta o crítica.
+      - name: Backend · npm audit (producción)
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high
       - name: Backend · pruebas unitarias
         working-directory: backend
         run: npm run test:unit
@@ -74,8 +79,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: calidad
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -95,9 +100,12 @@ jobs:
     name: Imágenes y end-to-end
     runs-on: ubuntu-latest
     needs: calidad
+    # Producción + servidor de correo de pruebas (Mailpit, ADR-013) para todos los `docker compose`.
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.pruebas.yml
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -109,9 +117,17 @@ jobs:
           sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
           sed -i "s/^DB_APP_PASSWORD=$/DB_APP_PASSWORD=$(openssl rand -hex 24)/" .env
           sed -i "s/^DB_MIGRADOR_PASSWORD=$/DB_MIGRADOR_PASSWORD=$(openssl rand -hex 24)/" .env
+          # Secretos de 002 (valores de prueba generados en cada ejecución; base64 usa / y +).
+          sed -i "s|^SECRETO_VERIFICACION=$|SECRETO_VERIFICACION=$(openssl rand -base64 32)|" .env
+          sed -i "s|^CLAVE_CIFRADO_NOTIFICACIONES=$|CLAVE_CIFRADO_NOTIFICACIONES=$(openssl rand -base64 32)|" .env
 
-      - name: Validar docker-compose.yml
-        run: docker compose config --quiet
+      - name: Validar los archivos de Compose
+        run: |
+          docker compose config --quiet
+          # El despliegue de producción no debe incluir el servidor de correo de pruebas.
+          if docker compose -f docker-compose.yml config | grep -qi mailpit; then
+            echo "docker-compose.yml no debe nombrar a Mailpit (ADR-013)"; exit 1
+          fi
       - name: Construir imágenes
         run: docker compose build
 
@@ -137,7 +153,7 @@ jobs:
       # HTML que los muestra junto a cada paso. Se publican siempre, no solo si algo falla.
       - name: Evidencia · capturas y videos de las pruebas end-to-end
         if: always() && steps.hay-e2e.outputs.si == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: evidencia-e2e-capturas-y-videos
           path: e2e/test-results/
@@ -145,7 +161,7 @@ jobs:
           retention-days: 30
       - name: Evidencia · informe HTML de Playwright
         if: always() && steps.hay-e2e.outputs.si == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: evidencia-e2e-informe-html
           path: e2e/playwright-report/
@@ -163,7 +179,7 @@ jobs:
     name: Búsqueda de secretos (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: gitleaks
@@ -178,8 +194,10 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch'
     needs: [integracion, e2e]
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.pruebas.yml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Comprobar si hay pruebas k6
         id: hay-k6
         run: |
@@ -191,6 +209,8 @@ jobs:
           sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
           sed -i "s/^DB_APP_PASSWORD=$/DB_APP_PASSWORD=$(openssl rand -hex 24)/" .env
           sed -i "s/^DB_MIGRADOR_PASSWORD=$/DB_MIGRADOR_PASSWORD=$(openssl rand -hex 24)/" .env
+          sed -i "s|^SECRETO_VERIFICACION=$|SECRETO_VERIFICACION=$(openssl rand -base64 32)|" .env
+          sed -i "s|^CLAVE_CIFRADO_NOTIFICACIONES=$|CLAVE_CIFRADO_NOTIFICACIONES=$(openssl rand -base64 32)|" .env
       - name: Levantar el sistema con el entorno de la prueba (RATE_LIMIT_SESION elevado)
         if: steps.hay-k6.outputs.si == 'true'
         run: docker compose --env-file .env --env-file perf/.env.k6 up -d --build --wait --wait-timeout 180
@@ -205,12 +225,26 @@ jobs:
       - name: k6 · administración
         if: steps.hay-k6.outputs.si == 'true' && hashFiles('perf/administracion.k6.js') != ''
         run: k6 run --summary-export perf/resumen-administracion.json perf/administracion.k6.js
+      # SC-008 (002): Mailpit queda en 127.0.0.1:8025 con docker-compose.pruebas.yml (COMPOSE_FILE);
+      # los scripts leen de ahí el código de verificación (MAILPIT_API, por defecto esa dirección).
+      - name: k6 · presentación virtual (SC-008)
+        if: steps.hay-k6.outputs.si == 'true' && hashFiles('perf/presentacion-virtual.k6.js') != ''
+        run: k6 run --summary-export perf/resumen-presentacion-virtual.json perf/presentacion-virtual.k6.js
+      - name: k6 · registro presencial (SC-008)
+        if: steps.hay-k6.outputs.si == 'true' && hashFiles('perf/registro-presencial.k6.js') != ''
+        run: k6 run --summary-export perf/resumen-registro-presencial.json perf/registro-presencial.k6.js
+      - name: Evidencia · llegada de los cargos (SC-007 de 002)
+        if: always() && steps.hay-k6.outputs.si == 'true'
+        run: |
+          docker compose exec -T postgres psql -U postgres -d mesa_partes -At -c             "SELECT count(*), round(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM enviado_en - creado_en))::numeric, 2) AS p95_segundos FROM notificaciones.envio WHERE plantilla = 'CARGO_RECEPCION' AND estado = 'ENVIADO'"             | tee perf/resumen-llegada-cargos.txt || true
       - name: Evidencia · resúmenes de k6
         if: always() && steps.hay-k6.outputs.si == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: evidencia-k6
-          path: perf/resumen-*.json
+          path: |
+            perf/resumen-*.json
+            perf/resumen-*.txt
           if-no-files-found: warn
           retention-days: 30
       - name: Bajar el sistema

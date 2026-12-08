@@ -1,0 +1,56 @@
+# Servidor de correo de PRUEBAS (ADR-013, research D7). SOLO para desarrollo, E2E y CI.
+# NUNCA forma parte del despliegue de producción: el docker-compose.yml no lo nombra.
+#
+# Se combina con el archivo de producción:
+#   docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d --build --wait
+#
+# Mailpit recibe todo el correo por SMTP y no entrega nada a nadie. Su bandeja y su API HTTP
+# quedan en http://127.0.0.1:8025 (solo en esta máquina).
+#
+# Salvaguarda: con NODE_ENV=production y SMTP_SERVIDOR=mailpit el backend no arranca; por eso
+# este archivo pone NODE_ENV=test en el backend.
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    networks: [interna]
+    environment:
+      TZ: America/Lima
+      # Conserva como máximo 500 mensajes; los más viejos se descartan.
+      MP_MAX_MESSAGES: 500
+    ports:
+      # Solo en la interfaz local: nunca se expone a la red.
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    environment:
+      NODE_ENV: test
+      SMTP_SERVIDOR: mailpit
+      SMTP_PUERTO: 1025
+      SMTP_SEGURO: 'false'
+      SMTP_USUARIO: ''
+      SMTP_CLAVE: ''
+      CORREO_REMITENTE: mesa-partes@pruebas.local
+      # Las E2E salen todas de una misma IP y repiten corridas: con los topes de producción (10
+      # códigos por hora por IP) se agotan a la tercera corrida. Solo se amplían los límites por
+      # IP; el de 3 por correo y por hora sigue igual (las pruebas usan un correo distinto cada vez).
+      # Inicio de sesión: la suite completa hace unos 35 POST /sesion desde una misma IP en menos de
+      # 15 minutos y el tope de producción es 30. Solo se amplía el límite por IP; el bloqueo de la
+      # cuenta (BLOQUEO_INTENTOS, 5 intentos) no se toca y sigue probándose en inicio-sesion.spec.ts.
+      RATE_LIMIT_SESION: 1000
+      RATE_LIMIT_PUBLICO_CODIGOS_IP: 1000
+      RATE_LIMIT_PUBLICO_CONFIRMACIONES_IP: 1000
+      RATE_LIMIT_PUBLICO_ADJUNTOS_IP: 1000
+      RATE_LIMIT_PUBLICO_ADJUNTOS_TOKEN: 1000
+      RATE_LIMIT_PUBLICO_ENVIOS_IP: 1000
+      RATE_LIMIT_PUBLICO_CARGO_IP: 1000
+    depends_on:
+      mailpit:
+        condition: service_healthy

@@ -1,0 +1,47 @@
+# Días no hábiles del instituto (FR-015, FR-021, research D9).
+#
+# PENDIENTE DE VALIDACIÓN por el instituto: esta lista inicial solo tiene los feriados
+# nacionales del Perú conocidos (Decreto Legislativo N.° 713 y sus modificatorias). Faltan los
+# días no laborables que el Gobierno decrete cada año y los días propios del instituto.
+#
+# Formato: una fecha por línea, `AAAA-MM-DD motivo`. Las líneas que empiezan con # y las líneas
+# vacías se ignoran. El backend lee este archivo al arrancar: después de editarlo, reconstruya y
+# reinicie el backend (docker compose up -d --build backend).
+#
+# Solo se usa con FECHA_PRESENTACION_MODO=SIGUIENTE_DIA_HABIL (modo pendiente de D-01).
+
+# --- 2026 ---
+2026-01-01 Año Nuevo
+2026-04-02 Jueves Santo
+2026-04-03 Viernes Santo
+2026-05-01 Día del Trabajo
+2026-06-07 Batalla de Arica y Día de la Bandera
+2026-06-29 San Pedro y San Pablo
+2026-07-23 Día de la Fuerza Aérea del Perú
+2026-07-28 Fiestas Patrias
+2026-07-29 Fiestas Patrias
+2026-08-06 Batalla de Junín
+2026-08-30 Santa Rosa de Lima
+2026-10-08 Combate de Angamos
+2026-11-01 Día de Todos los Santos
+2026-12-08 Inmaculada Concepción
+2026-12-09 Batalla de Ayacucho
+2026-12-25 Navidad
+
+# --- 2027 ---
+2027-01-01 Año Nuevo
+2027-03-25 Jueves Santo
+2027-03-26 Viernes Santo
+2027-05-01 Día del Trabajo
+2027-06-07 Batalla de Arica y Día de la Bandera
+2027-06-29 San Pedro y San Pablo
+2027-07-23 Día de la Fuerza Aérea del Perú
+2027-07-28 Fiestas Patrias
+2027-07-29 Fiestas Patrias
+2027-08-06 Batalla de Junín
+2027-08-30 Santa Rosa de Lima
+2027-10-08 Combate de Angamos
+2027-11-01 Día de Todos los Santos
+2027-12-08 Inmaculada Concepción
+2027-12-09 Batalla de Ayacucho
+2027-12-25 Navidad

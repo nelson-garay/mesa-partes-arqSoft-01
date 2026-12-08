@@ -6,14 +6,21 @@ import type { ErrorRequestHandler, Response } from 'express';
 import type { Logger } from 'pino';
 import {
   AccesoDenegadoError,
+  ArchivoRechazadoError,
+  CargaMuyGrandeError,
   ConflictoVersionError,
+  CodigoVerificacionError,
   ContrasenaRechazadaError,
   DatosInvalidosError,
+  DemasiadasPeticionesError,
+  DocumentoAlteradoError,
   ErrorDelSistema,
+  FaltaIdempotencyKeyError,
   FaltaIfMatchError,
   NoAutenticadoError,
   NoEncontradoError,
   ReglaNegocioError,
+  RequisitoFaltanteError,
 } from '../errores.js';
 
 const TITULOS: Record<number, string> = {
@@ -24,7 +31,7 @@ const TITULOS: Record<number, string> = {
   409: 'Conflicto con una regla de negocio',
   412: 'El registro fue modificado',
   413: 'La petición es demasiado grande',
-  422: 'Contraseña rechazada',
+  422: 'No se puede procesar',
   428: 'Falta la versión del registro',
   429: 'Demasiadas peticiones',
   500: 'Error interno',
@@ -58,6 +65,13 @@ function estadoHttp(error: ErrorDelSistema): number {
   if (error instanceof ReglaNegocioError) return 409;
   if (error instanceof ConflictoVersionError) return 412;
   if (error instanceof ContrasenaRechazadaError) return 422;
+  if (error instanceof CodigoVerificacionError) return 422;
+  if (error instanceof DemasiadasPeticionesError) return 429;
+  if (error instanceof FaltaIdempotencyKeyError) return 428;
+  if (error instanceof ArchivoRechazadoError) return 422;
+  if (error instanceof RequisitoFaltanteError) return 422;
+  if (error instanceof CargaMuyGrandeError) return 413;
+  if (error instanceof DocumentoAlteradoError) return 500;
   if (error instanceof FaltaIfMatchError) return 428;
   return 500;
 }
@@ -77,6 +91,29 @@ export function manejadorErrores(logger?: Pick<Logger, 'error'>): ErrorRequestHa
         extra.minimo = error.minimo;
       }
       if (error instanceof ReglaNegocioError && error.detalle) extra.detalle = error.detalle;
+      if (error instanceof ArchivoRechazadoError) {
+        extra.motivo = error.motivo;
+        if (error.entrada) extra.entrada = error.entrada;
+      }
+      if (error instanceof CodigoVerificacionError)
+        extra.intentosRestantes = error.intentosRestantes;
+      if (error instanceof DemasiadasPeticionesError) {
+        extra.reintentarEn = error.reintentarEn.toISOString();
+        res.setHeader(
+          'Retry-After',
+          String(Math.max(1, Math.ceil((error.reintentarEn.getTime() - Date.now()) / 1000))),
+        );
+      }
+      if (error instanceof CargaMuyGrandeError) {
+        extra.motivo = error.codigo;
+        extra.maximoMb = error.maximoMb;
+      }
+      if (error instanceof DocumentoAlteradoError) {
+        logger?.error(
+          { ruta: error.ruta, faltante: error.faltante },
+          'Documento alterado o faltante',
+        );
+      }
       responderProblema(res, estadoHttp(error), error.codigo, error.message, extra);
       return;
     }

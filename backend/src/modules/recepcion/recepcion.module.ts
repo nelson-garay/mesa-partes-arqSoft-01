@@ -1,0 +1,283 @@
+/**
+ * Raíz de composición del módulo Recepción (T057, T077; contracts/api-publica-modulos.md). Arma el
+ * núcleo común a las historias 1 y 2 (registro, almacén, validación de archivos, cargo) y las
+ * rutas públicas del portal (historia 1); las del personal llegan con las historias 2 y 3.
+ */
+import path from 'node:path';
+import { Router } from 'express';
+import type pg from 'pg';
+import type { PgBoss } from 'pg-boss';
+import type { Logger } from 'pino';
+import type { ConfigRecepcion } from '../../shared/config.js';
+import type { UnidadDeTrabajo } from '../../shared/db/unidad-de-trabajo.js';
+import type { RequerirRol } from '../../shared/http/autorizacion.middleware.js';
+import { relojDelSistema, type Reloj } from '../../shared/reloj.js';
+import type { ConsultaCatalogo, ConsultaUsuarios } from '../administracion/index.js';
+import type { ModuloHistorial } from '../historial/index.js';
+import type { ModuloNotificaciones } from '../notificaciones/index.js';
+import { ConfirmarCodigoUseCase } from './application/confirmar-codigo.use-case.js';
+import { ConsultarBandejaUseCase } from './application/consultar-bandeja.use-case.js';
+import { ConsultarCargoUseCase } from './application/consultar-cargo.use-case.js';
+import { ConsultarExpedienteUseCase } from './application/consultar-expediente.use-case.js';
+import { DescargarDocumentoUseCase } from './application/descargar-documento.use-case.js';
+import { GenerarCargoUseCase } from './application/generar-cargo.use-case.js';
+import { LimpiarTemporalesUseCase } from './application/limpiar-temporales.use-case.js';
+import { listarTiposPublicos } from './application/listar-tipos-publicos.js';
+import { MarcarRevisadoUseCase } from './application/marcar-revisado.use-case.js';
+import { PresentarVirtualUseCase } from './application/presentar-virtual.use-case.js';
+import { RegistrarExpediente } from './application/registrar-expediente.js';
+import { RegistrarPresencialUseCase } from './application/registrar-presencial.use-case.js';
+import { ReenviarCargoUseCase } from './application/reenviar-cargo.use-case.js';
+import { SolicitarCodigoUseCase } from './application/solicitar-codigo.use-case.js';
+import { SubirAdjuntoUseCase } from './application/subir-adjunto.use-case.js';
+import { ValidarTokenEnvio } from './application/validar-token-envio.js';
+import { VerificarDocumentosUseCase } from './application/verificar-documentos.use-case.js';
+import { CalculadoraFechaPresentacion } from './domain/fecha-presentacion.js';
+import { cargarAvisoDatos } from './infrastructure/archivo-aviso-datos.js';
+import { ArchivoCalendario } from './infrastructure/archivo-calendario.js';
+import { Argon2HashClave } from './infrastructure/argon2-hash-clave.js';
+import { CargoPdf } from './infrastructure/cargo-pdf.js';
+import { CatalogoAdapter } from './infrastructure/catalogo.adapter.js';
+import { HistorialAdapter } from './infrastructure/historial.adapter.js';
+import { NotificacionesAdapter } from './infrastructure/notificaciones.adapter.js';
+import { mensajeCargo, mensajeCodigo } from './infrastructure/plantillas-correo.js';
+import { PgbossTareasRecepcion } from './infrastructure/pgboss-tareas.js';
+import { PostgresAdjuntoRepository } from './infrastructure/postgres-adjunto.repository.js';
+import { PostgresExpedienteRepository } from './infrastructure/postgres-expediente.repository.js';
+import { PostgresVerificacionRepository } from './infrastructure/postgres-verificacion.repository.js';
+import { ValidadorDocumentoArchivos } from './infrastructure/validador-documento.js';
+import { VolumenAlmacenDocumentos } from './infrastructure/volumen-almacen-documentos.js';
+import { crearLimitadoresPublicos } from './presentation/limites.middleware.js';
+import { RecepcionController } from './presentation/recepcion.controller.js';
+import { crearRutasRecepcion } from './presentation/recepcion.routes.js';
+import { PublicoController } from './presentation/publico.controller.js';
+import { crearRutasPublicas } from './presentation/publico.routes.js';
+import { crearSubida } from './presentation/subida.middleware.js';
+
+export const INSTITUCION = 'IES Público Manuel Antonio Hierro Pozo';
+const MB = 1024 * 1024;
+
+export interface DependenciasRecepcion {
+  pool: pg.Pool;
+  uow: UnidadDeTrabajo;
+  historial: Pick<ModuloHistorial, 'registrarEvento'>;
+  catalogo: Pick<ConsultaCatalogo, 'condicionOfrecible' | 'tiposOfrecibles'>;
+  notificaciones: Pick<ModuloNotificaciones, 'programar' | 'enviosDe' | 'reenviar'>;
+  /** Solo para mostrar quién revisó un ingreso (FR-026). */
+  usuarios: Pick<ConsultaUsuarios, 'nombresDeUsuario'>;
+  config: ConfigRecepcion;
+  /** Parámetros de Argon2id (los de las contraseñas, research D5). */
+  argon2: { memoriaKib: number; iteraciones: number };
+  logger: Logger;
+  reloj?: Reloj;
+  /** Sin él, las rutas del personal quedan vacías. */
+  requerirRol?: RequerirRol;
+  /** Limpieza de temporales y verificación de documentos (historias 1 y 3). */
+  tareas?: PgBoss;
+  /** Raíz del volumen `archivos` (por defecto /datos). */
+  raizArchivos?: string;
+  /** Carpeta de config/ (dias-no-habiles.txt); por defecto `config/`. */
+  directorioConfig?: string;
+  /** Cada cuánto busca trabajos el consumidor de pg-boss, en segundos (las pruebas lo acortan). */
+  sondeoTareasSegundos?: number;
+}
+
+export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
+  const reloj = deps.reloj ?? relojDelSistema;
+  const raiz = deps.raizArchivos ?? '/datos';
+  const calendario = await ArchivoCalendario.cargar(
+    path.join(deps.directorioConfig ?? path.resolve('config'), 'dias-no-habiles.txt'),
+    deps.config.horario,
+  );
+  const almacen = new VolumenAlmacenDocumentos(raiz);
+  const expedientes = new PostgresExpedienteRepository(deps.pool);
+  const adjuntos = new PostgresAdjuntoRepository(deps.pool);
+  const historial = new HistorialAdapter(deps.historial);
+  const verificaciones = new PostgresVerificacionRepository(deps.pool);
+  // Si el aviso falta, el módulo no arranca (FR-019): el formulario no puede pedir datos sin él.
+  const aviso = await cargarAvisoDatos(
+    deps.config.avisoDatos.ruta,
+    deps.config.avisoDatos.validado,
+  ).catch((error: unknown) => {
+    deps.logger.error({ err: error }, 'No se pudo cargar el aviso de finalidad de los datos');
+    throw error;
+  });
+  const hashClave = new Argon2HashClave(deps.argon2);
+  const generadorCargo = new CargoPdf();
+
+  const registrar = new RegistrarExpediente({
+    expedientes,
+    adjuntos,
+    almacen,
+    catalogo: new CatalogoAdapter(deps.catalogo),
+    notificador: new NotificacionesAdapter(deps.notificaciones),
+    historial,
+    hashClave,
+    generadorCargo,
+    calculadora: new CalculadoraFechaPresentacion(deps.config.fechaPresentacionModo, calendario),
+    mensajeCargo,
+    reloj,
+    uow: deps.uow,
+    logger: deps.logger,
+    config: {
+      codigoFormato: deps.config.codigoFormato,
+      envioMaximoBytes: deps.config.envioMaximoMb * MB,
+      institucion: INSTITUCION,
+    },
+  });
+  const validador = new ValidadorDocumentoArchivos({
+    maximoBytes: deps.config.adjuntoMaximoMb * MB,
+    zipDescomprimidoMaximoBytes: deps.config.zipDescomprimidoMaximoMb * MB,
+    zipArchivosMaximo: deps.config.zipArchivosMaximo,
+  });
+
+  const notificador = new NotificacionesAdapter(deps.notificaciones);
+  const verificacionCfg = {
+    secreto: deps.config.secretoVerificacion,
+    codigoMinutos: deps.config.verificacion.codigoMinutos,
+    intentos: deps.config.verificacion.intentos,
+    tokenMinutos: deps.config.verificacion.tokenMinutos,
+  };
+  const subirAdjunto = new SubirAdjuntoUseCase({
+    adjuntos,
+    almacen,
+    validador,
+    reloj,
+    adjuntoTemporalHoras: deps.config.adjuntoTemporalHoras,
+  });
+  const limpiarTemporales = new LimpiarTemporalesUseCase({
+    adjuntos,
+    verificaciones,
+    almacen,
+    reloj,
+    uow: deps.uow,
+    logger: deps.logger,
+  });
+  const consultarCargo = new ConsultarCargoUseCase({
+    expedientes,
+    hashClave,
+    generadorCargo,
+    institucion: INSTITUCION,
+  });
+  const controlador = new PublicoController({
+    aviso,
+    listarTipos: listarTiposPublicos(deps.catalogo),
+    solicitarCodigo: new SolicitarCodigoUseCase({
+      verificaciones,
+      notificador,
+      historial,
+      uow: deps.uow,
+      reloj,
+      mensajeCodigo: (d) => mensajeCodigo({ ...d, institucion: INSTITUCION }),
+      config: { ...verificacionCfg, codigosPorCorreoHora: deps.config.limites.codigosCorreo },
+    }),
+    confirmarCodigo: new ConfirmarCodigoUseCase({
+      verificaciones,
+      uow: deps.uow,
+      reloj,
+      config: verificacionCfg,
+    }),
+    subirAdjunto,
+    presentar: new PresentarVirtualUseCase({
+      registrar,
+      verificaciones,
+      uow: deps.uow,
+      reloj,
+    }),
+    consultarCargo,
+  });
+  const rutasPublicas = crearRutasPublicas({
+    controlador,
+    limites: crearLimitadoresPublicos(deps.config.limites),
+    token: new ValidarTokenEnvio({ verificaciones, reloj: reloj }),
+    subida: crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb }),
+  });
+
+  const generarCargo = new GenerarCargoUseCase({
+    expedientes,
+    hashClave,
+    generadorCargo,
+    historial,
+    reloj,
+    institucion: INSTITUCION,
+  });
+  const verificarDocumentos = new VerificarDocumentosUseCase({
+    expedientes,
+    almacen,
+    historial,
+    uow: deps.uow,
+  });
+
+  const rutasPersonal = deps.requerirRol
+    ? crearRutasRecepcion({
+        controlador: new RecepcionController({
+          subirAdjunto,
+          registrarPresencial: new RegistrarPresencialUseCase({ registrar }),
+          consultarCargo,
+          generarCargo,
+          consultarBandeja: new ConsultarBandejaUseCase({ expedientes }),
+          consultarExpediente: new ConsultarExpedienteUseCase({
+            expedientes,
+            notificador,
+            usuarios: deps.usuarios,
+            historial,
+            uow: deps.uow,
+          }),
+          descargarDocumento: new DescargarDocumentoUseCase({
+            expedientes,
+            almacen,
+            historial,
+            uow: deps.uow,
+          }),
+          marcarRevisado: new MarcarRevisadoUseCase({
+            expedientes,
+            historial,
+            uow: deps.uow,
+            reloj,
+          }),
+          reenviarCargo: new ReenviarCargoUseCase({
+            expedientes,
+            notificador,
+            generadorCargo,
+            mensajeCargo,
+            reloj,
+            institucion: INSTITUCION,
+          }),
+        }),
+        requerirRol: deps.requerirRol,
+        subida: crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb }),
+      })
+    : Router();
+
+  return {
+    /** Rutas /publico/*: se montan ANTES de `autenticacion`; nunca leen la sesión (research D12). */
+    rutasPublicas,
+    /** Rutas /recepcion/*: después de la autenticación y del cambio obligatorio de contraseña. */
+    rutas: rutasPersonal,
+    /** Crea las carpetas del volumen y registra la limpieza de temporales (cada 30 min). */
+    async registrarTareas(): Promise<void> {
+      await almacen.prepararDirectorios();
+      if (deps.tareas) {
+        const tareas = new PgbossTareasRecepcion(deps.tareas, {
+          ...(deps.sondeoTareasSegundos === undefined
+            ? {}
+            : { sondeoSegundos: deps.sondeoTareasSegundos }),
+        });
+        await tareas.registrarLimpieza(() => limpiarTemporales.ejecutar());
+        await tareas.registrarVerificacion(deps.config.documentosVerificacionCron, () =>
+          verificarDocumentos.ejecutar(),
+        );
+      }
+    },
+    /** Comando `verificar-documentos` y tarea semanal (FR-009): informa, nunca borra. */
+    verificarDocumentos: () => verificarDocumentos.ejecutar(),
+    /** Lo usarán Derivación (003), Observaciones (004) y Respuestas y Consulta (005). */
+    expedientes: {
+      obtenerResumen: (codigo: string) => expedientes.obtenerResumen(codigo),
+    },
+    /** Núcleo común, para las historias 1 y 2 dentro del módulo. */
+    nucleo: { registrar, validador, almacen, adjuntos, calendario, subirAdjunto },
+  };
+}
+
+export type ModuloRecepcion = Awaited<ReturnType<typeof crearModuloRecepcion>>;

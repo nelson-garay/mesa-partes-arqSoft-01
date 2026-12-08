@@ -12,6 +12,12 @@ import { useSesion } from './contexto';
 
 export const RUTA_INICIO_SESION = '/iniciar-sesion';
 export const RUTA_CAMBIO_CONTRASENA = '/cambiar-contrasena';
+/** Portal público del administrado (002): sin sesión. */
+export const RUTA_PORTAL = '/tramites';
+/** Recepción (002): solo el Operador de Mesa de Partes. */
+export const RUTA_REGISTRO_PRESENCIAL = '/recepcion/registro';
+export const RUTA_BANDEJA = '/recepcion/bandeja';
+export const RUTA_EXPEDIENTES = '/recepcion/expedientes';
 export const RUTA_VERIFICACION = '/historial/verificacion';
 /** Sin guarda de rol: el servidor responde 403 y registra el intento (FR-015). */
 export const RUTA_USUARIOS = '/administracion/usuarios';

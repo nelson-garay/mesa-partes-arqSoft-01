@@ -167,6 +167,21 @@ export class PostgresTipoTramiteRepository implements RepositorioTiposTramite {
     return rows[0] ? aCondiciones(rows[0]) : null;
   }
 
+  /**
+   * La condición vigente del tipo SOLO si es ofrecible ahora (tipo ACTIVO y área destino ACTIVA,
+   * FR-025), con el nombre del tipo. Sin caché y con FOR SHARE sobre el tipo y el área: nadie
+   * puede desactivarlos mientras dura la transacción del registro (002, research D4).
+   */
+  async condicionOfrecible(id: string): Promise<TipoTramite | null> {
+    const { rows } = await this.db.query<FilaTipo>(
+      `${SELECCION_TIPO}
+        WHERE t.id = $1 AND t.estado = 'ACTIVO' AND a.estado = 'ACTIVA'
+        FOR SHARE OF t, a`,
+      [id],
+    );
+    return rows[0] ? aTipo(rows[0]) : null;
+  }
+
   async ofrecibles(): Promise<TipoTramite[]> {
     const { rows } = await this.db.query<FilaTipo>(
       `${SELECCION_TIPO}

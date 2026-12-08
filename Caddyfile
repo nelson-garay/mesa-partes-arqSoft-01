@@ -11,6 +11,14 @@
 {$DOMINIO:localhost} {
 	encode zstd gzip
 
+	# Subida de adjuntos (002, research D10): el cuerpo se corta en el proxy, antes de llegar al
+	# backend. ADJUNTO_MAXIMO_CUERPO debe ser algo mayor que ADJUNTO_MAXIMO_MB (el multipart agrega
+	# cabeceras y el campo `clase`). Las demás rutas de la API no llevan este límite.
+	@adjuntos path /api/v1/publico/adjuntos /api/v1/recepcion/adjuntos
+	request_body @adjuntos {
+		max_size {$ADJUNTO_MAXIMO_CUERPO:11MB}
+	}
+
 	handle /api/* {
 		reverse_proxy backend:3000
 	}

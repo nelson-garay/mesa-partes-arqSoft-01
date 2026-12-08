@@ -14,7 +14,8 @@ export default defineConfig({
   // Sin reintentos: las pruebas son secuenciales y con estado (intentos, cambio de contraseña).
   retries: 0,
   workers: 1,
-  // Informe HTML siempre (con capturas y videos adjuntos): es la evidencia de las pruebas.
+  // Informe HTML siempre (con las capturas, y los videos de las pruebas que fallen): es la
+  // evidencia de las pruebas.
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.URL_BASE ?? 'https://localhost',
@@ -22,11 +23,12 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     locale: 'es-PE',
     timezoneId: 'America/Lima',
-    // Evidencia de cada prueba (aprobada o no): captura final y video en test-results/, que la
-    // CI publica como artefactos. La traza completa solo si falla.
+    // Evidencia de cada prueba (aprobada o no): captura final en test-results/, que la CI publica
+    // como artefactos. El video y la traza solo se conservan si la prueba falla, para no agotar
+    // el almacenamiento de artefactos de GitHub.
     trace: 'retain-on-failure',
     screenshot: 'on',
-    video: 'on',
+    video: 'retain-on-failure',
   },
   projects: [
     {
