@@ -22,47 +22,60 @@ funcionalidad hasta cerrar esos puntos.
 
 ## Los 23 escenarios del quickstart (T115)
 
-El **recorrido manual** de la [guía](quickstart.md) con el sistema levantado con
-`docker-compose.pruebas.yml` está **PENDIENTE** (no se ejecuta Docker en la máquina de desarrollo
-para esta fase). Mientras tanto, esta tabla indica la **prueba automática** que ejercita cada
-escenario y qué parte del recorrido manual falta.
+El recorrido manual de la [guía](quickstart.md) está **incompleto**. La tabla indica la **prueba
+automática** que cubre cada escenario (completa o parcialmente) y el estado de su comprobación a
+mano. La cobertura sale de leer el código de las pruebas; el resultado de cada suite está en
+"Suites" (la corrida E2E completa sigue pendiente). Abreviaturas: e2e, int. (integración), unit.
+(unitaria) y comp. (componentes del frontend).
 
-| # | Escenario | Evidencia automática | Recorrido manual |
-|---|---|---|---|
-| 1 | Catálogo público sin el área destino | Integración `portal-publico.test.ts`; componentes `portal.test.tsx` | Pendiente |
-| 2 | Presentar un trámite gratuito: cargo, clave y correo con el PDF | E2E `presentacion-virtual.spec.ts` (H1-E1); integración `portal-publico.test.ts` | Pendiente |
-| 3 | Código incorrecto: motivo e intentos, datos conservados | Integración `portal-publico.test.ts`; componentes `portal.test.tsx` | Pendiente |
-| 4 | Archivos rechazados con su motivo (ejecutable, PDF con JavaScript, ZIP, 11 MB) | Unitaria `validador-documento.test.ts`; integración `portal-publico.test.ts`; E2E `presentacion-virtual.spec.ts` y `limites-proxy.spec.ts` (413) | Pendiente |
-| 5 | Trámite con costo sin voucher | E2E `presentacion-virtual.spec.ts`; integración y componentes | Pendiente |
-| 6 | Fuera del catálogo (Denuncia y Oficio con entidad) | E2E `presentacion-virtual.spec.ts`; integración `portal-publico.test.ts` | Pendiente |
-| 7 | Doble envío: un solo expediente | Integración `registrar-expediente.test.ts` (también en paralelo) y `portal-publico.test.ts` | Pendiente |
-| 8 | Costo congelado en el expediente | Integración `registrar-expediente.test.ts` ("condiciones congeladas") | Pendiente |
-| 9 | Correo caído: el envío se reintenta y termina ENVIADO | Integración `envio-correo.test.ts` | Pendiente |
-| 10 | Registro presencial sin correo, en 60 s o menos | E2E `registro-presencial.spec.ts` (con el cronómetro); integración `registro-presencial.test.ts` | Pendiente (ver 2.1) |
-| 11 | Presencial con costo y sin voucher: "Recibido sin voucher" | E2E `registro-presencial.spec.ts` (H2-E3); integración | Pendiente |
-| 12 | Oficio fuera del catálogo con entidad | E2E `registro-presencial.spec.ts` (H2-E2) | Pendiente |
-| 13 | Reimpresión sin clave, con leyenda y `CARGO_REIMPRESO` | Integración `registro-presencial.test.ts` (extrae el texto del PDF); E2E | Pendiente |
-| 14 | Bandeja: orden, descarga y marcar revisado | E2E `bandeja-virtual.spec.ts`; integración `bandeja-virtual.test.ts` | Pendiente |
-| 15 | No hay acciones de rechazo, devolución ni eliminación | Componentes `bandeja.test.tsx` | Pendiente |
-| 16 | Otro rol: 403 y `ACCESO_DENEGADO` | E2E de ambas specs; integración | Pendiente |
-| 17 | Destinatario rechazado: FALLIDO y reenvío sin clave | Integración `envio-correo.test.ts` y `bandeja-virtual.test.ts`; componentes `bandeja.test.tsx` | Pendiente |
-| 18 | Cuarto código por correo en una hora: 429 | Integración `limites-publicos.test.ts` | Pendiente |
-| 19 | Clave SMTP errónea: sigue PENDIENTE y alerta | Integración `envio-correo.test.ts`; componentes `bandeja.test.tsx` | Pendiente |
-| 20 | Sesión de operador abierta: el portal sigue siendo anónimo | Integración `rutas-publicas-sin-sesion.test.ts` | Pendiente |
-| 21 | Caracteres fuera de WinAnsi en el cargo | Unitaria `win-ansi.test.ts` y `cargo-pdf.test.ts` | Pendiente |
-| 22 | Aviso de finalidad con su marca; cambiar el texto y reconstruir | E2E `aviso-datos.spec.ts` (ambas pantallas); integración `portal-publico.test.ts` | Pendiente: cambiar el texto y reconstruir |
-| 23 | Mailpit detenido al pedir un código | Sin prueba automática | **Pendiente: solo manual** |
+| # | Escenario | Cobertura | Prueba automática | Comprobación manual |
+|---|---|---|---|---|
+| 1 | Catálogo público | Parcial | int. `portal-publico.test.ts`: "el catálogo público no expone el área destino (FR-002)" | **verificación manual pendiente**: que excluya los tipos no ofrecibles |
+| 2 | Trámite gratuito: cargo, clave y correo | Completa | e2e `presentacion-virtual.spec.ts`: "trámite gratuito: cargo en pantalla con clave y correo con el cargo en PDF (H1-E1)" | No recorrido a mano |
+| 3 | Código incorrecto y pedir otro | Parcial | comp. `portal.test.tsx`: "un código incorrecto muestra el motivo y los intentos, y conserva los datos y los archivos" | **verificación manual pendiente**: pedir otro código y conservar los archivos ya subidos |
+| 4 | Archivos rechazados | Completa | unit. `validador-documento.test.ts`: grupo "rechazados"; e2e `limites-proxy.spec.ts`: "12 MB a /publico/adjuntos reciben 413 de Caddy, sin problem+json" | No recorrido a mano |
+| 5 | Con costo sin voucher | Completa | e2e `presentacion-virtual.spec.ts`: "trámite con costo: el voucher es obligatorio (H1-E2)" | No recorrido a mano |
+| 6 | Fuera del catálogo (Denuncia y Oficio) | Parcial | int. `portal-publico.test.ts`: "\"Otro documento\" con clase DENUNCIA" y "\"Otro documento\" OFICIO por una entidad: razón social y RUC juntos; con uno solo, 400" | **verificación manual pendiente**: que los dos aparezcan en la bandeja |
+| 7 | Doble envío | Completa | int. `portal-publico.test.ts`: "idempotencia: el segundo envío con la misma clave es 200, el mismo expediente y sin clave" | No recorrido a mano |
+| 8 | Costo congelado | Parcial | int. `registrar-expediente.test.ts`: "condiciones congeladas por id y por copia (FR-018) y clave solo como Argon2id" | **verificación manual pendiente**: cambiar el costo desde la administración y abrir el detalle |
+| 9 | Correo caído al presentar | Parcial | int. `envio-correo.test.ts`: "con el correo caído reintenta y, al volver, termina ENVIADO; un evento por intento" | **verificación manual pendiente**: presentar un trámite con el correo caído |
+| 10 | Presencial sin correo | Completa | e2e `registro-presencial.spec.ts`: "sin correo y con un PDF escaneado: cargo con clave en 60 s o menos, sin contar la subida (H2-E1, SC-002)" | Cronometrado (ver 2.1); impresión e historial no anotados |
+| 11 | Presencial con costo sin voucher | Completa | e2e `registro-presencial.spec.ts`: "con costo y sin voucher: se recibe y queda \"Recibido sin voucher\"; impresión y reimpresión sin clave (H2-E3, H2-E4)" | No recorrido a mano |
+| 12 | Oficio con entidad en ventanilla | Completa | e2e `registro-presencial.spec.ts`: "un oficio fuera del catálogo con razón social y RUC (H2-E2)" | No recorrido a mano |
+| 13 | Reimpresión del cargo | Completa | int. `registro-presencial.test.ts`: "la reimpresión sale sin clave, con la leyenda y la misma fecha y hora, y registra CARGO_REIMPRESO (FR-017)" | No recorrido a mano |
+| 14 | Bandeja virtual | Completa | e2e `bandeja-virtual.spec.ts`: "el operador ve los trámites virtuales del más antiguo al más reciente" y "abre uno, descarga su documento sin cambios y lo marca como revisado" | No recorrido a mano |
+| 15 | Sin rechazo, devolución ni borrado | Completa | int. `bandeja-virtual.test.ts`: "no hay rechazo, devolución, borrado ni modificación: 404 o 405" | No recorrido a mano |
+| 16 | Otro rol: 403 | Completa | int. `registro-presencial.test.ts`: "otro rol → 403 y ACCESO_DENEGADO en el historial (H2-E6)" | No recorrido a mano |
+| 17 | Destinatario rechazado y reenvío | Completa | int. `bandeja-virtual.test.ts`: "reenviar crea un envío nuevo SIN la clave y registra NOTIFICACION_REENVIO_SOLICITADO" | No recorrido a mano |
+| 18 | Cuarto código en una hora | Completa | int. `limites-publicos.test.ts`: "el cuarto código del mismo correo en una hora es 429, aunque cambie la IP" | No recorrido a mano |
+| 19 | Clave SMTP errónea | Completa | int. `envio-correo.test.ts`: "clave SMTP errónea → sigue PENDIENTE, reintenta y alerta (causa CONFIGURACION)" | No recorrido a mano |
+| 20 | Operador con sesión usa el portal | Completa | int. `rutas-publicas-sin-sesion.test.ts`: "con la cookie válida de un operador, el portal sigue siendo anónimo" | No recorrido a mano |
+| 21 | Caracteres fuera de WinAnsi | Parcial | unit. `win-ansi.test.ts`: "\"Łódź Ğüneş 中文 😀 Ñandú\" → \"Lódz Günes ?? ? Ñandú\"" | Verificado completo: "Łukasz Ğüneş" se guardó intacto, el registro no falló y el PDF del cargo muestra "Lukasz Günes"; en un registro aparte con un emoji en el asunto, el PDF muestra "?" en su lugar |
+| 22 | Aviso de finalidad | Parcial | e2e `aviso-datos.spec.ts`: "el aviso se ve antes de los datos, con su marca y el texto del archivo de configuración" | **verificación manual pendiente**: cambiar el texto y reconstruir el backend |
+| 23 | Correo caído al pedir el código | Parcial | comp. `portal.test.tsx`: "después de pedir el código siempre avisa qué hacer si no llega" | **verificación manual pendiente**: que la petición responda igual con Mailpit detenido |
 
 ### 2.1 Registro presencial cronometrado (SC-002)
 
-La E2E mide un registro de punta a punta (sin contar la subida del archivo) con el límite de 60 s.
-Los **10 registros seguidos** de la guía los hace una persona, con el sistema levantado:
+Medición manual del desarrollador (2026-12-08): operador sembrado de pruebas (`perf.op.*`),
+cronómetro de teléfono, PDF ya listo y datos distintos en cada registro. El tiempo va desde el
+formulario vacío hasta ver el cargo. Se hizo en el entorno de desarrollo del desarrollador (laptop
+con Docker Desktop y Mailpit), no en el servidor del instituto.
 
 | Registro | Tipo (catálogo / fuera del catálogo) | Con correo | Tiempo (s) |
 |---|---|---|---|
-| 1 a 10 | PENDIENTE | PENDIENTE | PENDIENTE |
+| 1 | Catálogo | Sí | 41 |
+| 2 | Catálogo | Sí | 36 |
+| 3 | Fuera del catálogo | No | 37 |
+| 4 | Fuera del catálogo | Sí | 43 |
+| 5 | Catálogo | No | 30 |
+| 6 | Fuera del catálogo | Sí | 45 |
+| 7 | Fuera del catálogo | No | 40 |
+| 8 | Catálogo | Sí | 38 |
+| 9 | Catálogo | Sí | 34 |
+| 10 | Fuera del catálogo | No | 43 |
 
-Criterio: los 10 tiempos de 60 s o menos.
+**Resultado**: promedio 38,7 s, mediana 39 s, mínimo 30 s, máximo 45 s. **Cumple SC-002** (los 10
+tiempos son de 60 s o menos). Hay 5 registros fuera del catálogo y 4 sin correo.
 
 ## Comprobaciones en la base, en el disco y en el historial (§3 de la guía)
 
@@ -105,4 +118,6 @@ al primer intento.
 
 ## Pendiente de la persona responsable
 
-- Ejecutar el recorrido de la guía y la prueba de usabilidad; subir la fase 6 y confirmar la CI.
+- Completar el recorrido de la guía: escenarios sin recorrer, verificaciones manuales pendientes
+  (1, 3, 6, 8, 9, 22 y 23), sección 3 y capturas de las E2E.
+- Hacer la prueba de usabilidad; subir la fase 6 y confirmar la CI.
