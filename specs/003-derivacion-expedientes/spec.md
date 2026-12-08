@@ -35,6 +35,16 @@ documentos, condiciones congeladas y revisión).
 - P: ¿Dónde se registra la conformidad del voucher? → R: en la funcionalidad 005; en la 003 el
   voucher solo queda visible para el área de atención. Cambia lo que indicaba la 002, que ya
   quedó anotada.
+- P: Después de que Mesa de Partes deriva un expediente, ¿qué puede seguir viendo de él? → R:
+  siempre ve los datos del expediente y su recorrido; los documentos, solo mientras el expediente
+  está por derivar o tiene una devolución vigente en Mesa de Partes.
+- P: ¿El área que derivó un expediente puede ver si el área de destino ya confirmó la recepción?
+  → R: sí; cada área tiene una vista de "enviados" con las derivaciones que hizo y su estado
+  actual (pendiente, recibida con quién y cuándo, o devuelta), sin documentos ni datos del
+  administrado.
+- P: ¿Un ingreso virtual tiene que estar marcado como revisado antes de que Mesa de Partes pueda
+  derivarlo? → R: no; derivar un ingreso virtual no revisado lo marca como revisado en la misma
+  operación, y se registran los dos eventos.
 
 ## Términos usados
 
@@ -47,8 +57,8 @@ documentos, condiciones congeladas y revisión).
 - **Derivación cerrada**: la que quedó DEVUELTA o DERIVADA.
 - **Personal del área**: usuarios activos asignados a esa área con el rol Usuario de área,
   Dirección General u Operador de Mesa de Partes. Son quienes pueden recibir en ella.
-- **Expediente por derivar**: un ingreso presencial registrado, o un ingreso virtual ya marcado
-  como revisado (FR-026 de 002), que todavía no tiene ninguna derivación.
+- **Expediente por derivar**: un ingreso registrado, presencial o virtual (revisado o no), que
+  todavía no tiene ninguna derivación.
 
 ## Escenarios de usuario y pruebas *(obligatorio)*
 
@@ -80,8 +90,10 @@ documento":
    el área que se había sugerido.
 3. **Dado** un expediente "Otro documento (fuera del catálogo)", **cuando** el operador abre la
    derivación, **entonces** no hay área preseleccionada y no puede derivar sin elegirla.
-4. **Dado** un ingreso virtual todavía no revisado, **cuando** el operador intenta derivarlo,
-   **entonces** el sistema no lo permite y le indica que primero debe revisarlo.
+4. **Dado** un ingreso virtual todavía no revisado, **cuando** el operador lo deriva,
+   **entonces**, en la misma operación, queda marcado como revisado (FR-026 de 002), deja la
+   lista de pendientes de revisión y el historial registra la revisión y la derivación, ambas
+   con el operador como actor.
 5. **Dada** una derivación sin área destino, sin finalidad o sin indicaciones, **cuando** el
    operador intenta registrarla, **entonces** el sistema no la registra y señala lo que falta.
 6. **Dado** un expediente ya derivado por Mesa de Partes y no devuelto, **cuando** un operador
@@ -153,6 +165,9 @@ el recorrido se lee completo y que cada actuación tiene su actor.
    conocimiento, **entonces** la suya sigue RECIBIDA y conserva el expediente.
 7. **Dada** un área cuya derivación quedó DERIVADA, **cuando** su personal la consulta,
    **entonces** ve solo el registro de su actuación, sin documentos ni datos del administrado.
+8. **Dada** una derivación que hizo un área, **cuando** su personal abre la vista de "enviados",
+   **entonces** ve si el destino ya confirmó la recepción, quién y cuándo, o si la devolvió, sin
+   documentos ni datos del administrado.
 
 ---
 
@@ -266,6 +281,9 @@ derivaciones no cambian.
   activa. El sistema NUNCA deriva sin que una persona lo confirme.
 - **FR-003**: Para "Otro documento (fuera del catálogo)" no hay sugerencia: el operador elige
   siempre el área.
+- **FR-032**: Derivar un ingreso virtual que aún no se marcó como revisado DEBE marcarlo como
+  revisado en la misma operación (FR-026 de 002). Si la derivación no se registra, tampoco la
+  revisión. Marcar como revisado sin derivar sigue siendo posible, como en la 002.
 
 **Registro de la derivación (RF13, RF16, RN-01)**
 
@@ -305,6 +323,12 @@ derivaciones no cambian.
   se devuelve.
 - **FR-012**: Mesa de Partes DEBE ver, además de su bandeja de devoluciones recibidas, la lista de
   expedientes por derivar, presenciales y virtuales.
+- **FR-031**: Cada área DEBE tener una vista de **enviados** con las derivaciones que hizo, de la
+  más reciente a la más antigua, con filtros por estado y fecha y búsqueda por código. De cada una
+  muestra el código, el tipo de trámite o la clase del documento, el área de destino, la fecha y
+  la hora, la finalidad, si es una devolución y su estado **actual**: pendiente de recepción,
+  recibida (con quién la confirmó y cuándo), devuelta (con el motivo) o derivada. No muestra
+  documentos ni datos del administrado; para eso rige FR-026.
 
 **Finalidad**
 
@@ -362,13 +386,20 @@ derivaciones no cambian.
 **Acceso a los datos (Principio IV, AC04)**
 
 - **FR-026**: El personal de un área DEBE acceder a los datos del administrado y a los documentos
-  de un expediente solo mientras su área tiene una derivación **vigente** sobre él. Mesa de Partes
-  conserva el acceso de la 002. Toda consulta del detalle y toda descarga se registran.
+  de un expediente solo mientras su área tiene una derivación **vigente** sobre él. Toda consulta
+  del detalle y toda descarga se registran.
+
+  Mesa de Partes es la excepción: para orientar al administrado (HU15) y reimprimir el cargo (002)
+  ve **siempre** los datos del expediente, incluidos los del administrado, y su recorrido. Sus
+  documentos, en cambio, solo los ve y descarga mientras el expediente está por derivar o tiene
+  una devolución vigente dirigida a Mesa de Partes. Esto restringe, para los expedientes ya
+  derivados, el acceso a documentos que daba la 002.
 
   Cuando la derivación del área se cierra (la devolvió o la pasó a otra) y no tiene otra vigente
   sobre el expediente, solo ve el registro de su propia actuación: el código, las fechas, el
   origen, el destino, la finalidad, el motivo o las indicaciones y el estado. No ve documentos
-  (tampoco el de derivación) ni datos del administrado.
+  (tampoco el de derivación) ni datos del administrado. Además, en su vista de enviados (FR-031)
+  sigue el estado actual de las derivaciones que hizo.
 
 - **FR-027**: Quien puede abrir un expediente DEBE ver su recorrido: cada derivación con origen,
   destino, responsable, fecha y hora, finalidad, indicaciones o motivo y estado.
@@ -377,7 +408,7 @@ derivaciones no cambian.
 
 - **FR-028**: Cada una de estas actuaciones DEBE registrar un evento con actor, rol, área, fecha y
   hora, tipo y motivo, en la misma operación que la produce:
-  - cada derivación (una por destino);
+  - cada derivación (una por destino) y, si corresponde, la revisión que la acompaña (FR-032);
   - cada confirmación de recepción;
   - cada devolución;
   - cada documento de derivación incorporado;
@@ -418,6 +449,8 @@ No se proponen estados de atención (atendida, respondida) ni de archivo: perten
 - **Documento de derivación**: archivo opcional que acompaña a una derivación. Inmutable, con
   huella, como los documentos del expediente.
 - **Bandeja de área**: la vista de las derivaciones dirigidas a un área. No es un registro aparte.
+- **Enviados del área**: la vista de las derivaciones que hizo un área, con su estado actual. No
+  es un registro aparte.
 - **Expediente** *(de 002)* y **Área**, **Usuario**, **Condiciones del tipo de trámite** y
   **Evento** *(de 001)*.
 
@@ -438,7 +471,8 @@ Las metas de tiempo son del proyecto para validar AC01 y AC05, no requisitos del
 - **SC-005**: El 100 % de las derivaciones, recepciones y devoluciones tiene su evento en el
   historial (AC03).
 - **SC-006**: En las pruebas, 0 accesos de un área a documentos o datos del administrado de
-  expedientes sobre los que no tiene una derivación vigente (AC04).
+  expedientes sobre los que no tiene una derivación vigente, y 0 descargas de Mesa de Partes de
+  documentos de expedientes ya derivados sin una devolución vigente dirigida a ella (AC04).
 - **SC-007**: En las pruebas de acciones simultáneas, 0 registros duplicados o contradictorios.
 - **SC-008**: Con 30 usuarios a la vez, el 95 % de las respuestas de bandeja, derivación,
   recepción y devolución llega en 2 segundos o menos y sin errores (AC01, AC06).
