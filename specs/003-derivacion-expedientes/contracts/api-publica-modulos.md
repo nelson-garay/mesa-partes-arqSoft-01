@@ -41,7 +41,7 @@ Solo lectura y sin dependencias de otros módulos, así que puede crearse **ante
 |---|---|---|
 | `tieneDerivacionVigente(expedienteId, areaId)` | `Promise<boolean>` | Recepción: descarga de Mesa de Partes con una devolución vigente (research D6) |
 | `accesoDeArea(expedienteId, areaId)` | `Promise<Acceso>` = `{ datos: boolean; documentos: boolean; voucher: boolean; motivo: 'DERIVACION_VIGENTE' \| 'SIN_DERIVACION_VIGENTE' }`. `voucher` solo es verdadero con una derivación vigente de ATENCION (research D5) | Rutas de Derivación. Las usarán la 004 y la 005 |
-| `contarVigentesDeArea(areaId)` | `Promise<number>`: derivaciones vigentes con esa área como destino | Administración, por su puerto `DerivacionesVigentesDeArea` (research D16) |
+| `contarPendientesDeAccion(areaId)` | `Promise<number>`: derivaciones que requieren acción (PENDIENTE_RECEPCION de cualquier finalidad, o RECIBIDA de ATENCION) con esa área como destino. Una de conocimiento ya RECIBIDA no cuenta, aunque siga vigente para el acceso (research D16, **[PENDIENTE]** de validación) | Administración, por su puerto `DerivacionesPendientesDeArea` (research D16) |
 
 Se ejecuta en la transacción abierta si la hay (UoW, ADR-011) y si no, con el pool.
 
@@ -121,10 +121,10 @@ funcionalidad 002"):
 
 **Regla de 001 que se amplía (confirmada el 2026-12-08, ADR-015 aprobada)**: al desactivar un
 área, `CambiarEstadoAreaUseCase`, con el área ya bloqueada `FOR UPDATE`, cuenta además sus
-derivaciones vigentes por el puerto `DerivacionesVigentesDeArea.contar(areaId)`. Si tiene alguna,
-responde 409 `AREA_EN_USO` con `derivacionesVigentes` y no la desactiva, como FR-020 de 001.
+derivaciones que requieren acción por el puerto `DerivacionesPendientesDeArea.contar(areaId)`. Si tiene alguna,
+responde 409 `AREA_EN_USO` con `derivacionesPendientes` y no la desactiva, como FR-020 de 001.
 Administración no importa Derivación: `aplicacion.ts` conecta el puerto con
-`ConsultaAcceso.contarVigentesDeArea`. Los scripts `crear-admin-inicial` y `sembrar-perf`, que
+`ConsultaAcceso.contarPendientesDeAccion`. Los scripts `crear-admin-inicial` y `sembrar-perf`, que
 también construyen Administración, reciben la consulta real (`crearConsultaAcceso(pool)`).
 
 ## Cambios en Historial — `src/modules/historial/index.ts`
@@ -139,7 +139,7 @@ sin `CHECK` de valores.
 ```ts
 const acceso = crearConsultaAcceso(pool);                      // ADR-015: solo necesita el pool
 const historial = crearModuloHistorial(…);
-const administracion = crearModuloAdministracion({ …, derivacionesVigentes: acceso });
+const administracion = crearModuloAdministracion({ …, derivacionesPendientes: { contar: (areaId) => acceso.contarPendientesDeAccion(areaId) } });
 const recepcion = await crearModuloRecepcion({ …, accesoDocumentos: acceso });
 const derivacion = crearModuloDerivacion({
   pool, uow, historial, acceso,

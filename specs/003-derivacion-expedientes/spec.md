@@ -121,7 +121,7 @@ de otra área no ve ninguno.
    trámite o la clase del documento, el nombre del administrado, el área de origen, la fecha y la
    hora, la finalidad, el estado y si es una devolución.
 2. **Dada** una derivación pendiente, **cuando** el usuario la abre, **entonces** ve las
-   indicaciones, los datos del expediente y sus documentos (incluido el voucher, si lo hay), puede
+   indicaciones, los datos del expediente y sus documentos (incluido el voucher, si la derivación es para atención), puede
    descargarlos y el historial registra la consulta y cada descarga.
 3. **Dada** una derivación pendiente, **cuando** el personal del área destino confirma la
    recepción, **entonces** queda recibida con quién la confirmó, la fecha y la hora del servidor.
@@ -247,7 +247,9 @@ derivaciones no cambian.
   confirmar la recepción *(propuesta: advertir, no impedir)*.
 - **Devolver a un área que se desactivó después de derivar**: la devolución no se permite y el
   sistema lo explica; el área puede confirmar la recepción y derivar a otra *(confirmada el
-  2026-12-08)*.
+  2026-12-08)*. Si la derivación es de **conocimiento** y el área no puede derivar (FR-016), queda
+  RECIBIDA sin más acción: no impide desactivar el área destino y conserva el acceso (FR-026).
+  **[PENDIENTE]** de validación con el instituto.
 - **El usuario cambia de área o se desactiva**: sus permisos son los vigentes; sus actuaciones
   anteriores conservan el rol y el área que tenía (FR-013 de 001). La derivación sigue
   perteneciendo al área, no a la persona.
@@ -509,8 +511,10 @@ Los valores *configurables* son iniciales y quedan **pendientes de validación p
 - **Documento de derivación**: es opcional; las indicaciones en texto son obligatorias.
 - **Derivación múltiple**: el operador puede usar las mismas indicaciones para todos los destinos
   o ajustarlas en cada uno.
-- **Desactivar áreas** *(confirmada el 2026-12-08)*: un área con derivaciones vigentes no se
-  puede desactivar, como extensión de FR-020 de 001.
+- **Desactivar áreas** *(confirmada el 2026-12-08)*: un área con derivaciones que requieren
+  acción (pendientes de recepción, o de atención recibidas) no se puede desactivar, como extensión
+  de FR-020 de 001. Una derivación de conocimiento ya recibida no lo impide, pero sigue vigente
+  para el acceso (FR-026). **[PENDIENTE]** de validación con el instituto.
 - **Voucher**: la 003 solo lo deja visible al área de atención; la conformidad se registra al
   atender (005) y, si no es conforme, se observa (004). Un área cuya única derivación vigente es
   de conocimiento no ve ni descarga el voucher (research D5).

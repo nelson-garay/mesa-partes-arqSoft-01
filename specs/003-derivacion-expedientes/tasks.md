@@ -42,9 +42,9 @@ se puede recortar** si falta tiempo.
 **Propósito**: dejar los documentos coherentes con las decisiones confirmadas, y la configuración y
 el contrato listos.
 
-- [ ] T001a Reescribir el **escenario 23** porque, con la regla confirmada, no se puede desactivar un área con derivaciones vigentes: (a) desactivar Secretaría con E1 vigente responde 409 `AREA_EN_USO` con `derivacionesVigentes`; (b) un área que ya derivó todo lo suyo, sin usuarios ni tipos activos, se desactiva, y la devolución hacia ella responde 409 `AREA_INACTIVA`. Agregar un escenario del voucher: un área de conocimiento no lo ve y su descarga responde 403 `VOUCHER_SOLO_ATENCION` (research D5). El escenario 8 (área sin personal) sigue como propuesta, en `specs/003-derivacion-expedientes/quickstart.md`
-- [ ] T001b Marcar RN-03 como confirmada y RN-04 como **pospuesta a la 005** (en la 003 ningún expediente está archivado), quitar "como propuesta" del párrafo de ADR-015 y agregar la regla del voucher (research D5) a RN-06, en `docs/03-diseño-de-software/diseño-interno-de-modulos.md`
-- [ ] T001c Quitar "*(Propuesta)*" de la relación Administración → Derivación y comprobar que `docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md` ya muestra ADR-015 como aprobada, en `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md`
+- [ ] T001a Reescribir el **escenario 23** porque, con la regla confirmada, no se puede desactivar un área con derivaciones que requieren acción: (a) desactivar Secretaría con E1 pendiente o de atención recibida responde 409 `AREA_EN_USO` con `derivacionesPendientes`; (b) un área con solo una derivación de conocimiento RECIBIDA sí se desactiva y conserva el acceso a ese expediente (**[PENDIENTE]** de validación); (c) un área que ya derivó todo lo suyo, sin usuarios ni tipos activos, se desactiva, y la devolución hacia ella responde 409 `AREA_INACTIVA`. Agregar el escenario del voucher como **QS-25**: un área de conocimiento no lo ve y su descarga responde 403 `VOUCHER_SOLO_ATENCION` (research D5). El escenario 8 (área sin personal) sigue como propuesta, en `specs/003-derivacion-expedientes/quickstart.md`
+- [ ] T001b Marcar RN-03 como confirmada y RN-04 como **pospuesta a la 005** (en la 003 ningún expediente está archivado), en el párrafo de ADR-015 quitar "como propuesta" y renombrar el puerto a `DerivacionesPendientesDeArea` (cuenta solo las derivaciones que requieren acción, research D16), y agregar la regla del voucher (research D5) a RN-06, en `docs/03-diseño-de-software/diseño-interno-de-modulos.md`
+- [ ] T001c Quitar "*(Propuesta)*" de la relación Administración → Derivación, decir que pregunta cuántas derivaciones **que requieren acción** tiene el área (research D16) y comprobar que `docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md` ya muestra ADR-015 como aprobada, en `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md`
 - [ ] T002 [P] Agregar las cinco variables `DERIVACION_*` de D8 con sus valores iniciales y el comentario `# Valor inicial PENDIENTE DE VALIDACIÓN por el instituto` en `.env.example`
 - [ ] T003 [P] Pasar las cinco variables `DERIVACION_*` al backend con la forma `${VAR:-valor}`, sin servicios ni secretos nuevos, en `docker-compose.yml`
 - [ ] T004 [P] Fusionar las 12 rutas `/derivacion/*` y sus esquemas de `specs/003-derivacion-expedientes/contracts/openapi.yaml` en `backend/openapi/openapi.yaml`, sin cambiar todavía las rutas de la 002 (eso es T052)
@@ -62,34 +62,34 @@ el contrato listos.
 - [ ] T006 [P] Prueba unitaria: el catálogo `ACCIONES` contiene las cuatro acciones nuevas de D12, en `backend/tests/unit/historial/catalogos-derivacion.test.ts`
 - [ ] T007 [P] Casos nuevos de la migración 008 (archivo de la 002): `derivado_en` y `derivado_por` pasan de NULL a un valor una sola vez; se fijan juntas (`data-model.md › expediente.derivado_por`); cualquier otra columna sigue protegida; existe el índice `expediente_por_derivar`, en `backend/tests/integration/migraciones-recepcion.test.ts`
 - [ ] T008 [P] Prueba de la migración 009 con el rol `app_mesa_partes`: `CHECK` de tipo, finalidad, estado, origen distinto del destino y coherencia entre estado y columnas; `UNIQUE` de idempotencia, `devuelve_id`, (`operacion_id`, `area_destino_id`) y documento; `UPDATE` de `indicaciones`, `DELETE`, `TRUNCATE` y las transiciones no válidas fallan; las válidas pasan; ninguna escritura fuera de las columnas de estado (FR-029: una funcionalidad posterior no puede alterar los registros); existen los seis índices, en `backend/tests/integration/derivacion/migracion.test.ts`
-- [ ] T009 [P] Casos nuevos de la 001: con `derivacionesVigentes > 0` el área no se desactiva e informa la cantidad (solo números). Agregar `derivacionesVigentes: 0` a los `UsoArea` existentes y un puerto en memoria a los dobles de `CambiarEstadoAreaUseCase`, en `backend/tests/unit/administracion/area.test.ts`
-- [ ] T010 [P] Casos nuevos de la 001: un área con una derivación vigente (insertada por SQL) responde 409 `AREA_EN_USO` y, cerrada la derivación, se desactiva, en `backend/tests/integration/administracion/areas.test.ts`
-- [ ] T011 [P] Caso nuevo de la 001: el 409 de `PUT /areas/{id}/estado` valida contra el contrato con `derivacionesVigentes`, en `backend/tests/contract/areas.contract.test.ts`
-- [ ] T012 [P] Prueba de integración de `crearConsultaAcceso`: `accesoDeArea` (incluido `voucher`: verdadero solo con una vigente de ATENCION, falso con solo CONOCIMIENTO, research D5), `tieneDerivacionVigente` y `contarVigentesDeArea` con derivaciones PENDIENTE_RECEPCION, RECIBIDA, DEVUELTA, DERIVADA y sin derivación; usa la transacción abierta si la hay, en `backend/tests/integration/derivacion/consulta-acceso.test.ts`
+- [ ] T009 [P] Casos nuevos de la 001: con `derivacionesPendientes > 0` el área no se desactiva e informa la cantidad (solo números); con 0 se desactiva. Agregar `derivacionesPendientes: 0` a los `UsoArea` existentes y un puerto en memoria a los dobles de `CambiarEstadoAreaUseCase`, en `backend/tests/unit/administracion/area.test.ts`
+- [ ] T010 [P] Casos nuevos de la 001: un área con una derivación PENDIENTE_RECEPCION o RECIBIDA de ATENCION (insertada por SQL) responde 409 `AREA_EN_USO` y, cerrada la derivación, se desactiva; un área con solo una derivación de CONOCIMIENTO RECIBIDA se desactiva, en `backend/tests/integration/administracion/areas.test.ts`
+- [ ] T011 [P] Caso nuevo de la 001: el 409 de `PUT /areas/{id}/estado` valida contra el contrato con `derivacionesPendientes`, en `backend/tests/contract/areas.contract.test.ts`
+- [ ] T012 [P] Prueba de integración de `crearConsultaAcceso`: `accesoDeArea` (incluido `voucher`: verdadero solo con una vigente de ATENCION, falso con solo CONOCIMIENTO, research D5), `tieneDerivacionVigente` y `contarPendientesDeAccion` (cuenta PENDIENTE_RECEPCION de cualquier finalidad y RECIBIDA de ATENCION; no cuenta CONOCIMIENTO RECIBIDA, que sí da acceso) con derivaciones PENDIENTE_RECEPCION, RECIBIDA, DEVUELTA, DERIVADA y sin derivación; usa la transacción abierta si la hay, en `backend/tests/integration/derivacion/consulta-acceso.test.ts`
 
 ### Implementación de la base común
 
 - [ ] T013 [P] Agregar `ConfigDerivacion` (zod) y `config.derivacion` según D8 en `backend/src/shared/config.ts`
-- [ ] T014 [P] Agregar `DocumentosNoDisponiblesError` (403), `ExpedienteYaDerivadoError` (409) los errores 409 de la tabla "Reglas de validación" de `data-model.md` y el 403 `VOUCHER_SOLO_ATENCION` (research D5), con `estadoActual` en `DERIVACION_CAMBIO_ESTADO`, en `backend/src/shared/errores.ts`
+- [ ] T014 [P] Agregar `DocumentosNoDisponiblesError` (403), `ExpedienteYaDerivadoError` (409), los errores 409 de la tabla "Reglas de validación" de `data-model.md` y el 403 `VOUCHER_SOLO_ATENCION` (research D5), con `estadoActual` en `DERIVACION_CAMBIO_ESTADO`, en `backend/src/shared/errores.ts`
 - [ ] T015 [P] Agregar `EXPEDIENTE_DERIVADO`, `DERIVACION_RECIBIDA`, `DERIVACION_DEVUELTA` y `DOCUMENTO_DERIVACION_INCORPORADO` al catálogo (D12), en `backend/src/modules/historial/domain/evento.ts`
 - [ ] T016 [P] Crear la migración 008 con su reversión: `data-model.md › expediente.derivado_en` y `expediente.derivado_por`, el disparador reemplazado, el permiso por columna y el índice, en `backend/migrations/008_recepcion-derivado.sql`
-- [ ] T017 Crear la migración 009 con el esquema `derivacion`, permisos, disparadores e índices: `data-model.md › operacion.tipo`, `operacion.clave_idempotencia`, `derivacion.operacion_id`, `derivacion.expediente_id`, `derivacion.expediente_codigo`, `derivacion.area_origen_id`, `derivacion.area_destino_id`, `derivacion.responsable_id`, `derivacion.responsable_area_id`, `derivacion.indicaciones`, `derivacion.finalidad`, `derivacion.es_devolucion`, `derivacion.devuelve_id`, `derivacion.deriva_desde_id`, `derivacion.estado`, `derivacion.recibida_en`, `derivacion.recibida_por`, `derivacion.cerrada_en`, `derivacion.cerrada_por`, `derivacion.cerrada_por_derivacion_id`, `documento_derivacion.operacion_id`, `documento_derivacion.tipo_mime`, `documento_derivacion.tamano_bytes`, `documento_derivacion.sha256` y `documento_derivacion.ruta`, en `backend/migrations/009_derivacion.sql`
+- [ ] T017 Crear la migración 009 con el esquema `derivacion`, permisos, disparadores e índices: `data-model.md › operacion.tipo`, `operacion.clave_idempotencia`, `derivacion.operacion_id`, `derivacion.expediente_id`, `derivacion.expediente_codigo`, `derivacion.area_origen_id`, `derivacion.area_destino_id`, `derivacion.area_sugerida_id`, `derivacion.responsable_id`, `derivacion.responsable_area_id`, `derivacion.creada_en`, `derivacion.indicaciones`, `derivacion.finalidad`, `derivacion.es_devolucion`, `derivacion.devuelve_id`, `derivacion.deriva_desde_id`, `derivacion.estado`, `derivacion.recibida_en`, `derivacion.recibida_por`, `derivacion.cerrada_en`, `derivacion.cerrada_por`, `derivacion.cerrada_por_derivacion_id`, `documento_derivacion.operacion_id`, `documento_derivacion.tipo_mime`, `documento_derivacion.tamano_bytes`, `documento_derivacion.sha256` y `documento_derivacion.ruta`, en `backend/migrations/009_derivacion.sql`
 - [ ] T018 [P] Crear `EstadoDerivacion` (`data-model.md › derivacion.estado`) y `esVigente()` en `backend/src/modules/derivacion/domain/estado-derivacion.ts`
 - [ ] T019 [P] Crear `Finalidad` (`data-model.md › derivacion.finalidad`) en `backend/src/modules/derivacion/domain/finalidad.ts`
-- [ ] T020 [P] Crear los tipos `Acceso` (con `voucher`, research D5) y `ConsultaAcceso` (con `contarVigentesDeArea`) en `backend/src/modules/derivacion/domain/acceso.ts`
+- [ ] T020 [P] Crear los tipos `Acceso` (con `voucher`, research D5) y `ConsultaAcceso` (con `contarPendientesDeAccion`) en `backend/src/modules/derivacion/domain/acceso.ts`
 - [ ] T021 Implementar `crearConsultaAcceso(pool)` en `backend/src/modules/derivacion/infrastructure/postgres-consulta-acceso.ts`
 - [ ] T022 Crear el `index.ts` que exporta `crearConsultaAcceso` y sus tipos, en `backend/src/modules/derivacion/index.ts`
-- [ ] T023 [P] Crear el puerto `DerivacionesVigentesDeArea.contar(areaId)` en `backend/src/modules/administracion/domain/derivaciones-vigentes.port.ts`
-- [ ] T024 Agregar `derivacionesVigentes` a `UsoArea`, al rechazo de `desactivar()`, al mensaje y al detalle de `AREA_EN_USO`, en `backend/src/modules/administracion/domain/area.ts`
-- [ ] T025 Contar las derivaciones vigentes por el puerto, con el área ya bloqueada `FOR UPDATE` y en la misma transacción, en `backend/src/modules/administracion/application/cambiar-estado-area.use-case.ts`
-- [ ] T026 Recibir la dependencia **obligatoria** `derivacionesVigentes` (sin valor por defecto) en `backend/src/modules/administracion/administracion.module.ts`
-- [ ] T027 Crear `crearConsultaAcceso(pool)` antes de los módulos e inyectar el puerto en Administración (adaptar `contarVigentesDeArea` a `contar`) en `backend/src/aplicacion.ts`
+- [ ] T023 [P] Crear el puerto `DerivacionesPendientesDeArea.contar(areaId)` en `backend/src/modules/administracion/domain/derivaciones-pendientes.port.ts`
+- [ ] T024 Agregar `derivacionesPendientes` a `UsoArea`, al rechazo de `desactivar()`, al mensaje y al detalle de `AREA_EN_USO`, en `backend/src/modules/administracion/domain/area.ts`
+- [ ] T025 Contar por el puerto las derivaciones que requieren acción (PENDIENTE_RECEPCION de cualquier finalidad, o RECIBIDA de ATENCION; research D16, alcance **[PENDIENTE]** de validación), con el área ya bloqueada `FOR UPDATE` y en la misma transacción, en `backend/src/modules/administracion/application/cambiar-estado-area.use-case.ts`
+- [ ] T026 Recibir la dependencia **obligatoria** `derivacionesPendientes: DerivacionesPendientesDeArea` (sin valor por defecto; cuenta las derivaciones que requieren acción (PENDIENTE_RECEPCION de cualquier finalidad, o RECIBIDA de ATENCION; research D16, alcance **[PENDIENTE]** de validación)) en `backend/src/modules/administracion/administracion.module.ts`
+- [ ] T027 Crear `crearConsultaAcceso(pool)` antes de los módulos e inyectar el puerto en Administración (`contar` llama a `contarPendientesDeAccion`, que no cuenta las de conocimiento ya recibidas) en `backend/src/aplicacion.ts`
 - [ ] T169 Inyectar la consulta real `crearConsultaAcceso(pool)` (nunca un valor fijo de 0) al construir Administración en `backend/scripts/crear-admin-inicial.ts`
 - [ ] T170 Inyectar la consulta real `crearConsultaAcceso(pool)` (nunca un valor fijo de 0) al construir Administración en `backend/scripts/sembrar-usuarios-perf.ts`
 - [ ] T171 Pasar `crearConsultaAcceso(pool)` al construir Administración en `backend/tests/integration/administracion/crear-administrador-inicial.test.ts`
-- [ ] T028 [P] Agregar `derivacionesVigentes` al detalle del 409 `AREA_EN_USO` en `specs/001-base-administracion/contracts/openapi.yaml`
+- [ ] T028 [P] Agregar `derivacionesPendientes` al detalle del 409 `AREA_EN_USO` en `specs/001-base-administracion/contracts/openapi.yaml`
 - [ ] T029 [P] Hacer el mismo cambio en `backend/openapi/openapi.yaml`
-- [ ] T030 [P] Mostrar la cantidad de derivaciones vigentes en el mensaje de "área en uso" (si ya usa el texto del backend, no cambiar nada y anotarlo), en `frontend/src/paginas/areas/Lista.tsx`
+- [ ] T030 [P] Mostrar la cantidad de derivaciones que requieren acción en el mensaje de "área en uso" (si ya usa el texto del backend, no cambiar nada y anotarlo), en `frontend/src/paginas/areas/Lista.tsx`
 
 **Punto de control**: unitarias, `typecheck`, `lint` y `depcruise` (con `sin-ciclos`) en verde. Con
 Docker: migraciones 008 y 009, consulta de acceso y pruebas de áreas de la 001 en verde.
@@ -153,7 +153,7 @@ y el detalle de Recepción ya no ofrece descargar.
 - [ ] T068 [P] [US1] Implementar los adaptadores de Administración e Historial en `backend/src/modules/derivacion/infrastructure/administracion-areas.adapter.ts` y `historial.adapter.ts`
 - [ ] T069 [P] [US1] Implementar `PrepararDerivacionUseCase` (con `personalActivo` para el aviso, *propuesta, pendiente de validación*) en `backend/src/modules/derivacion/application/preparar-derivacion.use-case.ts`
 - [ ] T070 [P] [US1] Implementar la subida del documento en `backend/src/modules/derivacion/application/subir-documento-derivacion.use-case.ts`
-- [ ] T071 [US1] Implementar `DerivarExpedienteUseCase` del ingreso en una sola unidad de trabajo (D3), en `backend/src/modules/derivacion/application/derivar-expediente.use-case.ts` (y su `derivar-expediente.command.ts`)
+- [ ] T071 [US1] Implementar `DerivarExpedienteUseCase` del ingreso en una sola unidad de trabajo (D3), con `data-model.md › derivacion.area_sugerida_id` solo en el ingreso, en `backend/src/modules/derivacion/application/derivar-expediente.use-case.ts` (y su `derivar-expediente.command.ts`)
 - [ ] T072 [US1] Crear los esquemas HTTP de derivar (`data-model.md › derivacion.indicaciones`, `derivacion.finalidad`) en `backend/src/modules/derivacion/presentation/derivacion.schema.ts`
 - [ ] T073 [US1] Crear el controlador de preparación, derivar (`Idempotency-Key`) y adjuntos en `backend/src/modules/derivacion/presentation/derivacion.controller.ts`
 - [ ] T074 [US1] Crear las rutas con `requerirRol` en `backend/src/modules/derivacion/presentation/derivacion.routes.ts`
@@ -184,7 +184,7 @@ y el detalle de Recepción ya no ofrece descargar.
 
 **Prueba independiente**: tras derivar tres expedientes a un área (dos de atención, uno de
 conocimiento), su usuario los ve con etiqueta, abre uno, descarga y confirma; otra área no ve nada
-(QS-9 a QS-11 y QS-24). Usa las derivaciones de la US1.
+(QS-9 a QS-11, QS-24 y QS-25). Usa las derivaciones de la US1.
 
 ### Pruebas de la historia 2 (escribir primero; deben fallar)
 
@@ -216,7 +216,7 @@ conocimiento), su usuario los ve con etiqueta, abre uno, descarga y confirma; ot
 - [ ] T106 [US2] Crear el detalle de la derivación y del expediente para el área (el voucher solo aparece si la API lo entrega) en `frontend/src/paginas/derivacion/DetalleDerivacion.tsx`
 - [ ] T107 [US2] Agregar las rutas por rol en `frontend/src/rutas.tsx` y los accesos en `frontend/src/paginas/Inicio.tsx`
 
-**Punto de control**: QS-9 a QS-11 y QS-24, con la US1 sin regresiones.
+**Punto de control**: QS-9 a QS-11, QS-24 y QS-25, con la US1 sin regresiones.
 
 ---
 
@@ -275,7 +275,7 @@ QS-19 y QS-23). Usa las historias 1 y 2.
 - [ ] T131 [P] [US4] Unitarias de `DevolverDerivacionUseCase` (origen inactivo → `AREA_INACTIVA`, idempotencia) y de volver a derivar una devolución recibida (cierra como DERIVADA con cualquier finalidad; sugiere otra vez el área), en `backend/tests/unit/derivacion/devolver-derivacion.use-case.test.ts`
 - [ ] T132 [P] [US4] Contrato de la devolución (201, 200, 400, 403, 409, 428), en `backend/tests/contract/derivacion.contract.test.ts`
 - [ ] T133 [P] [US4] Integración (H4-E1 a E6): una sola operación, sin límite, el expediente no cambia, acceso del que devuelve cortado y del que recibe restablecido, Mesa de Partes descarga con devolución vigente, en `backend/tests/integration/derivacion/devolucion.test.ts`
-- [ ] T134 [P] [US4] Concurrencia (confirmar contra devolver; dos devoluciones) en `backend/tests/integration/derivacion/concurrencia.test.ts`
+- [ ] T134 [P] [US4] Concurrencia (confirmar contra devolver; dos devoluciones; desactivar el área de origen contra devolver hacia ella: nunca queda una devolución pendiente hacia un área desactivada) en `backend/tests/integration/derivacion/concurrencia.test.ts`
 - [ ] T135 [P] [US4] Atomicidad: un fallo del historial al devolver no deja cierre ni derivación nueva, en `backend/tests/integration/derivacion/atomicidad.test.ts`
 - [ ] T136 [P] [US4] Componentes: `DialogoDevolver` con motivo obligatorio y sin "Devolver" para Mesa de Partes, en `frontend/tests/devolver.test.tsx`
 - [ ] T137 [US4] E2E de H4: devolver, recibir en Mesa de Partes, descargar y volver a derivar, en `e2e/derivacion-devolucion.spec.ts`
@@ -340,12 +340,12 @@ y 4.
 - [ ] T160 [P] Contrastar componentes, relaciones y clases con el código en `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md`, `Nivel4-DiagramadeCodigo.md` y `docs/02-arquitectura-software/componentes-arquitectonicos.md`
 - [ ] T161 [P] Revisión de seguridad con evidencia por punto: acceso por expediente en cada ruta, denegaciones auditadas, CSRF, roles, inmutabilidad, documento de derivación, eventos y registros sin datos personales, `npm audit`; lo no comprobado queda `[ ]` con su motivo, en `specs/003-derivacion-expedientes/checklists/seguridad.md`
 - [ ] T162 Ejecutar `typecheck`, `lint`, `prettier --check`, `depcruise`, unitarias y componentes en `backend/`, `frontend/` y `e2e/`, y anotar los resultados en `specs/003-derivacion-expedientes/validacion.md`
-- [ ] T163 Registrar en `specs/003-derivacion-expedientes/validacion.md` cada escenario QS-1 a QS-24 y la regresión de la 002 (quickstart §4): cómo se comprobó (prueba que lo cubre o paso manual), resultado y lo pendiente
+- [ ] T163 Registrar en `specs/003-derivacion-expedientes/validacion.md` cada escenario QS-1 a QS-25 y la regresión de la 002 (quickstart §4): cómo se comprobó (prueba que lo cubre o paso manual), resultado y lo pendiente
 - [ ] T164 [P] Actualizar los criterios 2, 4, 5, 6 y 13 y el registro cronológico, solo con resultados realmente obtenidos, en `docs/05-evidencias/README.md`
 
 ### Tareas manuales (las hace el responsable)
 
-- [ ] T165 [MANUAL] Con Docker: ejecutar integración, contrato y E2E (o revisar la CI), levantar el sistema y recorrer QS-1 a QS-24; entregar los resultados para `specs/003-derivacion-expedientes/validacion.md`
+- [ ] T165 [MANUAL] Con Docker: ejecutar integración, contrato y E2E (o revisar la CI), levantar el sistema y recorrer QS-1 a QS-25; entregar los resultados para `specs/003-derivacion-expedientes/validacion.md`
 - [ ] T166 [MANUAL] Ejecutar k6 (la prueba de la 003 y las dos de la 002) y anotar p95 y errores en `specs/003-derivacion-expedientes/resultados-rendimiento.md`
 - [ ] T167 [MANUAL] SC-001 (10 derivaciones cronometradas) y SC-002 (prueba con personal de nivel básico), anotados en `specs/003-derivacion-expedientes/validacion.md`
 - [ ] T168 [MANUAL] **Regenerar fuera de Claude Code** los diagramas `img/clases-modulo-derivacion.drawio.svg`, `img/secuencia-derivar-expediente.drawio.svg` e `img/componentes-arquitectonicos.drawio.svg` según el texto de `docs/04-modelo-c4/`: cuatro estados, `Finalidad`, `PoliticaDerivacion`, `ConsultaAcceso`, bloqueo y revisión en la secuencia, devolución y los puertos inyectados desde Recepción y Administración
@@ -412,7 +412,7 @@ Implementación:     T049, T053–T056 (002)  y  T062, T063, T065 (dominio de de
 - Los IDs no se renumeran. T001 se dividió en T001a a T001c, y lo agregado tras la pasada 1 del
   análisis (`docs/05-evidencias/reportes/003-analyze-pasada-1.md`) va de T169 a T174, ubicado en
   la fase donde se ejecuta. Lo que agregue otra pasada va de T175 en adelante.
-- **Efecto a vigilar de la regla confirmada**: en la 003 una derivación de conocimiento RECIBIDA
-  solo se cierra devolviéndola (o derivando, si FR-016 está activo), y las de atención no se
-  "terminan" hasta la 005. Un área que recibió algo sigue contando como "en uso" hasta que lo
-  devuelva o lo derive.
+- **Desactivar áreas (research D16, [PENDIENTE] de validación)**: solo bloquean las derivaciones
+  que requieren acción (PENDIENTE_RECEPCION, o RECIBIDA de ATENCION). Una de conocimiento ya
+  recibida no bloquea, pero sigue vigente para el acceso (FR-026). Las de atención recibidas siguen
+  bloqueando hasta que se devuelvan o se deriven; en la 005 se cerrarán al responder.

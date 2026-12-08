@@ -188,7 +188,7 @@ archivado, así que no hay regla ni campo que lo represente.
 | Subir, confirmar y leer el documento de derivación | Recepción | `archivos.*` (research D9) |
 | Áreas activas con la cantidad de personal activo; existencia de un área; bloqueo `FOR SHARE` de las áreas destino (D16) | Administración | `areas.listarActivas()`, `areas.existeActiva()`, `areas.bloquearActivas(areaIds)`, `usuarios.activosPorArea()` *(nuevos)* |
 | Registrar eventos | Historial | `registrarEvento` |
-| Regla de acceso por expediente y conteo de derivaciones vigentes de un área | (Derivación la ofrece a Recepción y a Administración) | `crearConsultaAcceso(pool)`: `accesoDeArea`, `tieneDerivacionVigente`, `contarVigentesDeArea` (ADR-015) |
+| Regla de acceso por expediente y conteo de las derivaciones de un área que requieren acción | (Derivación la ofrece a Recepción y a Administración) | `crearConsultaAcceso(pool)`: `accesoDeArea`, `tieneDerivacionVigente`, `contarPendientesDeAccion` (ADR-015) |
 
 ## Correspondencia con los requisitos
 

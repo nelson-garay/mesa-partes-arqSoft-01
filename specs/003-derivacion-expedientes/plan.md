@@ -103,7 +103,7 @@ Library (componentes), Playwright y k6, como en la 002.
 |---|---|---|---|
 | I. Trazabilidad total | Cada derivación (una por destino), recepción, devolución, documento incorporado, consulta, descarga y denegación genera su evento en la misma transacción (ADR-011, research D3 y D12). La revisión automática deja `INGRESO_REVISADO` (FR-032). Si el evento falla, nada se aplica | ✅ | ✅ |
 | II. Identidad del expediente | Derivar no altera el expediente: solo se fija una vez `derivado_en` (D1). El documento de derivación se guarda con `link`, 0440 y SHA-256, sin sobrescribir (ADR-012, D9) | ✅ | ✅ |
-| III. Especificación primero | Todo sale de la spec clarificada. Los nombres de estados, los plazos, los docentes, las 5 reglas configurables y la lista de áreas quedan **[PENDIENTE]**. FR-030 con `true` no se implementa porque no hay una regla definida (D8). RN-03, RN-04, no desactivar un área con derivaciones vigentes, no devolver a un área desactivada y la lista de documentos visible para Mesa de Partes están **confirmadas** por el responsable (2026-12-08, sección "Decisiones confirmadas"); el aviso de área sin personal sigue como propuesta | ✅ | ✅ |
+| III. Especificación primero | Todo sale de la spec clarificada. Los nombres de estados, los plazos, los docentes, las 5 reglas configurables y la lista de áreas quedan **[PENDIENTE]**. FR-030 con `true` no se implementa porque no hay una regla definida (D8). RN-03, RN-04, no desactivar un área con derivaciones que requieren acción (alcance **[PENDIENTE]** de validación), no devolver a un área desactivada y la lista de documentos visible para Mesa de Partes están **confirmadas** por el responsable (2026-12-08, sección "Decisiones confirmadas"); el aviso de área sin personal sigue como propuesta | ✅ | ✅ |
 | IV. Protección de datos y seguridad | Acceso por expediente y por área, calculado en cada petición (ADR-015, D5). Las derivaciones cerradas y los enviados no muestran datos del administrado (FR-026, FR-031). No se copian datos personales en `derivacion` (D7). Consultas, descargas y denegaciones auditadas. Mesa de Partes pierde la descarga de lo ya derivado (D6). Rutas con rol, CSRF y HTTPS | ✅ | ✅ |
 | V. Legalidad del procedimiento | Devolver es un acto interno entre áreas y no toca el ingreso. Mesa de Partes no puede devolver; solo vuelve a derivar (D10). Fechas y horas del servidor, no editables | ✅ | ✅ |
 | VI. Simplicidad operable | Sin contenedores ni dependencias nuevas. Las reglas se cambian con variables de entorno que TI ya conoce (D8). El bloqueo por expediente evita reintentos (D2) | ✅ | ✅ |
@@ -136,7 +136,7 @@ El responsable confirmó las cinco propuestas del plan. Dejan de ser propuestas 
 |---|---|---|
 | **RN-03**: no se deriva al área de origen | `CHECK (area_destino_id <> area_origen_id)` y validación en `PoliticaDerivacion` (409) | data-model, research D16 |
 | **RN-04**: no se deriva un expediente archivado | **Pospuesta a la 005**, donde nace el archivo. En la 003 ningún expediente está archivado: no se implementa ni se prueba, y no se agrega ningún campo reservado | research D16, FR-007 |
-| **No se desactiva un área con derivaciones vigentes** | Cambia la 001: `CambiarEstadoAreaUseCase` cuenta además las derivaciones vigentes del área por un puerto de Administración que `aplicacion.ts` conecta con Derivación (ampliación de ADR-015, sin ADR nueva). Derivar lee las áreas destino con `FOR SHARE` para no competir con la desactivación | research D16; sección "Impacto en la funcionalidad 001" |
+| **No se desactiva un área con derivaciones que requieren acción** (PENDIENTE_RECEPCION, o RECIBIDA de ATENCION; una de conocimiento ya recibida no bloquea, pero sigue dando acceso; **[PENDIENTE]** de validación con el instituto) | Cambia la 001: `CambiarEstadoAreaUseCase` cuenta además esas derivaciones del área por un puerto de Administración que `aplicacion.ts` conecta con Derivación (ampliación de ADR-015, sin ADR nueva). Derivar lee las áreas destino con `FOR SHARE` para no competir con la desactivación | research D16; sección "Impacto en la funcionalidad 001" |
 | **No se devuelve a un área desactivada** | 409 `AREA_INACTIVA`. Puede pasar porque el área de origen cierra su derivación como DERIVADA y ya no tiene vigentes; quien debía devolver deriva entonces a otra área | research D16 |
 | **La lista de documentos sigue visible para Mesa de Partes, sin descarga** | Se cierra el **[PENDIENTE de confirmar]** de research D6. El cargo reimpreso de la 002 no cambia | research D6 |
 
@@ -239,30 +239,30 @@ modifican: se ejecutan como regresión.
 
 ## Impacto en la funcionalidad 001
 
-Viene de la regla confirmada "no se desactiva un área con derivaciones vigentes" (research D16).
+Viene de la regla confirmada "no se desactiva un área con derivaciones que requieren acción" (research D16; el alcance es **[PENDIENTE]** de validación).
 **No se modifica la 001 en este plan**: los cambios pasan a `tasks.md` con su prueba.
 
 **Cómo se evita el ciclo**: Derivación ya importa `administracion/index.ts`. Administración **no
-importa** Derivación: declara su propio puerto `DerivacionesVigentesDeArea.contar(areaId)`, y
-`aplicacion.ts` lo conecta con `ConsultaAcceso.contarVigentesDeArea`, creada antes que los módulos
+importa** Derivación: declara su propio puerto `DerivacionesPendientesDeArea.contar(areaId)`, y
+`aplicacion.ts` lo conecta con `ConsultaAcceso.contarPendientesDeAccion`, creada antes que los módulos
 con `crearConsultaAcceso(pool)`. Es el mismo patrón de ADR-015, así que **se amplía ADR-015**
 (aprobada el 2026-12-08 con este alcance) en lugar de abrir una ADR nueva: Derivación es la única fuente de las
 derivaciones vigentes, y cada módulo que las necesita declara su puerto.
 
 | Archivo de la 001 | Cambio |
 |---|---|
-| `administracion/domain/derivaciones-vigentes.port.ts` | **Nuevo** puerto `DerivacionesVigentesDeArea` |
-| `administracion/domain/area.ts` | `UsoArea` agrega `derivacionesVigentes`; `desactivar()` también lo rechaza y lo incluye en el mensaje y en el detalle de `AREA_EN_USO` (solo cantidades, como FR-020 de 001) |
-| `administracion/application/cambiar-estado-area.use-case.ts` | Con el área ya bloqueada con `FOR UPDATE`, cuenta las derivaciones vigentes por el puerto, en la misma transacción |
-| `administracion/administracion.module.ts`, `index.ts` | Dependencia **obligatoria** `derivacionesVigentes`, sin valor por defecto, para que la regla no se pueda omitir. `ConsultaAreas` agrega una lectura de las áreas destino con `FOR SHARE` para la transacción de derivar |
+| `administracion/domain/derivaciones-pendientes.port.ts` | **Nuevo** puerto `DerivacionesPendientesDeArea` |
+| `administracion/domain/area.ts` | `UsoArea` agrega `derivacionesPendientes`; `desactivar()` también lo rechaza y lo incluye en el mensaje y en el detalle de `AREA_EN_USO` (solo cantidades, como FR-020 de 001) |
+| `administracion/application/cambiar-estado-area.use-case.ts` | Con el área ya bloqueada con `FOR UPDATE`, cuenta por el puerto las derivaciones que requieren acción (PENDIENTE_RECEPCION de cualquier finalidad, o RECIBIDA de ATENCION), en la misma transacción |
+| `administracion/administracion.module.ts`, `index.ts` | Dependencia **obligatoria** `derivacionesPendientes`, sin valor por defecto, para que la regla no se pueda omitir. `ConsultaAreas` agrega una lectura de las áreas destino con `FOR SHARE` para la transacción de derivar |
 | `backend/src/aplicacion.ts` | Inyecta el puerto; `crearConsultaAcceso(pool)` ya existe antes de crear Administración |
-| `specs/001-…/contracts` y `backend/openapi/openapi.yaml` | El 409 `AREA_EN_USO` de `PUT /areas/{id}/estado` agrega `derivacionesVigentes` al detalle |
+| `specs/001-…/contracts` y `backend/openapi/openapi.yaml` | El 409 `AREA_EN_USO` de `PUT /areas/{id}/estado` agrega `derivacionesPendientes` al detalle |
 | `frontend` (página de áreas) | Muestra la nueva cantidad en el mensaje, si no lo toma ya del texto del backend |
 
 | Prueba de la 001 | Ajuste |
 |---|---|
-| `backend/tests/unit/administracion/area.test.ts` | Los objetos `UsoArea` agregan `derivacionesVigentes: 0` y los dobles de `CambiarEstadoAreaUseCase` reciben un puerto en memoria. **Casos nuevos**: con vigentes no se desactiva e informa la cantidad |
-| `backend/tests/integration/administracion/areas.test.ts` | **Casos nuevos**: un área con una derivación vigente responde 409 y, cerrada la derivación, se desactiva; la carrera entre desactivar y derivar deja un solo ganador (nunca un área desactivada con una derivación vigente) |
+| `backend/tests/unit/administracion/area.test.ts` | Los objetos `UsoArea` agregan `derivacionesPendientes: 0` y los dobles de `CambiarEstadoAreaUseCase` reciben un puerto en memoria. **Casos nuevos**: con derivaciones que requieren acción no se desactiva e informa la cantidad |
+| `backend/tests/integration/administracion/areas.test.ts` | **Casos nuevos**: un área con una derivación pendiente o de atención recibida responde 409 y, cerrada la derivación, se desactiva; con solo una de conocimiento RECIBIDA se desactiva; la carrera entre desactivar y derivar deja un solo ganador (nunca un área desactivada con una derivación vigente) |
 | `backend/tests/contract/areas.contract.test.ts` | El 409 se valida con el campo nuevo |
 | `e2e/gestion-areas.spec.ts` | Sin cambios; el caso con derivaciones es el escenario 23 de la 003 |
 
@@ -317,7 +317,7 @@ specs/003-derivacion-expedientes/
 │   │   │   ├── config.ts            # ConfigDerivacion (zod); arranque fallido si EXIGE_DOCUMENTOS_COMPLETOS=true
 │   │   │   └── errores.ts           # errores nuevos (403/409)
 │   │   └── modules/
-│   │       ├── administracion/      # + areas.listarActivas(), usuarios.activosPorArea(); puerto DerivacionesVigentesDeArea (confirmado, ADR-015 ampliada)
+│   │       ├── administracion/      # + areas.listarActivas(), usuarios.activosPorArea(); puerto DerivacionesPendientesDeArea (confirmado, ADR-015 ampliada)
 │   │       ├── historial/           # + 4 acciones en el catálogo
 │   │       ├── recepcion/           # cambios de la sección "Impacto en la funcionalidad 002"
 │   │       └── derivacion/          # NUEVO
@@ -410,7 +410,7 @@ ejecuta las 5 especificaciones nuevas.
 | El instituto pide FR-030 = sí | No se implementa sin una regla: el backend no arranca con `true` y explica por qué (research D8) |
 | Se interpreta "los documentos" de la clarificación B como también la lista | **Resuelto** (2026-12-08): la lista sigue visible y solo se restringe la descarga (research D6) |
 | Áreas con personal en varias sedes o docentes sin cuenta | Fuera del alcance: solo se deriva a áreas. Docentes **[PENDIENTE]** |
-| Un área se desactiva con derivaciones vigentes | **Confirmado**: Administración lo impide e informa cuántas hay, por un puerto y sin ciclo (ADR-015 ampliada). La carrera con derivar se resuelve con `FOR UPDATE` frente a `FOR SHARE` sobre el área (research D16) |
+| Un área se desactiva con derivaciones que requieren acción | **Confirmado** (alcance [PENDIENTE] de validación): Administración lo impide e informa cuántas hay, por un puerto y sin ciclo (ADR-015 ampliada). La carrera con derivar se resuelve con `FOR UPDATE` frente a `FOR SHARE` sobre el área (research D16) |
 
 ## Pendientes del instituto (no bloquean el plan)
 

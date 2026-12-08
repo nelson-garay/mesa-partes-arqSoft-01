@@ -457,7 +457,7 @@ entre ellas y sigue como propuesta.
 |---|---|---|
 | 1 | **RN-03**: el destino es distinto del área de origen | `CHECK` en `derivacion.derivacion` y validación en `PoliticaDerivacion` (409) |
 | 2 | **RN-04**: no se deriva un expediente archivado | **Pospuesta a la 005**, donde nace el archivo. En la 003 ningún expediente está archivado: no se implementa, no se prueba y no se agrega ningún campo reservado |
-| 3 | **No se desactiva un área con derivaciones vigentes** (como destino) | Ver abajo |
+| 3 | **No se desactiva un área con derivaciones que requieren acción** (como destino) | Ver abajo. Alcance decidido el 2026-12-08, **[PENDIENTE]** de validación con el instituto |
 | 4 | **No se devuelve a un área desactivada**: 409 `AREA_INACTIVA` | Complementa la regla 3. El área de origen pudo cerrar su derivación como DERIVADA y, sin derivaciones vigentes, desactivarse. Quien debía devolver deriva entonces a otra área |
 | 5 | **La lista de documentos sigue visible para Mesa de Partes; la descarga no** | D6, sin cambios de diseño |
 
@@ -467,9 +467,14 @@ entre ellas y sigue como propuesta.
   pero las derivaciones vigentes están en el esquema `derivacion`, y Derivación ya importa
   `administracion/index.ts`.
 - **Decisión: se amplía ADR-015, sin ADR nueva.**
-  - Administración declara su propio puerto `DerivacionesVigentesDeArea.contar(areaId)`.
-  - `aplicacion.ts` lo conecta con `ConsultaAcceso.contarVigentesDeArea(areaId)`, que lee el
-    índice parcial de derivaciones vigentes.
+  - Administración declara su propio puerto `DerivacionesPendientesDeArea.contar(areaId)`.
+  - `aplicacion.ts` lo conecta con `ConsultaAcceso.contarPendientesDeAccion(areaId)`, que lee el
+    índice parcial de derivaciones vigentes y cuenta solo las que **requieren acción**:
+    PENDIENTE_RECEPCION (de cualquier finalidad) y RECIBIDA de ATENCION.
+  - **Una derivación de conocimiento ya RECIBIDA no bloquea la desactivación**, pero sigue vigente
+    para el acceso (FR-026). Motivo: en la 003 no tiene un cierre propio (solo se devuelve, o se
+    deriva si FR-016 lo habilita), y bloquearía el área para siempre. **[PENDIENTE]** de validación
+    con el instituto.
   - La consulta ya se crea antes que los módulos con `crearConsultaAcceso(pool)`.
   - Es el mismo patrón de ADR-015, aprobada el 2026-12-08 con este alcance. Su alcance pasa de "regla de
     acceso por expediente" a "Derivación es la única fuente de las derivaciones vigentes, y cada
@@ -483,7 +488,7 @@ entre ellas y sigue como propuesta.
     primera: o la derivación encuentra el área desactivada (409), o la desactivación cuenta la
     derivación nueva (409 `AREA_EN_USO`).
 - **Efecto en la 001**: el puerto es una dependencia obligatoria de `CambiarEstadoAreaUseCase`,
-  `UsoArea` agrega `derivacionesVigentes`, y el 409 `AREA_EN_USO` agrega esa cantidad. Las pruebas
+  `UsoArea` agrega `derivacionesPendientes`, y el 409 `AREA_EN_USO` agrega esa cantidad. Las pruebas
   unitarias, de integración y de contrato de áreas se ajustan (detalle en el plan, "Impacto en la
   funcionalidad 001").
 
