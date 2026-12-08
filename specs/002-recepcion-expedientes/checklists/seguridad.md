@@ -8,8 +8,8 @@ Cada punto indica cómo se comprobó. `[x]` es un punto comprobado; `[ ]` es un 
 puntos (cabeceras, CSRF, `trust proxy`, cookie de sesión) siguen vigentes.
 
 > Esta revisión se hizo **sin ejecutar Docker en la máquina de desarrollo**: lo que exige el
-> sistema levantado (búsqueda en los registros de una corrida E2E, `gitleaks` local) queda
-> pendiente y se indica abajo.
+> sistema levantado (búsqueda en los registros de una corrida E2E) queda pendiente y se indica
+> abajo.
 
 ## Archivos recibidos
 
@@ -90,14 +90,14 @@ puntos (cabeceras, CSRF, `trust proxy`, cookie de sesión) siguen vigentes.
   comprueba) y, con `NODE_ENV=production` y `SMTP_SERVIDOR=mailpit`, el backend no arranca.
 - [x] **`gitleaks` en la CI.** Corre en cada push ([`ci.yml`](../../../.github/workflows/ci.yml),
   job "Búsqueda de secretos"); la CI de las fases 1 a 5 está en verde.
-- [ ] **`gitleaks` sobre los archivos de la fase 6.** *Pendiente*: el ejecutable no está en esta
-  máquina; se comprueba con el primer push de estos cambios (`perf/`, `docs/`, README).
+- [x] **`gitleaks` sobre los archivos de la fase 6.** En verde en la CI tras el commit de la fase 6 y
+  los posteriores (comprobado el 2026-12-08).
 - [x] **`npm audit --omit=dev --audit-level=high`, el umbral de la CI.** Frontend: 0
   vulnerabilidades. Backend: **0 altas o críticas**; 2 **moderadas** transitivas
   (`node-pg-migrate` → `glob` 13.0.7 → `minimatch` 10.2.6: denegación de servicio con patrones
-  glob y `ignore`). Solo corren al aplicar migraciones, con archivos del propio repositorio. No se
-  actualizaron para no cambiar versiones exactas sin probarlas; queda como **seguimiento** para
-  la próxima actualización de dependencias.
+  glob y `ignore`). Solo corren al aplicar migraciones, con archivos del propio repositorio, no en el
+  servidor en ejecución. No se actualizaron para no cambiar versiones exactas sin probarlas:
+  **riesgo aceptado**, con seguimiento en la próxima actualización de dependencias.
 
 ## Pendiente con el instituto
 

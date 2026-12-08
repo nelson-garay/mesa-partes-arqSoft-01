@@ -1,31 +1,31 @@
 # Validación final de la funcionalidad 002 (T115, T116, T121)
 
-**Fecha**: 2026-12-07 · **Estado global**: **EN CURSO.** Lo verificable sin levantar el sistema está
-comprobado y se indica abajo; lo que exige el sistema levantado con Docker, la CI de este último
-cambio o personas externas figura como **PENDIENTE**, con el motivo. No se da por validada la
-funcionalidad hasta cerrar esos puntos.
+**Fecha**: 2026-12-08 · **Estado global**: **EN CURSO.** La validación automática (T116) está en
+verde en la CI. El recorrido manual, las comprobaciones con el sistema levantado y lo que depende
+del instituto figuran como **PENDIENTE**, con el motivo. No se da por validada la funcionalidad
+hasta cerrar esos puntos.
 
 ## Suites
 
 | Suite | Resultado | Cuándo |
 |---|---|---|
-| Backend: tipos, lint y `dependency-cruiser` | Sin errores ni violaciones (216 módulos) | 2026-12-07, local |
-| Backend: unitarias | **367/367** (31 archivos) | 2026-12-07, local |
-| Frontend: tipos, lint y componentes | **95/95** (8 archivos) | 2026-12-07, local |
-| Backend: integración (PostgreSQL, Redis y Mailpit reales) | **251/251** (27 archivos) | última corrida completa de la fase 5, con Docker |
+| Backend: tipos, lint y `dependency-cruiser` | Sin errores ni violaciones (216 módulos) | 2026-12-07, local; en verde en la CI |
+| Backend: unitarias | **367/367** (31 archivos) | 2026-12-07, local; en verde en la CI |
+| Frontend: tipos, lint y componentes | **95/95** (8 archivos) | 2026-12-07, local; en verde en la CI |
+| Backend: integración (PostgreSQL, Redis y Mailpit reales) | **251/251** (27 archivos) | última corrida completa de la fase 5, con Docker; en verde en la CI |
 | Backend: contrato (contra `openapi.yaml`) | **55/55** (8 archivos) | ídem |
-| End-to-end (002 y 001) | **36** pruebas; tras corregir los operadores duplicados y el límite de inicio de sesión de las pruebas (ver evidencias), la corrida completa está **PENDIENTE** de repetirse | — |
+| End-to-end (002 y 001) | **36** pruebas en verde, ya corregidos los operadores duplicados y el límite de inicio de sesión de las pruebas (ver evidencias) | CI |
 | Rendimiento (k6) | SC-008 cumplido en el entorno de desarrollo (p95 194,19 ms y 820,27 ms, 0 % de errores); SC-007 cumplido (870 cargos, p95 11,17 s); **PENDIENTE** de repetir en el servidor del instituto ([resultados-rendimiento.md](resultados-rendimiento.md)) | 2026-12-07 |
 | Seguridad | Revisión hecha con puntos pendientes ([checklists/seguridad.md](checklists/seguridad.md)) | 2026-12-07 |
-| `gitleaks` y `npm audit` | `npm audit --omit=dev --audit-level=high`: 0 altas (backend: 2 moderadas transitivas, ver seguridad); `gitleaks`: **PENDIENTE** en el primer push de la fase 6 | 2026-12-07 |
-| CI en verde | **PENDIENTE**: la fase 6 todavía no se ha subido | — |
+| `gitleaks` y `npm audit` | `gitleaks`: en verde. `npm audit --omit=dev --audit-level=high`: 0 altas; backend: 2 moderadas en `node-pg-migrate` → `glob` → `minimatch` (herramienta de migraciones, no del servidor en ejecución), riesgo aceptado ([seguridad](checklists/seguridad.md)) | `gitleaks`: CI; `npm audit`: 2026-12-07 |
+| CI en verde | Sí, tras el commit de la fase 6 y los posteriores | 2026-12-08 |
 
 ## Los 23 escenarios del quickstart (T115)
 
 El recorrido manual de la [guía](quickstart.md) está **incompleto**. La tabla indica la **prueba
 automática** que cubre cada escenario (completa o parcialmente) y el estado de su comprobación a
 mano. La cobertura sale de leer el código de las pruebas; el resultado de cada suite está en
-"Suites" (la corrida E2E completa sigue pendiente). Abreviaturas: e2e, int. (integración), unit.
+"Suites". Abreviaturas: e2e, int. (integración), unit.
 (unitaria) y comp. (componentes del frontend).
 
 | # | Escenario | Cobertura | Prueba automática | Comprobación manual |
@@ -120,4 +120,4 @@ al primer intento.
 
 - Completar el recorrido de la guía: escenarios sin recorrer, verificaciones manuales pendientes
   (1, 3, 6, 8, 9, 22 y 23), sección 3 y capturas de las E2E.
-- Hacer la prueba de usabilidad; subir la fase 6 y confirmar la CI.
+- Hacer la prueba de usabilidad (T121), cuando el instituto fije la fecha.
