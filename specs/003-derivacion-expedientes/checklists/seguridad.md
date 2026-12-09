@@ -53,9 +53,14 @@ recibidos) siguen vigentes.
       rutas de derivación quedan cubiertas sin repetir la comprobación (lectura del código). El
       contrato envía el encabezado en sus peticiones (`CSRF` de
       `derivacion.contract.test.ts`).
-- [ ] **Un POST sin el encabezado de CSRF se rechaza en las rutas de derivación.** La regla es
-      global y la prueba de 001 la cubre, pero no hay una prueba **específica** de una ruta de
-      derivación sin el encabezado. Se propone añadirla (informe de análisis, severidad Baja).
+- [x] **Una escritura de derivación sin `X-Requested-With: mesa-partes` y `Origin` correcto se
+      rechaza (403 `CSRF_RECHAZADO`) y no llega al controlador.** unit.
+      [`csrf-rutas.test.ts`](../../../backend/tests/unit/derivacion/csrf-rutas.test.ts): monta la
+      protección con las rutas reales de `/derivacion/*` y comprueba las 4 rutas de escritura
+      (derivar, adjuntos, recepción, devolución) con 5 combinaciones de cabeceras incorrectas; en
+      verde. Nació **verde** (la protección ya existía); se comprobó que falla quitando el
+      middleware (20 de 23 pruebas en rojo). La versión contra Postgres, que además comprueba que no
+      se registra nada, está en `integration/derivacion/seguridad.test.ts` (**sin ejecutar**).
 - [x] **Los roles son los del personal; no hay ruta con rol del administrado.** Lectura de
       `derivacion.routes.ts`.
 
@@ -97,13 +102,24 @@ recibidos) siguen vigentes.
       administrado.** Lectura de [`derivar-expediente.use-case.ts`](../../../backend/src/modules/derivacion/application/derivar-expediente.use-case.ts):
       `derivacionId`, `operacionId`, áreas, finalidad, `huella`, `politica`;
       y de `descargar-documento-derivacion.use-case.ts` (`documentoId`, `ruta`, `faltante`).
-- [ ] **No hay una prueba que **afirme** que ningún evento contiene datos del administrado**
-      (quickstart §3). Se comprueba a mano con la consulta del §3 o se añade la prueba (informe de
-      análisis, severidad Baja).
-- [ ] **El motivo de la devolución y las indicaciones son texto libre del personal.** El motivo se
-      guarda en el evento (`detalle->>'motivo'`) por diseño (FR-028). Si el personal escribe datos
-      personales ahí, quedan en un historial inmutable. Es una decisión de política (¿se advierte
-      en la pantalla?); se anota para el instituto y no se resolvió.
+- [x] **Ningún evento de la 003 lleva datos del administrado.** unit.
+      [`eventos-sin-datos-personales.test.ts`](../../../backend/tests/unit/derivacion/eventos-sin-datos-personales.test.ts):
+      recorre derivar con documento, confirmar, devolver y un intento denegado, y exige claves de
+      una lista cerrada por acción, ningún texto libre salvo el motivo de la devolución y ningún dato
+      del administrado ni indicaciones; en verde (nació **verde**; se incluye una prueba que
+      comprueba que el chequeo detecta un evento que filtra datos). Contra Postgres:
+      `integration/derivacion/seguridad.test.ts` (**sin ejecutar**).
+- [x] **FR-008: derivar no altera lo presentado.** Prueba de integración
+      `seguridad.test.ts` (foto del expediente, del administrado y de los documentos antes y después
+      de las cuatro historias): escrita completa, **sin ejecutar** hasta T165.
+- [x] **El motivo de la devolución es texto libre y queda en el historial inmutable: riesgo
+      aceptado (2026-12-09).** El responsable decidió no cambiar el diseño (FR-028 exige guardar el
+      motivo). Mitigaciones: tiene límite de 2000 caracteres en el backend (esquema, entidad y
+      contrato) y en el formulario (`maxLength`, con prueba), y el diálogo de devolución avisa de
+      forma visible "No escriba datos personales: este texto queda en el historial." (con prueba de
+      componentes). **Riesgo residual**: el aviso no impide que alguien escriba datos personales,
+      que no podrían borrarse; se mitiga con la capacitación del personal (README, sección de
+      derivación). Las indicaciones de la derivación son también texto libre, no van al historial.
 - [x] **El registro de la aplicación (pino) no recibe datos del administrado de la 003.** El
       módulo no tiene un `logger` propio ni escribe con `logger.*` (búsqueda en
       `backend/src/modules/derivacion/`: 0 coincidencias). Los errores pasan por el manejador
@@ -113,13 +129,15 @@ recibidos) siguen vigentes.
 
 ## Dependencias
 
-- [x] **`npm audit`, 2026-12-09.** Frontend: 0 vulnerabilidades. E2E: 0. Backend: **2 moderadas**
-      (`minimatch`, aviso GHSA-c859-jr93-m5j4) y, en el informe completo, `glob` por herramientas
-      de pruebas y de migraciones; **0 altas** y 0 críticas, incluso con
-      `--omit=dev --audit-level=high` (el umbral de la CI). El arreglo automático cambia
-      `testcontainers` a una versión anterior con ruptura: **no se aplicó**.
-- [ ] **Decidir qué hacer con las 2 moderadas del backend.** Las mismas de la 002; ninguna entró
-      con la 003.
+- [x] **`npm audit`, 2026-12-09 (corregido).** Frontend: 0. E2E: 0. Backend: **24 moderadas, 0
+      altas, 0 críticas**: 22 son solo de desarrollo (`jest`, `testcontainers` y su cadena) y **2
+      son de producción** (`glob` y `minimatch`, por `node-pg-migrate`, que solo usa el comando
+      `npm run migrar`, no el servidor). **No son solo de desarrollo.** 0 altas también con
+      `--omit=dev --audit-level=high` (el umbral de la CI). El arreglo automático degrada
+      `testcontainers` con ruptura: **no se aplicó**. Una versión anterior de esta lista decía "2
+      moderadas" a secas: era un error de lectura.
+- [ ] **Decidir qué hacer con las 2 moderadas de producción** (`node-pg-migrate`): aceptarlas hasta
+      actualizar la herramienta, o actualizarla. Las mismas de la 002; ninguna entró con la 003.
 - [ ] **`gitleaks`** no se ejecutó en esta pasada; **PENDIENTE**.
 - [x] **Sin dependencias nuevas.** La 003 no añade paquetes al backend, el frontend ni `e2e/`
       (no se tocaron los `package.json` para ella).
@@ -138,4 +156,4 @@ recibidos) siguen vigentes.
 | Comprobados por lectura del código y pruebas en verde | los marcados `[x]` |
 | Con prueba escrita pero **sin ejecutar** (necesitan Docker) | acceso por expediente, auditoría de denegaciones, inmutabilidad, documento, concurrencia |
 | Sin prueba específica (se proponen) | CSRF en una ruta de derivación; eventos sin datos personales |
-| Decisión pendiente | texto libre del motivo; vulnerabilidades moderadas del backend |
+| Decisión pendiente | vulnerabilidades moderadas de producción del backend (`node-pg-migrate`) |

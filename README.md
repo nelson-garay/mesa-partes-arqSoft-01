@@ -152,6 +152,39 @@ docker compose up -d --build backend
   `AVISO_DATOS_VALIDADO=true` en `.env` y reconstruya el backend. Si el archivo falta, el backend
   no arranca y lo dice en el registro.
 
+### Derivación interna de expedientes
+
+Mesa de Partes deriva el expediente a un área; el área confirma la recepción en su bandeja y puede
+devolverlo con un motivo o derivarlo a otra. Las reglas de abajo son **valores iniciales sin validar
+por el instituto**: se cambian en `.env` y se aplican con `docker compose up -d`. Los valores
+iniciales ya están en `.env.example` y `docker-compose.yml`, así que no hace falta tocarlos para
+arrancar. La pregunta concreta de cada una está en
+[`003-pendientes-instituto.md`](docs/05-evidencias/reportes/003-pendientes-instituto.md).
+
+| Variable | Valor inicial | Qué controla |
+| --- | --- | --- |
+| `DERIVACION_CONOCIMIENTO_CONFIRMA` (*) | `true` | Si el área que recibe un expediente solo para conocimiento debe confirmar la recepción (FR-015). Con `false`, queda recibida desde el principio |
+| `DERIVACION_CONOCIMIENTO_DERIVA` (*) | `false` | Si esa misma área puede derivarlo a su vez (FR-016) |
+| `DERIVACION_ATENCION_SIMULTANEA` (*) | `false` | Si puede haber más de un área de atención a la vez (FR-017). **Sin efecto por ahora:** la derivación a varias áreas está diferida |
+| `DERIVACION_CLASES_COMUNICACION` (*) | `OFICIO,DOCUMENTO_EXTERNO` | Qué clases de documento se tratarán como comunicación para derivarlas a varias áreas (FR-024). **Sin efecto por ahora**, por lo mismo |
+| `DERIVACION_EXIGE_DOCUMENTOS_COMPLETOS` (*) | `false` | Si hay que tener todos los documentos para derivar (FR-030). **No ponga `true`: el backend no arranca**, y lo dice en el registro, porque la regla aún no está definida |
+
+- **Bandejas.** Cada área ve las derivaciones dirigidas a ella, por defecto las que esperan su
+  acción (por ejemplo, las pendientes de recepción). La
+  vista **Enviados** muestra lo que el área derivó y en qué estado está, sin datos del
+  administrado. El recorrido del expediente muestra cada derivación con quién actuó.
+- **Quién ve qué.** Un área solo accede a los datos y a los documentos de un expediente mientras
+  tiene una derivación vigente sobre él; al derivarlo o devolverlo pierde el acceso. Un área que
+  recibió el expediente solo para conocimiento no ve el voucher. El Administrador del sistema no
+  deriva ni recibe.
+- **Restricción de descarga de Mesa de Partes.** Una vez derivado un expediente, el operador de
+  Mesa de Partes sigue viendo sus datos, la lista de documentos y el recorrido, pero **no puede
+  descargar los documentos** hasta que el expediente le sea devuelto. Es intencional.
+- **Texto del motivo de la devolución.** Queda en el historial, que no se puede modificar. El
+  formulario avisa de no escribir datos personales; capacite al personal para respetarlo.
+- **Documentos adjuntos a una derivación.** Se guardan de solo lectura, con su huella, en el mismo
+  almacén que los de Recepción, y entran en la verificación semanal (`DOCUMENTOS_VERIFICACION_CRON`).
+
 ### Valores pendientes de validación por el instituto
 
 Todos son valores iniciales razonables, **no decididos por el instituto**. Cada uno se cambia

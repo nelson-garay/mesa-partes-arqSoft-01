@@ -21,26 +21,38 @@ funcionalidad hasta cerrarlo.
 | Backend: `prettier --check` | Todo con el formato del proyecto | 2026-12-09, local (Claude) |
 | Backend: `typecheck` | Sin errores | 2026-12-09, local (Claude) |
 | Backend: `depcruise` | Sin violaciones (264 módulos, 1096 dependencias); incluye `sin-ciclos` y `modulos-por-index` | 2026-12-09, local (Claude) |
-| Backend: unitarias | **614/614** (47 archivos) | 2026-12-09, local (Claude) |
+| Backend: unitarias | **643/643** (49 archivos; 614 en la primera pasada y 29 nuevas de seguridad: CSRF y eventos sin datos personales) | 2026-12-09, local (Claude) |
 | Frontend: `lint`, `prettier --check` y `typecheck` | Sin errores | 2026-12-09, local (Claude) |
-| Frontend: componentes | **153/153** (13 archivos) | 2026-12-09, local (Claude) |
+| Frontend: componentes | **155/155** (13 archivos; 153 en la primera pasada y 2 nuevas del diálogo de devolución) | 2026-12-09, local (Claude) |
 | E2E: `prettier --check` y `typecheck` (sin `lint`, que `e2e/` no tiene) | Sin errores | 2026-12-09, local (Claude) |
 | Backend: integración (PostgreSQL, Redis y Mailpit reales) | **Sin ejecutar** por Claude (necesita Docker). **Resultado no recibido**: **PENDIENTE** (T165) | — |
 | Backend: contrato (contra `openapi.yaml`) | **Sin ejecutar**; resultado no recibido: **PENDIENTE** (T165) | — |
 | End-to-end (Playwright, 001, 002 y 003) | **Sin ejecutar**; resultado no recibido: **PENDIENTE** (T165). Revisar también la CI | — |
 | Rendimiento (k6), SC-008 de la 003 | **Cumplido en el entorno de desarrollo, preliminar** (ver [resultados-rendimiento.md](resultados-rendimiento.md)). **PENDIENTE** repetir en el servidor del instituto | medido por el desarrollador; registrado el 2026-12-09 |
 | Rendimiento (k6) de la 001 y la 002 con el flujo nuevo | **PENDIENTE** de repetir (T166): la 003 cambió rutas de la 002 | — |
-| `npm audit` | Frontend: 0. E2E: 0. Backend: 2 moderadas (`minimatch`, ver más abajo), **0 altas**, también con `--omit=dev --audit-level=high`, el umbral de la CI | 2026-12-09, local (Claude) |
+| `npm audit` | Frontend: 0. E2E: 0. Backend: **24 moderadas** (22 solo de desarrollo; **2 de producción** en `node-pg-migrate`, ver más abajo), **0 altas**, también con `--omit=dev --audit-level=high`, el umbral de la CI | 2026-12-09, local (Claude) |
 | `gitleaks` | No ejecutado en esta pasada | — |
 | CI en verde con la 003 | **PENDIENTE** de comprobar | — |
 | Seguridad | Revisión con puntos pendientes: [checklists/seguridad.md](checklists/seguridad.md) | 2026-12-09 |
 
-**`npm audit` del backend.** Las dos moderadas son `minimatch` (aviso GHSA-c859-jr93-m5j4) y,
-detrás de él, `glob` (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g). El informe
-completo las alcanza por herramientas de pruebas (`jest`, `testcontainers`) y por la herramienta
-de migraciones; con `--omit=dev` queda solo `minimatch`. Ninguna es de la 003 ni una dependencia
-nueva de esta funcionalidad. El arreglo propuesto por `npm` (`audit fix --force`) cambia
-`testcontainers` a una versión anterior con ruptura: **no se aplicó**; se anota para decidir.
+**`npm audit` del backend (corregido el 2026-12-09).** Una versión anterior de este informe decía
+"2 moderadas": era incorrecto, porque se leyó el final de un informe más largo. Lo correcto:
+
+| Alcance | Resultado | De dónde vienen |
+|---|---|---|
+| Todo el árbol (`npm audit`) | **24 moderadas**, 0 altas, 0 críticas | 22 son **solo de desarrollo y pruebas** (`jest` y sus paquetes, `testcontainers`, `archiver`, `babel-plugin-istanbul`, `test-exclude`) y 2 son de producción |
+| Solo producción (`npm audit --omit=dev`) | **2 moderadas** (`glob` y `minimatch`), 0 altas | `node-pg-migrate@9.0.0` → `glob@13.0.7` → `minimatch@10.2.6` |
+
+**Respuesta a "¿son solo de desarrollo?": no.** Las 22 de `jest` y `testcontainers` sí lo son, pero
+las 2 de `minimatch` y `glob` están en una dependencia de **producción** (`node-pg-migrate` figura en
+`dependencies` y `npm ci --omit=dev` la instala en la imagen). Aun así, el servidor HTTP no la usa:
+solo la importa `src/shared/db/migraciones.ts`, que carga únicamente el comando `npm run migrar`
+(`scripts/migrar.ts`). Los avisos son de denegación de servicio por patrones de globs
+(GHSA-c859-jr93-m5j4 y los de `glob`), y la herramienta de migraciones solo lee los archivos de
+`migrations/` que escribe el equipo, no datos de usuarios. Riesgo bajo, pero **no se puede decir que
+sea solo de desarrollo**. Ninguna es de la 003 ni una dependencia nueva. El arreglo que propone
+`npm` (`audit fix --force`) degrada `testcontainers` con ruptura: **no se aplicó**. Decisión
+pendiente: aceptarlo hasta actualizar `node-pg-migrate`, o actualizarlo.
 
 ## Requisitos funcionales (FR) y resultados medibles (SC)
 
@@ -58,7 +70,7 @@ ejecutar** (T165).
 | FR-005 (documento de la derivación) | Cubierto | int. `documento-derivacion` (solo lectura, huella, ligado a la operación, atomicidad, adjunto ajeno 409); cont. `POST /derivacion/adjuntos`; unit. `derivar-expediente.use-case` | — |
 | FR-006 (inmutabilidad) | Cubierto | int. `migracion`: "la aplicación no cambia ninguna columna fuera de las de estado, ni borra", "tampoco el dueño: los disparadores lo impiden"; unit. `derivacion` (las operaciones devuelven instancias nuevas) | Comprobación manual del quickstart §3 (PENDIENTE) |
 | FR-007 (destino activo y distinto) | Cubierto | int. `derivar-ingreso`: "un área desactivada no se sugiere ni se acepta", "no se deriva al área de origen"; `derivar-area`: "H3-E4 y H3-E5"; `migracion`: "el destino es distinto del origen"; `concurrencia`: "desactivar un área y derivar hacia ella" | — |
-| FR-008 (no altera lo presentado) | Parcial | Disparadores de la tabla de derivaciones y marca `derivado_en` fijada una vez (int. `migracion`, `derivar-ingreso`: "después ya no se puede derivar como ingreso"); la 002 no recibe ninguna ruta de modificación | No se identificó una prueba que compare los datos del expediente antes y después de derivar. Se propone añadirla (ver el informe de análisis, hallazgo de severidad Baja) |
+| FR-008 (no altera lo presentado) | Cubierto (sin ejecutar) | int. `seguridad`: "el expediente, el administrado y los documentos quedan idénticos tras todo el ciclo" y "lo único que Derivación fija… es la marca de revisado y de derivado"; disparadores y `derivado_en` fijada una vez (`migracion`, `derivar-ingreso`) | Corrida de `seguridad.test.ts` (T165) |
 | FR-009 (bandeja por área) | Cubierto | int. `bandeja`: "cada área ve solo lo suyo, en orden y con su etiqueta", "las consultas de la bandeja usan los índices de D7"; comp. `bandeja-area.test.tsx`; e2e `derivacion-bandeja` | — |
 | FR-010 (vista por defecto: lo pendiente) | Cubierto | int. `bandeja`: "…la vista por defecto es lo pendiente", "filtros por estado, finalidad y fecha…"; `devolucion`: "FR-010: una devolución recibida de conocimiento sigue en la bandeja…" | — |
 | FR-011 (confirmar la recepción) | Cubierto | int. `acceso`: "confirmar la recepción guarda quién y cuándo, con su evento"; `concurrencia`: "dos confirmaciones simultáneas"; e2e `derivacion-bandeja` (QS-9 a QS-11); unit. `recepcion-y-bandeja.use-cases` | — |
@@ -73,8 +85,8 @@ ejecutar** (T165).
 | FR-020 (motivo obligatorio) | Cubierto | int. `devolucion`: "H4-E2: sin motivo, o con uno en blanco, no se acepta y no queda nada"; cont. historia 4 | — |
 | FR-021 (una sola operación) | Cubierto | int. `atomicidad`: "un fallo del historial al devolver no deja cierre, derivación nueva ni operación"; `concurrencia`: "confirmar y devolver a la vez", "dos devoluciones a la vez" | — |
 | FR-022 (sin límite de devoluciones) | Cubierto | int. `devolucion`: "H4-E4: no hay límite de devoluciones y el historial las conserva todas" | — |
-| FR-023 (comunicación a varias áreas) | **No implementado (US5)** | — | T147 a T153 |
-| FR-024 (qué es un documento de comunicación) | **No implementado (US5)** y pendiente del instituto | La variable `DERIVACION_CLASES_COMUNICACION` se lee pero nada la usa todavía | T147 a T153; instituto |
+| FR-023 (comunicación a varias áreas) | **DIFERIDO (US5)** | — | T147 a T153, conservadas sin marcar |
+| FR-024 (qué es un documento de comunicación) | **DIFERIDO (US5)** y pendiente del instituto | La variable `DERIVACION_CLASES_COMUNICACION` se lee, se valida y se registra en el evento de cada derivación, pero ninguna regla la usa (ver el informe `003-tdd-seguridad-y-diferida.md`) | T147 a T153; instituto |
 | FR-025 (firma digital sin cambiar el modelo) | Parcial | El puerto `solicitud-firma.port.ts` está declarado en el dominio; la derivación no guarda nada que impida añadir la firma | Se implementa en la 006; no hay prueba hasta entonces |
 | FR-026 (acceso por derivación vigente) | Cubierto | int. `acceso`: "otra área no ve, no confirma ni descarga, y cada intento queda registrado"; `consulta-acceso`; `derivar-area`: "H3-E7"; `enviados-recorrido`: "FR-026: un área sin derivación vigente recibe solo su actuación"; `voucher`; e2e `derivacion-acceso` | — |
 | FR-027 (recorrido) | Cubierto | int. `enviados-recorrido`: "FR-027: Mesa de Partes y las áreas vigentes ven el recorrido completo, con cada actor"; comp. `detalle-derivacion.test.tsx` | — |
@@ -122,8 +134,8 @@ La columna "Comprobación manual" está **sin recorrer** en todos: el recorrido 
 | 17 | Devoluciones sin límite | Completa | int. `devolucion`: "H4-E4…" | **PENDIENTE** |
 | 18 | Devolver sin confirmar; Mesa de Partes confirma, descarga y vuelve a derivar | Completa | int. `devolucion`: "H4-E3 y D6…"; unit. `devolver-derivacion.use-case`; e2e `derivacion-devolucion` | **PENDIENTE** |
 | 19 | Mesa de Partes no devuelve: 409 `MESA_PARTES_NO_DEVUELVE` | Completa | int. `devolucion`: "D10: Mesa de Partes no devuelve…"; e2e `derivacion-devolucion` | **PENDIENTE** |
-| 20 | Derivar un oficio a tres áreas con un PDF | **No implementado (US5)** | — | **PENDIENTE** hasta implementar T147 a T153 |
-| 21 | Varios destinos: 409 `DERIVACION_MULTIPLE_NO_PERMITIDA` / `ATENCION_YA_VIGENTE` | **Parcial (la historia 5 no está implementada)** | La primera mitad (varios destinos en un expediente que no admite derivación múltiple) ya responde 409 `DERIVACION_MULTIPLE_NO_PERMITIDA`, **porque hoy cualquier operación con más de un destino se rechaza**: unit. `politica-derivacion`: "más de un destino se rechaza siempre" y `derivar-expediente.use-case`: "varios destinos todavía no se admiten" (en verde). La segunda mitad (dos destinos para atención en un oficio, `ATENCION_YA_VIGENTE`, y el cambio con `DERIVACION_ATENCION_SIMULTANEA=true`) no se puede ejercer sin la historia 5 | **PENDIENTE** (primera mitad) y hasta implementar T147 a T153 (segunda) |
+| 20 | Derivar un oficio a tres áreas con un PDF | **DIFERIDO (US5): quitado del quickstart como disponible** | — | **PENDIENTE** hasta implementar T147 a T153 |
+| 21 | Varios destinos: 409 `DERIVACION_MULTIPLE_NO_PERMITIDA` / `ATENCION_YA_VIGENTE` | **Parcial (la segunda mitad está DIFERIDA con la historia 5)** | La primera mitad (varios destinos en un expediente que no admite derivación múltiple) ya responde 409 `DERIVACION_MULTIPLE_NO_PERMITIDA`, **porque hoy cualquier operación con más de un destino se rechaza**: unit. `politica-derivacion`: "más de un destino se rechaza siempre" y `derivar-expediente.use-case`: "varios destinos todavía no se admiten" (en verde). La segunda mitad (dos destinos para atención en un oficio, `ATENCION_YA_VIGENTE`, y el cambio con `DERIVACION_ATENCION_SIMULTANEA=true`) no se puede ejercer sin la historia 5 | **PENDIENTE** (primera mitad) y hasta implementar T147 a T153 (segunda) |
 | 22 | Mesa de Partes sobre un expediente derivado: sin descarga | Completa | e2e `derivacion-acceso`: "tras derivar ve datos y lista, y no puede descargar (QS-22)"; int. de la 002 afectada (`recepcion/bandeja-virtual`) | **PENDIENTE** |
 | 23 | Desactivar un área con y sin derivaciones | Parcial | int. `concurrencia`: "desactivar un área y derivar hacia ella…", "desactivar el área de origen y devolver hacia ella…"; `devolucion`: "D16: no se devuelve a un área desactivada"; `administracion/areas`. El alcance de D16 (qué impide desactivar) está pendiente del instituto | **PENDIENTE** (a, b y c del quickstart) |
 | 24 | Administrador: 403 + `ACCESO_DENEGADO` | Completa | int. `acceso`: "el administrador del sistema recibe 403 en las rutas del área (FR-001, QS-24)" | **PENDIENTE** |
@@ -155,5 +167,5 @@ aplica el escenario 22 de esta guía; el 15 sigue valiendo.
       escenarios. Entregar los resultados para completar las tablas de arriba.
 - [ ] **T166** k6 de la 003 y de la 002 en el servidor del instituto, y hardware del equipo.
 - [ ] **T167** SC-001 (10 derivaciones cronometradas) y SC-002 (prueba con personal básico).
-- [ ] Decisión sobre el arreglo de `npm audit` del backend (2 moderadas).
+- [ ] Decisión sobre el arreglo de `npm audit` del backend (2 moderadas de producción en `node-pg-migrate`; 22 más de desarrollo).
 - [ ] Implementar la historia 5 o dejarla fuera con aprobación (escenarios 20 y 21, FR-023, FR-024).

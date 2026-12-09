@@ -10,6 +10,20 @@ al final.
 **Resultado**: 0 críticas, 0 altas, **3 medias**, **9 bajas**. Nada impide el cierre salvo la
 decisión sobre la historia 5 y las corridas con Docker que faltan.
 
+## Seguimiento (2026-12-09, después de tu decisión)
+
+| Hallazgo | Estado |
+|---|---|
+| M1 (historia 5) | **Resuelto por decisión**: DIFERIDA en spec, plan, tasks y quickstart |
+| M2 (sin corridas con Docker) | Abierto (T165). Se agregó `seguridad.test.ts`, también sin ejecutar |
+| M3 (texto libre del motivo) | **Riesgo aceptado**, con aviso en pantalla, límite verificado y constancia en `checklists/seguridad.md` |
+| B1 (nota vieja del contrato) | **Corregido** |
+| B2 (`clasesComunicacion`) | **Explicado** y conservado; ver `003-tdd-seguridad-y-diferida.md` |
+| B3, B4, B5 (FR-008, CSRF, eventos) | **Pruebas agregadas** (CSRF y eventos en verde; FR-008 sin ejecutar) |
+| B7 (README, T158) | **Hecho** |
+| B9 (`npm audit`) | **Corregido el dato**: 24 moderadas, 2 de producción |
+| B6, B8 | B6 ya corregido en T164; B8 sigue en T168 (manual) |
+
 ## Hallazgos
 
 ### Medias
@@ -32,7 +46,7 @@ decisión sobre la historia 5 y las corridas con Docker que faltan.
 | B6 | **`docs/05-evidencias/README.md` decía "ADR-001 a ADR-014"** en el criterio 2; hay ADR-015. | criterio 2 | Se corrige en T164 (esta sesión) |
 | B7 | **T158 (README con las variables `DERIVACION_*`, las bandejas y la restricción de descarga) sigue abierta.** Un técnico de TI no encuentra allí cómo configurar la derivación. | `tasks.md` T158, `README.md` | Hacerla; no era del bloque pedido |
 | B8 | **Los tres diagramas `.drawio.svg` (clases, secuencia y componentes) siguen con el diseño anterior** hasta que se regeneren fuera de Claude Code (T168). El texto de `docs/` ya está corregido y es la referencia. | `img/clases-modulo-derivacion.drawio.svg`, `img/secuencia-derivar-expediente.drawio.svg`, `img/componentes-arquitectonicos.drawio.svg` | Regenerarlos (T168, manual) |
-| B9 | **`npm audit` del backend: 2 moderadas** (`minimatch`; `glob` por herramientas de pruebas). 0 altas, así que la CI pasa. El arreglo automático degrada `testcontainers` con ruptura. | `backend/package.json` | Decidir si se acepta hasta la siguiente actualización de dependencias |
+| B9 | **`npm audit` del backend: 24 moderadas, 0 altas** (corrección: el informe decía "2"). 22 son solo de desarrollo (`jest`, `testcontainers`) y **2 son de producción** (`glob` y `minimatch` por `node-pg-migrate`, que solo usa `npm run migrar`). La CI pasa (umbral: altas). El arreglo automático degrada `testcontainers` con ruptura. | `backend/package.json` | Decidir si se acepta hasta la siguiente actualización de dependencias |
 
 ### Comprobado y sin diferencias
 

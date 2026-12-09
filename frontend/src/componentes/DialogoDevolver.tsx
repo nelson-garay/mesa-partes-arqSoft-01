@@ -3,6 +3,7 @@
  * siempre obligatorio. La clave de idempotencia es una por diálogo: repetir la confirmación (doble
  * clic o reintento tras un fallo de red) no devuelve dos veces. Si otra persona ya actuó, se
  * muestra el estado actual; si el área de origen se desactivó, el mensaje del servidor lo explica.
+ * El motivo queda en el historial inmutable (FR-028): el aviso pide no escribir datos personales.
  */
 import { useId, useState, type SyntheticEvent } from 'react';
 import { apiDerivacion } from '../api/derivacion';
@@ -67,8 +68,12 @@ export default function DialogoDevolver({
           La derivación quedará cerrada como devuelta y el expediente volverá a quien se lo derivó.
         </p>
         <label htmlFor="dv-motivo">Motivo</label>
+        <p id="dv-aviso" className="ayuda">
+          No escriba datos personales: este texto queda en el historial.
+        </p>
         <textarea
           id="dv-motivo"
+          aria-describedby="dv-aviso"
           required
           maxLength={2000}
           rows={4}

@@ -73,12 +73,22 @@ La columna "Spec" usa la forma **Hn-Ek**: historia *n*, escenario de aceptación
 | 17 | Secretaría devuelve E1 a Dirección y Dirección lo devuelve de nuevo | Se permite sin límite; el recorrido muestra todas las devoluciones | H4-E4, FR-022 |
 | 18 | Con E4 en Unidad Administrativa, `administrativo` lo devuelve **sin confirmar** | Mesa de Partes ve la devolución en su bandeja. Tras confirmarla, `operador1` puede descargar los documentos y derivar de nuevo, con el área del tipo otra vez sugerida | H4-E3, FR-026 (devolución vigente) |
 | 19 | `operador1` busca "Devolver" en la devolución recibida | No existe; el backend responde 409 `MESA_PARTES_NO_DEVUELVE` si se fuerza | Principio V, research D10 |
-| 20 | Derivar E3 (oficio) a tres áreas: Secretaría para atención, Dirección y Unidad Administrativa para conocimiento, con un PDF adjunto | Tres derivaciones de una misma operación y un documento. Una de conocimiento lo devuelve y las otras dos no cambian | H5-E1, H5-E3, FR-005 |
-| 21 | Intentar varios destinos en E4, o dos destinos para atención en E3 | 409 `DERIVACION_MULTIPLE_NO_PERMITIDA` / `ATENCION_YA_VIGENTE` | H5-E2, H5-E4 |
+| 20 | **DIFERIDO** (historia 5): ver "Escenarios diferidos" más abajo | No se prueba en esta entrega | H5-E1, H5-E3, FR-005 |
+| 21 | Intentar varios destinos en cualquier expediente (por ejemplo E4 o E3) | 409 `DERIVACION_MULTIPLE_NO_PERMITIDA`: hoy **todo** intento con más de un destino se rechaza. La segunda mitad (dos destinos para atención, `ATENCION_YA_VIGENTE`) está **diferida** | H5-E2 |
 | 22 | Con E1 en Dirección, `operador1` abre el detalle en Recepción | Ve los datos, la lista de documentos y el recorrido; **no** hay botón de descarga, y la API responde 403 `DOCUMENTOS_NO_DISPONIBLES` | FR-026 (Mesa de Partes), research D6 |
 | 23 | (a) Con E1 en Secretaría pendiente de recepción, o recibida para atención, desactivar Secretaría. (b) Desactivar un área sin usuarios ni tipos activos cuya única derivación es de **conocimiento** ya recibida. (c) Desactivar un área que ya derivó todo lo suyo, sin usuarios ni tipos activos, e intentar devolverle un expediente | (a) 409 `AREA_EN_USO` con `derivacionesPendientes`. (b) Se desactiva y su derivación sigue vigente para el acceso a ese expediente (**[PENDIENTE]** de validación). (c) Se desactiva; la devolución responde 409 `AREA_INACTIVA` | Casos límite, research D16 |
 | 24 | Iniciar sesión como administrador y abrir `/derivacion/bandeja` | 403 + `ACCESO_DENEGADO` | FR-001 |
 | 25 | Con un expediente con voucher derivado a un área solo para **conocimiento**, un usuario de esa área abre el detalle y pide la descarga del voucher | No ve el voucher ni la constancia "recibido sin voucher"; la descarga responde 403 `VOUCHER_SOLO_ATENCION` con `ACCESO_DENEGADO`. Los demás documentos sí se descargan | FR-013, research D5 |
+
+### Escenarios diferidos (historia 5, DIFERIDA el 2026-12-09)
+
+La derivación múltiple no se implementa en esta entrega (P3, recortable; el flujo principal no
+depende de ella). Estos pasos **no están disponibles** y se conservan para retomarla (T147 a T153):
+
+| # | Pasos | Resultado esperado | Spec |
+|---|---|---|---|
+| 20 | Derivar E3 (oficio) a tres áreas: Secretaría para atención, Dirección y Unidad Administrativa para conocimiento, con un PDF adjunto | Tres derivaciones de una misma operación y un documento. Una de conocimiento lo devuelve y las otras dos no cambian | H5-E1, H5-E3, FR-005 |
+| 21 (segunda mitad) | Dos destinos para atención en E3 | 409 `ATENCION_YA_VIGENTE`; con `DERIVACION_ATENCION_SIMULTANEA=true` se permite | H5-E4 |
 
 ## 3. Comprobaciones en la base y en el historial
 
@@ -114,7 +124,8 @@ docker compose exec postgres psql -U postgres -d mesa_partes -c \
 - La verificación de integridad del historial (001) sigue respondiendo CORRECTA.
 
 **Cambio de regla (research D8)**: con `DERIVACION_ATENCION_SIMULTANEA=true` y el backend
-reiniciado, el escenario 21 permite dos destinos para atención. Con
+reiniciado, el escenario 21 permitiría dos destinos para atención **cuando se implemente la historia 5
+(diferida)**; hoy la variable no cambia nada. Con
 `DERIVACION_EXIGE_DOCUMENTOS_COMPLETOS=true`, el backend no arranca y el log explica que la regla
 está **[PENDIENTE]**.
 

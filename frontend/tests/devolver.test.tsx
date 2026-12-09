@@ -155,6 +155,21 @@ describe('DialogoDevolver', () => {
     expect(espias.devolver).not.toHaveBeenCalled();
   });
 
+  test('avisa, visible junto al motivo, que el texto queda en el historial y no debe llevar datos personales', () => {
+    montar();
+    const aviso = screen.getByText(
+      'No escriba datos personales: este texto queda en el historial.',
+    );
+    expect(aviso).toBeVisible();
+    // Va asociado al campo para que un lector de pantalla lo anuncie con él.
+    expect(screen.getByLabelText('Motivo')).toHaveAccessibleDescription(aviso.textContent ?? '');
+  });
+
+  test('el motivo admite hasta 2000 caracteres, como el backend', () => {
+    montar();
+    expect(screen.getByLabelText('Motivo')).toHaveAttribute('maxlength', '2000');
+  });
+
   test('devuelve con el motivo recortado y avisa a quién se devolvió', async () => {
     espias.devolver.mockResolvedValue(resultado);
     const { alDevolver } = montar();

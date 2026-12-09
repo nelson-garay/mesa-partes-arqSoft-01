@@ -65,14 +65,12 @@ interface DependenciasDerivacion {
   uow: UnidadDeTrabajo;
   historial: Pick<ModuloHistorial, 'registrarEvento'>;
   recepcion: Pick<ModuloRecepcion, 'expedientes' | 'documentos' | 'archivos'>;
-  areas: Pick<ConsultaAreas, 'existeActiva' | 'obtener' | 'listarActivas' | 'bloquearActivas'>;
+  areas: Pick<ConsultaAreas, 'obtener' | 'listarActivas' | 'bloquearActivas'>;
   usuarios: Pick<ConsultaUsuarios, 'nombresDeUsuario' | 'activosPorArea'>;
-  acceso: ConsultaAcceso;            // la misma instancia que recibió Recepción
   politica: ConfigDerivacion;        // research D8
   requerirRol?: RequerirRol;
   subida: RequestHandler;            // multer de Recepción, para POST /derivacion/adjuntos
   reloj?: Reloj;
-  logger: Logger;
 }
 
 interface ModuloDerivacion {
@@ -83,9 +81,13 @@ interface ModuloDerivacion {
 En esta funcionalidad ningún otro módulo usa casos de uso de Derivación. La 004 y la 005 usarán
 `crearConsultaAcceso`.
 
-**Estado tras la historia 1 (2026-12-08)**: `DependenciasDerivacion` todavía no tiene `acceso` ni
-`logger`, `recepcion` pide solo `expedientes` y `archivos`, y `areas` no usa `existeActiva`. Se
-agregan con las historias que los usen.
+**Estado final (2026-12-09)**: la interfaz de arriba es la real de `derivacion.module.ts`. El diseño
+previsto tenía además `acceso`, `logger` y `existeActiva` en `areas`, pero **no se agregaron**:
+Derivación no recibe la `ConsultaAcceso`: aplica la misma regla pura (`calcularAcceso`, en
+`domain/acceso.ts`) a las derivaciones vigentes que lee su propio repositorio (`acceso-area.ts`), y
+`aplicacion.ts` crea `crearConsultaAcceso(pool)` para entregarla a Recepción y a Administración por
+sus puertos. Tampoco tiene un `logger` propio (los errores pasan por el manejador global) ni necesitó
+`existeActiva`. `recepcion` pide `expedientes`, `documentos` y `archivos`.
 
 ---
 

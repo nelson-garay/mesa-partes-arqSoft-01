@@ -15,7 +15,7 @@ producción ni de pruebas, por lo que no hay ciclo de prueba roja y verde en est
 | Frontend: `lint`, `prettier --check`, `typecheck` | Sin errores |
 | Frontend: componentes | 153/153 (13 archivos) |
 | E2E: `prettier --check` y `typecheck` | Sin errores |
-| `npm audit` | Frontend 0 · E2E 0 · Backend 2 moderadas, 0 altas |
+| `npm audit` | Frontend 0 · E2E 0 · Backend **24 moderadas** (22 de desarrollo y 2 de producción, por `node-pg-migrate`), 0 altas. *Corrección:* antes decía "2 moderadas" |
 | OpenAPI: las 12 rutas `/derivacion/*` entre las dos copias | Idénticas |
 
 ## Qué se registró con datos del desarrollador
@@ -54,8 +54,9 @@ producción ni de pruebas, por lo que no hay ciclo de prueba roja y verde en est
    quedan atrás hasta T168.
 4. **Escenario 21 con un resultado parcial.** Hoy cualquier operación con más de un destino se
    rechaza con `DERIVACION_MULTIPLE_NO_PERMITIDA`; el resto del escenario depende de la historia 5.
-5. **Las dos moderadas de `npm audit` del backend** no son de la 003 y no se corrigieron: el
-   arreglo automático degrada `testcontainers` con ruptura.
+5. **`npm audit` del backend: 24 moderadas** (no solo 2, como decía este informe), de las cuales 2
+   son de producción (`node-pg-migrate`). No son de la 003 y no se corrigieron: el arreglo automático
+   degrada `testcontainers` con ruptura.
 6. **Defecto del script k6** (`exec.vu.idInScenario` no existe) hallado en la primera corrida y
    corregido antes del cierre; consta en [`003-rendimiento-scripts.md`](003-rendimiento-scripts.md).
 

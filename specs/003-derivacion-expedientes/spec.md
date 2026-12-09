@@ -206,7 +206,14 @@ sentido contrario marcada como devolución y que el área de origen la ve en su 
 
 ---
 
-### Historia de usuario 5 - Derivar un documento de comunicación a varias áreas (Prioridad: P3)
+### Historia de usuario 5 - Derivar un documento de comunicación a varias áreas (Prioridad: P3) — DIFERIDA
+
+> **DIFERIDA (2026-12-09).** Esta historia **no se implementa en esta entrega**. Motivo: es de
+> prioridad P3, está marcada como recortable desde el plan y el flujo principal no depende de ella:
+> cualquier expediente, incluido un oficio, se deriva a un área por vez, y un intento con varios
+> destinos responde 409 `DERIVACION_MULTIPLE_NO_PERMITIDA`. Su texto se conserva sin cambios para
+> retomarla (T147 a T153). Mientras tanto, FR-017, FR-023 y FR-024 quedan **sin implementar** y los
+> escenarios QS-20 y la segunda mitad de QS-21 quedan sin validar.
 
 Cuando llega un documento de comunicación (por ejemplo, un oficio de otra entidad), el operador de
 Mesa de Partes lo deriva a varias áreas en una sola acción, eligiendo para cada una si es para
@@ -373,10 +380,10 @@ derivaciones no cambian.
 
 **Derivación múltiple**
 
-- **FR-023**: El Operador de Mesa de Partes DEBE poder derivar un documento de comunicación
+- **FR-023** *(DIFERIDO con la historia 5)*: El Operador de Mesa de Partes DEBE poder derivar un documento de comunicación
   recibido a varias áreas en una sola acción, con una finalidad por destino. Cada destino es una
   derivación independiente: su recepción y su devolución no afectan a las demás.
-- **FR-024**: Se consideran documentos de comunicación los registrados fuera del catálogo con
+- **FR-024** *(DIFERIDO con la historia 5)*: Se consideran documentos de comunicación los registrados fuera del catálogo con
   clase "oficio" o "documento externo" *(configurable, pendiente de validación)*. Los demás
   expedientes se derivan a un solo destino por vez.
 

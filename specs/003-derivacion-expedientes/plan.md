@@ -16,7 +16,9 @@ el C4 nivel 3 y es el módulo de referencia del diseño interno. Cubre:
 - la derivación entre áreas, incluida Dirección, con el cierre DERIVADA de la derivación anterior
   cuando se pasa para atención;
 - la finalidad, **atención** o **conocimiento**, y la derivación múltiple de documentos de
-  comunicación;
+  comunicación (**la derivación múltiple, historia 5, queda DIFERIDA desde 2026-12-09**: es P3,
+  recortable y el flujo principal no depende de ella; el texto del plan se conserva para
+  retomarla);
 - la bandeja por área con la confirmación de recepción, y la vista de enviados;
 - la devolución con motivo obligatorio, cerrando la original y creando la inversa en una sola
   transacción;

@@ -317,7 +317,13 @@ QS-19 y QS-23). Usa las historias 1 y 2.
 
 ---
 
-## Fase 7: Historia de usuario 5 — Derivar a varias áreas (P3) ✂️ RECORTABLE
+## Fase 7: Historia de usuario 5 — Derivar a varias áreas (P3) ✂️ RECORTABLE — DIFERIDA
+
+> **DIFERIDA (2026-12-09).** Decisión del responsable: no se implementa en esta entrega. Motivo: es
+> P3, ya estaba marcada como recortable y el flujo principal no depende de ella. Las tareas T147 a
+> T153 se **conservan sin borrar y sin marcar**: quedan como trabajo futuro. Consecuencias: FR-017,
+> FR-023 y FR-024 sin implementar; QS-20 y la segunda mitad de QS-21 sin validar (ver
+> `validacion.md`).
 
 > **Se puede recortar completa si falta tiempo.** Sin ella el sistema sigue entero: cualquier
 > expediente se deriva a un área y un intento con varios destinos responde 409
@@ -386,7 +392,7 @@ ya editó en los otros. Las fichas de áreas y de tipos de trámite tienen el mi
 
 ### Documentación, seguridad y validación
 
-- [ ] T158 [P] Explicar las `DERIVACION_*` (valores iniciales, pendientes y que `EXIGE_DOCUMENTOS_COMPLETOS=true` impide arrancar), las bandejas y la restricción de descarga de Mesa de Partes, en `README.md`
+- [X] T158 [P] Explicar las `DERIVACION_*` (valores iniciales, pendientes y que `EXIGE_DOCUMENTOS_COMPLETOS=true` impide arrancar), las bandejas y la restricción de descarga de Mesa de Partes, en `README.md`
 - [X] T159 [P] Contrastar el diseño con el código y corregir diferencias en `docs/03-diseño-de-software/diseño-interno-de-modulos.md`
 - [X] T160 [P] Contrastar componentes, relaciones y clases con el código en `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md`, `Nivel4-DiagramadeCodigo.md` y `docs/02-arquitectura-software/componentes-arquitectonicos.md`
 - [X] T161 [P] Revisión de seguridad con evidencia por punto: acceso por expediente en cada ruta, denegaciones auditadas, CSRF, roles, inmutabilidad, documento de derivación, eventos y registros sin datos personales, `npm audit`; lo no comprobado queda `[ ]` con su motivo, en `specs/003-derivacion-expedientes/checklists/seguridad.md`
@@ -396,6 +402,18 @@ ya editó en los otros. Las fichas de áreas y de tipos de trámite tienen el mi
 - [X] T163 Registrar en `specs/003-derivacion-expedientes/validacion.md` cada escenario QS-1 a QS-25 y la regresión de la 002 (quickstart §4): cómo se comprobó (prueba que lo cubre o paso manual), resultado y lo pendiente
 - [X] T164 [P] Actualizar los criterios 2, 4, 5, 6 y 13 y el registro cronológico, solo con resultados realmente obtenidos, en `docs/05-evidencias/README.md`
 - [X] T189 Informe de cierre del pulido (qué se verificó, qué quedó sin ejecutar por falta de Docker o k6, desviaciones), como los de las fases anteriores, en `docs/05-evidencias/reportes/003-tdd-pulido.md`
+
+### Segundo cierre (2026-12-09, tras la pasada 3 del análisis)
+
+- [X] T190 [P] Marcar la historia 5 como **DIFERIDA** (P3, recortable, el flujo principal no depende de ella) en `spec.md`, `plan.md` y `tasks.md` sin borrar su texto, y quitarla del `quickstart.md` como escenario disponible (QS-20 y la segunda mitad de QS-21)
+- [X] T191 [P] Corregir la nota vieja "Estado tras la historia 1" y la interfaz `DependenciasDerivacion` en `specs/003-derivacion-expedientes/contracts/api-publica-modulos.md`
+- [X] T192 [P] Comprobar el límite de longitud del motivo de la devolución: ya existe en el backend (esquema, entidad y contrato, 2000) y en el formulario (`maxLength`); se agrega solo la prueba de componentes del `maxLength`
+- [X] T193 Aviso visible en `frontend/src/componentes/DialogoDevolver.tsx` ("No escriba datos personales: este texto queda en el historial."), con su prueba de componentes escrita antes (vista fallar) en `frontend/tests/devolver.test.tsx`
+- [X] T194 [P] Registrar el riesgo aceptado del texto libre del motivo en `specs/003-derivacion-expedientes/checklists/seguridad.md`
+- [X] T195 [P] Prueba de CSRF en las rutas de escritura de derivación: unitaria `backend/tests/unit/derivacion/csrf-rutas.test.ts` e integración en `backend/tests/integration/derivacion/seguridad.test.ts` (esta, sin ejecutar)
+- [X] T196 [P] Prueba de que los eventos de derivación no llevan datos personales: unitaria `backend/tests/unit/derivacion/eventos-sin-datos-personales.test.ts` e integración en `seguridad.test.ts` (sin ejecutar)
+- [X] T197 [P] Prueba de FR-008 (derivar no altera lo presentado) en `backend/tests/integration/derivacion/seguridad.test.ts` (sin ejecutar)
+- [X] T198 [P] Informe `docs/05-evidencias/reportes/003-tdd-seguridad-y-diferida.md`: para qué se lee `clasesComunicacion` y por qué nada la usa (no se elimina), y el origen real de las moderadas de `npm audit`
 
 ### Tareas manuales (las hace el responsable)
 
@@ -469,7 +487,7 @@ Implementación:     T049, T053–T056 (002)  y  T062, T063, T065 (dominio de de
   la fase donde se ejecuta. T175 a T189 (cierre, 2026-12-09) se ubican en la Fase 8; su orden de
   ejecución es: T175 (con la spec aprobada) → T176, T177 → T178 → T179, T180 → T181 → T182;
   T183; T184 → T185; T154 a T157 y T186; T187; T159 a T161 y T188; T162, T163, T189, T164; manuales.
-  Lo que agregue otra pasada va de T190 en adelante.
+  T190 a T198 (segundo cierre, 2026-12-09) están en la Fase 8. Lo que agregue otra pasada va de T199 en adelante.
 - **Desactivar áreas (research D16, [PENDIENTE] de validación)**: solo bloquean las derivaciones
   que requieren acción (PENDIENTE_RECEPCION, o RECIBIDA de ATENCION). Una de conocimiento ya
   recibida no bloquea, pero sigue vigente para el acceso (FR-026). Las de atención recibidas siguen
