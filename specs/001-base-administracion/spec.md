@@ -303,6 +303,9 @@ recuperables con su periodo de vigencia.
   Usuario de área, Dirección General y Administrador del sistema.
 - **FR-012**: El sistema DEBE permitir cambiar el rol y el área de un usuario, conservando el
   historial de asignaciones (rol, área, desde cuándo, hasta cuándo, quién la hizo).
+  _Nota (2026-12-09, spec 003): en la ficha del usuario, guardar el nombre, cambiar la asignación o
+  cambiar el estado no descarta lo que la persona editó y aún no guardó en otro formulario de la
+  ficha. Solo "Recargar" tras un conflicto (412) reemplaza todo por lo del servidor._
 - **FR-013**: Un cambio de rol o de área NO DEBE alterar el rol y el área con que quedaron
   registradas las actuaciones anteriores del usuario (los datos del actor se definen en FR-026).
 - **FR-014**: El sistema DEBE permitir a cada usuario solo las funciones de su rol vigente; las

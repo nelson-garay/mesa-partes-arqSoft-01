@@ -367,14 +367,14 @@ comprueba la huella de esos documentos): se aplica solo con la modificación a `
 
 **(b) Prueba de la 002 que colisiona a veces.**
 
-- [ ] T183 [P] Reproducir primero la colisión de `verificacion_token_unico` (dos solicitudes insertadas con el mismo `token_hash`) y corregir `backend/tests/integration/recepcion/limpiar-temporales.test.ts` para que cada solicitud use un `token_hash` único con `randomUUID` (el ayudante de la línea 61 en adelante); repetir la prueba 20 veces seguidas sin fallo (**Docker**: no lo ejecuta Claude)
+- [X] T183 [P] Reproducir primero la colisión de `verificacion_token_unico` (dos solicitudes insertadas con el mismo `token_hash`) y corregir `backend/tests/integration/recepcion/limpiar-temporales.test.ts` para que cada solicitud use un `token_hash` único con `randomUUID` (el ayudante de la línea 61 en adelante); repetir la prueba 20 veces seguidas sin fallo (**Docker**: no lo ejecuta Claude)
 
 **(c) Carrera de la ficha de usuario (001).** En `frontend/src/paginas/usuarios/Formulario.tsx:194-200`,
 `mostrar()` reescribe nombre, rol y área tras guardar solo uno de ellos, y pisa lo que la persona
 ya editó en los otros. Las fichas de áreas y de tipos de trámite tienen el mismo patrón.
 
-- [ ] T184 [P] Pruebas de componente: tras guardar el nombre (o cambiar el estado) no se pisa el rol ni el área que la persona ya cambió, y al revés; el valor guardado sí se refleja; "Recargar" tras un 412 sí descarta lo editado; mismo caso en las fichas de áreas y de tipos de trámite, en `frontend/tests/usuarios-formulario.test.tsx`, `frontend/tests/areas-formulario.test.tsx` y `frontend/tests/tipos-tramite-formulario.test.tsx`
-- [ ] T185 `mostrar()` conserva los campos que la persona editó y solo actualiza los guardados (`usuario`, `etag` y los campos de la acción); la recarga explícita sigue reemplazándolo todo, en `frontend/src/paginas/usuarios/Formulario.tsx`, `frontend/src/paginas/areas/Formulario.tsx` y `frontend/src/paginas/tipos-tramite/Formulario.tsx`
+- [X] T184 [P] Pruebas de componente: tras guardar el nombre (o cambiar el estado) no se pisa el rol ni el área que la persona ya cambió, y al revés; el valor guardado sí se refleja; "Recargar" tras un 412 sí descarta lo editado; mismo caso en las fichas de áreas y de tipos de trámite, en `frontend/tests/usuarios-formulario.test.tsx`, `frontend/tests/areas-formulario.test.tsx` y `frontend/tests/tipos-tramite-formulario.test.tsx`
+- [X] T185 `mostrar()` conserva los campos que la persona editó y solo actualiza los guardados (`usuario`, `etag` y los campos de la acción); la recarga explícita sigue reemplazándolo todo, en `frontend/src/paginas/usuarios/Formulario.tsx`, `frontend/src/paginas/areas/Formulario.tsx` y `frontend/src/paginas/tipos-tramite/Formulario.tsx`
 
 ### Rendimiento (SC-008)
 

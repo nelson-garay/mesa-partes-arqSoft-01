@@ -14,6 +14,7 @@ import { LimpiarTemporalesUseCase } from '../../../src/modules/recepcion/applica
 import { PostgresAdjuntoRepository } from '../../../src/modules/recepcion/infrastructure/postgres-adjunto.repository.js';
 import { PostgresVerificacionRepository } from '../../../src/modules/recepcion/infrastructure/postgres-verificacion.repository.js';
 import { VolumenAlmacenDocumentos } from '../../../src/modules/recepcion/infrastructure/volumen-almacen-documentos.js';
+import { tokenHashUnico } from '../soporte/token-hash.js';
 
 let base: BaseDePruebas;
 let sistema: Awaited<ReturnType<typeof iniciarAplicacionDePruebas>>;
@@ -71,7 +72,7 @@ async function verificacion(codigoExpiraHace: number, tokenExpiraHace: number | 
       t(codigoExpiraHace + 1),
       t(codigoExpiraHace),
       tokenExpiraHace === null ? null : t(tokenExpiraHace + 1),
-      tokenExpiraHace === null ? null : Buffer.alloc(32, Math.floor(Math.random() * 250) + 1),
+      tokenExpiraHace === null ? null : tokenHashUnico(),
       tokenExpiraHace === null ? null : t(tokenExpiraHace),
     ],
   );

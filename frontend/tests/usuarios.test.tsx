@@ -368,6 +368,102 @@ describe('Ficha del usuario', () => {
   });
 });
 
+describe('Ficha del usuario: lo editado no se pisa (T184)', () => {
+  const ruta = `/administracion/usuarios/${OPERADOR.id}`;
+  const guardado = (extra: Partial<Usuario>) => ({
+    datos: { ...OPERADOR, version: 4, ...extra },
+    etag: '"4"',
+  });
+
+  test('guardar el nombre no descarta el rol ni el área que se cambiaron sin guardar', async () => {
+    espias.obtener.mockResolvedValue({ datos: OPERADOR, etag: '"3"' });
+    espias.editar.mockResolvedValue(guardado({ nombreCompleto: 'Operador Primero' }));
+    montar(ruta);
+    await screen.findByRole('option', { name: AREA_TI.nombre });
+    await userEvent.selectOptions(screen.getByLabelText('Rol'), 'USUARIO_AREA');
+    await userEvent.selectOptions(screen.getByLabelText('Área'), AREA_TI.id);
+    const nombre = screen.getByLabelText('Nombre completo');
+    await userEvent.clear(nombre);
+    await userEvent.type(nombre, 'Operador Primero');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Cambios guardados.');
+    expect(screen.getByLabelText('Rol')).toHaveValue('USUARIO_AREA');
+    expect(screen.getByLabelText('Área')).toHaveValue(AREA_TI.id);
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Operador Primero');
+  });
+
+  test('cambiar la asignación no descarta el nombre que se editó sin guardar', async () => {
+    espias.obtener.mockResolvedValue({ datos: OPERADOR, etag: '"3"' });
+    espias.cambiarAsignacion.mockResolvedValue(
+      guardado({ rol: 'USUARIO_AREA', area: { id: AREA_TI.id, nombre: AREA_TI.nombre } }),
+    );
+    montar(ruta);
+    await screen.findByRole('option', { name: AREA_TI.nombre });
+    await userEvent.type(screen.getByLabelText('Nombre completo'), ' en edición');
+    await userEvent.selectOptions(screen.getByLabelText('Rol'), 'USUARIO_AREA');
+    await userEvent.selectOptions(screen.getByLabelText('Área'), AREA_TI.id);
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar asignación' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('rige desde ahora');
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Operador Uno en edición');
+    expect(screen.getByLabelText('Rol')).toHaveValue('USUARIO_AREA');
+  });
+
+  test('desactivar al usuario no descarta lo que se editó sin guardar', async () => {
+    espias.obtener.mockResolvedValue({ datos: OPERADOR, etag: '"3"' });
+    espias.cambiarEstado.mockResolvedValue(guardado({ estado: 'DESACTIVADO' }));
+    montar(ruta);
+    await userEvent.type(await screen.findByLabelText('Nombre completo'), ' en edición');
+    await userEvent.click(screen.getByRole('button', { name: 'Desactivar usuario' }));
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Confirmar' }),
+    );
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Usuario desactivado.');
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Operador Uno en edición');
+  });
+
+  test('lo guardado sí se refleja tal como lo devolvió el servidor', async () => {
+    espias.obtener.mockResolvedValue({ datos: OPERADOR, etag: '"3"' });
+    // El servidor normaliza los espacios sobrantes.
+    espias.editar.mockResolvedValue(guardado({ nombreCompleto: 'Operador Primero' }));
+    montar(ruta);
+    const nombre = await screen.findByLabelText('Nombre completo');
+    await userEvent.clear(nombre);
+    await userEvent.type(nombre, '  Operador   Primero  ');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await screen.findByRole('status');
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Operador Primero');
+  });
+
+  test('"Recargar" tras un 412 sí reemplaza todo lo editado por lo del servidor', async () => {
+    espias.obtener.mockResolvedValue({ datos: OPERADOR, etag: '"3"' });
+    espias.editar.mockRejectedValue(
+      new ErrorApi(412, {
+        status: 412,
+        codigo: 'REGISTRO_MODIFICADO',
+        detail: 'Otro administrador.',
+      }),
+    );
+    montar(ruta);
+    await screen.findByRole('option', { name: AREA_TI.nombre });
+    await userEvent.selectOptions(screen.getByLabelText('Rol'), 'USUARIO_AREA');
+    await userEvent.type(screen.getByLabelText('Nombre completo'), ' Bis');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    const aviso = await screen.findByRole('alert');
+
+    espias.obtener.mockResolvedValue({
+      datos: { ...OPERADOR, nombreCompleto: 'Cambiado por Otro', version: 4 },
+      etag: '"4"',
+    });
+    await userEvent.click(within(aviso).getByRole('button', { name: 'Recargar' }));
+    expect(await screen.findByDisplayValue('Cambiado por Otro')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rol')).toHaveValue('OPERADOR_MESA_PARTES');
+  });
+});
+
 describe('Historial de asignaciones', () => {
   test('muestra cada asignación con su periodo y quién la registró', async () => {
     const historial: Asignacion[] = [
