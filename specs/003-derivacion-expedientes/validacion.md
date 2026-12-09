@@ -27,14 +27,14 @@ validada la funcionalidad hasta cerrarlo.
 | Frontend: `lint`, `prettier --check` y `typecheck` | Sin errores | 2026-12-09, local (Claude) |
 | Frontend: componentes | **155/155** (13 archivos; 153 en la primera pasada y 2 nuevas del diálogo de devolución) | 2026-12-09, local (Claude) |
 | E2E: `prettier --check` y `typecheck` (sin `lint`, que `e2e/` no tiene) | Sin errores | 2026-12-09, local (Claude) |
-| Backend: integración (PostgreSQL, Redis y Mailpit reales) | **[N] suites, [N] pruebas, todas en verde.** Las cifras no se entregaron: **[PENDIENTE]** completarlas. Un primer intento falló en `seguridad.test.ts` (clave `origen` ausente de la lista de la prueba); la lista estaba incompleta (el código no tenía ningún defecto) y se corrigió; ver más abajo | 2026-12-09, laptop del desarrollador, con Docker (Claude no la ejecutó) |
+| Backend: integración (PostgreSQL, Redis y Mailpit reales) | **41 suites, 359 pruebas, todas en verde.**. Un primer intento falló en `seguridad.test.ts` (clave `origen` ausente de la lista de la prueba); la lista estaba incompleta (el código no tenía ningún defecto) y se corrigió; ver más abajo | 2026-12-09, laptop del desarrollador, con Docker (Claude no la ejecutó) |
 | Backend: contrato (contra `openapi.yaml`) | **9 suites, 73 pruebas, todas en verde** | 2026-12-09, laptop del desarrollador, con Docker |
-| End-to-end (Playwright, 001, 002 y 003) | **[N] pruebas, todas en verde.** La cifra no se entregó: **[PENDIENTE]** completarla | 2026-12-09, laptop del desarrollador, con Docker |
+| End-to-end (Playwright, 001, 002 y 003) | **44 pruebas, todas en verde.** | 2026-12-09, laptop del desarrollador, con Docker |
 | Rendimiento (k6), SC-008 de la 003 | **Cumplido en el entorno de desarrollo, preliminar** (ver [resultados-rendimiento.md](resultados-rendimiento.md)). **PENDIENTE** repetir en el servidor del instituto | medido por el desarrollador; registrado el 2026-12-09 |
 | Rendimiento (k6) de la 001 y la 002 con el flujo nuevo | **PENDIENTE** de repetir (T166): la 003 cambió rutas de la 002 | — |
 | `npm audit` | Frontend: 0. E2E: 0. Backend: **24 moderadas** (22 solo de desarrollo; **2 de producción** en `node-pg-migrate`, ver más abajo), **0 altas**, también con `--omit=dev --audit-level=high`, el umbral de la CI | 2026-12-09, local (Claude) |
-| `gitleaks` | No ejecutado en esta pasada | — |
-| CI en verde con la 003 | **[PENDIENTE]**: no se entregó si la CI de GitHub quedó en verde (sí/no) | — |
+| `gitleaks` | En verde en la CI (GitHub Actions) | — |
+| CI en verde con la 003 | **En verde** (GitHub Actions, commit «docs(003): resultados de la corrida automática final en validacion.md (T165)»)| — |
 | Seguridad | Revisión con puntos pendientes: [checklists/seguridad.md](checklists/seguridad.md) | 2026-12-09 |
 
 **`npm audit` del backend (corregido el 2026-12-09).** Una versión anterior de este informe decía
