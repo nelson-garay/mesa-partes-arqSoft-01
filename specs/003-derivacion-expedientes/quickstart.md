@@ -144,9 +144,14 @@ npx playwright test          # derivacion-*.spec.ts y las de 001 y 002
 **Rendimiento (SC-008)**:
 
 ```bash
+docker compose --env-file .env --env-file perf/.env.k6 up -d --build --wait
 docker compose exec -T backend npm run --silent sembrar-perf > perf/credenciales.json
-k6 run perf/derivacion.k6.js   # 30 usuarios: bandeja, derivar, confirmar y devolver
+docker compose exec -T postgres psql -U postgres -d mesa_partes -v ON_ERROR_STOP=1   < perf/precargar-derivacion.sql          # 6 000 expedientes y 11 000 derivaciones, sin eventos
+k6 run perf/derivacion.k6.js   # 10 operadores, 15 usuarios de área y 5 de Dirección
 ```
 
-El umbral es `http_req_duration` con p(95) ≤ 2000 ms y 0 % de errores. Los 409 esperados por
-concurrencia se cuentan aparte, con la etiqueta `esperado:409`.
+El umbral es p(95) ≤ 2000 ms sobre las peticiones de bandeja, derivación, recepción y devolución
+(etiqueta `sc008:si`, y una por una con `operacion:…`) y 0 % de errores. Los 409 esperados por
+concurrencia se cuentan aparte (`esperado_409`) y el 403 del voucher de un área de conocimiento
+(QS-25) lleva la etiqueta `esperado:403` y el contador `esperado_403_voucher`. La precarga no
+genera eventos: la integridad del historial no se evalúa en esa base.

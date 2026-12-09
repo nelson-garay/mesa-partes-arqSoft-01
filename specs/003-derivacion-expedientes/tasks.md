@@ -378,11 +378,11 @@ ya editó en los otros. Las fichas de áreas y de tipos de trámite tienen el mi
 
 ### Rendimiento (SC-008)
 
-- [ ] T154 [P] Sembrar también usuarios de área y de Dirección (10 operadores, 15 de área, 5 de Dirección), con su prueba en `backend/tests/unit/administracion/sembrar-usuarios-perf.use-case.test.ts`, en `backend/src/modules/administracion/application/sembrar-usuarios-perf.use-case.ts` y `backend/scripts/sembrar-usuarios-perf.ts`
-- [ ] T155 [P] Precargar al menos 5 000 expedientes y 10 000 derivaciones **solo para la base de rendimiento**: por SQL con el rol `postgres`, **sin eventos**; documentar en el encabezado que la verificación de integridad del historial no se evalúa en esa base, en `perf/precargar-derivacion.sql`
-- [ ] T156 [P] Crear la prueba: 30 usuarios que listan la bandeja, derivan, confirman y devuelven sobre expedientes propios; umbral p(95) ≤ 2000 ms y 0 % de errores; los 409 esperados aparte, en `perf/derivacion.k6.js`
-- [ ] T157 Agregar la precarga y el paso de k6 al job `rendimiento` en `.github/workflows/ci.yml`
-- [ ] T186 [P] Incluir en `perf/derivacion.k6.js` la descarga del voucher (QS-25, research D5): un área de atención recibe 200 y una de conocimiento recibe 403 `VOUCHER_SOLO_ATENCION`, contado aparte con `esperado:403` y fuera del 0 % de errores; sin esta regla el escenario no se mide bajo carga
+- [X] T154 [P] Sembrar también usuarios de área y de Dirección (10 operadores, 15 de área, 5 de Dirección), con su prueba en `backend/tests/unit/administracion/sembrar-usuarios-perf.use-case.test.ts`, en `backend/src/modules/administracion/application/sembrar-usuarios-perf.use-case.ts` y `backend/scripts/sembrar-usuarios-perf.ts`
+- [X] T155 [P] Precargar al menos 5 000 expedientes y 10 000 derivaciones **solo para la base de rendimiento**: por SQL con el rol `postgres`, **sin eventos**; documentar en el encabezado que la verificación de integridad del historial no se evalúa en esa base, en `perf/precargar-derivacion.sql`
+- [X] T156 [P] Crear la prueba: 30 usuarios que listan la bandeja, derivan, confirman y devuelven sobre expedientes propios; umbral p(95) ≤ 2000 ms y 0 % de errores; los 409 esperados aparte, en `perf/derivacion.k6.js`
+- [X] T157 Agregar la precarga y el paso de k6 al job `rendimiento` en `.github/workflows/ci.yml`
+- [X] T186 [P] Incluir en `perf/derivacion.k6.js` la descarga del voucher (QS-25, research D5): un área de atención recibe 200 y una de conocimiento recibe 403 `VOUCHER_SOLO_ATENCION`, contado aparte con `esperado:403` y fuera del 0 % de errores; sin esta regla el escenario no se mide bajo carga
 
 ### Documentación, seguridad y validación
 

@@ -401,7 +401,12 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     crearAdministradorInicial: (cmd: CrearAdministradorInicialCommand) =>
       crearAdministradorInicial.ejecutar(cmd),
     /** Comando `sembrar-perf` (T127): usuarios para la prueba k6; exige PERF_SIEMBRA=1. */
-    sembrarUsuariosPerf: (cantidad: { operadores: number; administradores: number }) =>
+    sembrarUsuariosPerf: (cantidad: {
+      operadores: number;
+      administradores: number;
+      usuariosArea?: number;
+      direccion?: number;
+    }) =>
       new SembrarUsuariosPerfUseCase({
         usuarios,
         areas,

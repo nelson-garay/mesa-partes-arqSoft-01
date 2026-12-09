@@ -4,8 +4,9 @@
  *   docker compose --env-file .env --env-file perf/.env.k6 up -d
  *   docker compose exec -T backend npm run --silent sembrar-perf > perf/credenciales.json
  *
- * Crea 30 operadores y 5 administradores de prueba en el área inicial, con contraseñas
- * aleatorias y sin cambio pendiente, y escribe las credenciales en JSON por la salida estándar
+ * Crea 30 operadores y 5 administradores de prueba en el área inicial y, para la 003, 15 usuarios
+ * de área y 5 de Dirección en dos áreas de prueba nuevas (`perf.area.*`, `perf.dir.*`), con
+ * contraseñas aleatorias y sin cambio pendiente, y escribe las credenciales en JSON por la salida estándar
  * (los avisos van a la salida de errores). Se niega a correr si PERF_SIEMBRA no vale 1.
  * `perf/credenciales.json` no se versiona.
  */
@@ -63,10 +64,13 @@ try {
   const credenciales = await administracion.sembrarUsuariosPerf({
     operadores: 30,
     administradores: 5,
+    // 003 (SC-008): 15 usuarios de área y 5 de Dirección, cada grupo en un área de prueba nueva.
+    usuariosArea: 15,
+    direccion: 5,
   });
   process.stdout.write(`${JSON.stringify(credenciales, null, 2)}\n`);
   console.error(
-    `Sembrados ${credenciales.operadores.length} operadores y ${credenciales.administradores.length} administradores de prueba.`,
+    `Sembrados ${credenciales.operadores.length} operadores, ${credenciales.administradores.length} administradores, ${credenciales.usuariosArea.length} usuarios de área y ${credenciales.direccion.length} de Dirección (de prueba).`,
   );
 } catch (error) {
   codigoSalida = 1;

@@ -75,6 +75,18 @@ export function pdfDe200Kb(variante) {
  * GRATUITO propio de esta corrida (nombre único). Devuelve su id. Se llama desde `setup()`.
  */
 export function crearTipoGratuito(prefijo) {
+  return crearTipo(prefijo, '0.00');
+}
+
+/**
+ * Igual que `crearTipoGratuito`, pero el trámite tiene costo (15.50), así que su ingreso admite un
+ * voucher (T186 de 003). Es el mismo código: solo cambia el costo.
+ */
+export function crearTipoConCosto(prefijo) {
+  return crearTipo(prefijo, '15.50');
+}
+
+function crearTipo(prefijo, costo) {
   const cuenta = CREDENCIALES.administradores[0];
   const sesion = http.post(
     `${BASE}/api/v1/sesion`,
@@ -89,7 +101,7 @@ export function crearTipoGratuito(prefijo) {
     JSON.stringify({
       nombre: `${prefijo} ${Date.now().toString(36)}`,
       requisitos: [],
-      costo: '0.00',
+      costo,
       plazoDiasHabiles: 5,
       areaDestinoId: CREDENCIALES.areaId,
     }),
