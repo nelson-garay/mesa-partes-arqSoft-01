@@ -66,3 +66,27 @@ El bloque de documentación y verificación local está completo. La funcionalid
 validada**: faltan las corridas con Docker, las mediciones con personas, la repetición del k6 en el
 servidor del instituto y las decisiones del [análisis](003-analyze-pasada-3.md) y de los
 [pendientes del instituto](003-pendientes-instituto.md).
+
+## Corrida final automática (2026-12-09) y un desajuste que halló la base real
+
+El desarrollador ejecutó en su laptop, con Docker y la rama completa, la integración, el contrato y
+el E2E; todo quedó en verde. Cifras tal como se entregaron: **contrato 9 suites y 73 pruebas**;
+integración y E2E, cifras **no entregadas** (`[N]`), y estado de la CI **no entregado**; se anotan
+como `[PENDIENTE]` en [`validacion.md`](../../../specs/003-derivacion-expedientes/validacion.md).
+
+**Caso: la prueba con base real encontró un desajuste que las unitarias no veían.** El primer intento
+de integración falló en `seguridad.test.ts` ("eventos sin datos personales"): el evento
+`INGRESO_REVISADO` tiene la clave `origen` y la lista de claves permitidas de la prueba no la
+incluía. La versión unitaria de la misma prueba pasaba porque sus dobles no emiten `INGRESO_REVISADO`
+(lo registra Recepción, no Derivación), así que solo la base real ejercitaba esa acción.
+
+- **Diagnóstico:** el error estaba en la **lista de la prueba**, no en el código. `origen` vale
+  siempre `'DERIVACION'` (fijo en `siFalta`, `marcar-revisado.use-case.ts`), es nuevo de la 003 y
+  no contiene datos del administrado; `revisadoEn` es una fecha ISO.
+- **Lo que la lista también omitía:** `revisadoEn` (y la forma de fecha ISO como valor permitido) y,
+  en `ACCESO_DENEGADO`, `documentoId` y `operacionId`, que solo aparecen según la ruta que deniega.
+- **Corrección:** solo de la prueba (integración y unitaria), con un comentario con la razón. La
+  corrida siguiente quedó en verde.
+- **Lección:** una lista cerrada de claves se escribe leyendo **todos** los puntos que registran el
+  evento, también los de otros módulos, no solo los de Derivación.
+

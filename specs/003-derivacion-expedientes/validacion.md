@@ -2,15 +2,17 @@
 
 **Fecha**: 2026-12-09 · **Estado global**: **EN CURSO.** Están en verde las comprobaciones que se
 ejecutan sin Docker (tipos, lint, formato, dependencias, unitarias y componentes) y el k6 de
-SC-008 en el entorno de desarrollo. **No se han recibido** los resultados de las pruebas de
-integración, de contrato ni E2E de la 003, ni el recorrido manual de los 25 escenarios, ni SC-001
-ni SC-002. Todo eso figura como **PENDIENTE** con su motivo. No se da por validada la
-funcionalidad hasta cerrarlo.
+SC-008 en el entorno de desarrollo. Desde el 2026-12-09 también está registrada la **corrida final
+automática** de integración, contrato y E2E (en verde, en la laptop del desarrollador; ver
+"Suites"). Siguen **PENDIENTES** lo manual: el recorrido de los 25 escenarios (T165), la repetición
+del k6 y los datos del equipo (T166), SC-001 y SC-002 (T167) y los diagramas (T168). No se da por
+validada la funcionalidad hasta cerrarlo.
 
 > Cómo leer este documento. "Cobertura" sale de **leer el código de las pruebas** y contrastarlo
-> con la spec; no de haberlas ejecutado. Una prueba de integración, de contrato o E2E que no ha
-> corrido no demuestra nada todavía: por eso, aunque la prueba exista, la columna de resultado
-> dice **sin ejecutar** hasta que el desarrollador entregue la corrida (T165). Abreviaturas: unit.
+> con la spec. Desde el 2026-12-09 las pruebas de integración, contrato y E2E que se citan
+> **corrieron en verde** en la corrida final automática del desarrollador (cifras en "Suites"); la
+> corrida no detalla qué prueba pasó, solo que **todas** pasaron. Lo que sigue pendiente es lo
+> manual. Abreviaturas: unit.
 > (unitaria), int. (integración), cont. (contrato), comp. (componentes del frontend), e2e.
 
 ## Suites
@@ -25,14 +27,14 @@ funcionalidad hasta cerrarlo.
 | Frontend: `lint`, `prettier --check` y `typecheck` | Sin errores | 2026-12-09, local (Claude) |
 | Frontend: componentes | **155/155** (13 archivos; 153 en la primera pasada y 2 nuevas del diálogo de devolución) | 2026-12-09, local (Claude) |
 | E2E: `prettier --check` y `typecheck` (sin `lint`, que `e2e/` no tiene) | Sin errores | 2026-12-09, local (Claude) |
-| Backend: integración (PostgreSQL, Redis y Mailpit reales) | **Sin ejecutar** por Claude (necesita Docker). **Resultado no recibido**: **PENDIENTE** (T165) | — |
-| Backend: contrato (contra `openapi.yaml`) | **Sin ejecutar**; resultado no recibido: **PENDIENTE** (T165) | — |
-| End-to-end (Playwright, 001, 002 y 003) | **Sin ejecutar**; resultado no recibido: **PENDIENTE** (T165). Revisar también la CI | — |
+| Backend: integración (PostgreSQL, Redis y Mailpit reales) | **[N] suites, [N] pruebas, todas en verde.** Las cifras no se entregaron: **[PENDIENTE]** completarlas. Un primer intento falló en `seguridad.test.ts` (clave `origen` ausente de la lista de la prueba); la lista estaba incompleta (el código no tenía ningún defecto) y se corrigió; ver más abajo | 2026-12-09, laptop del desarrollador, con Docker (Claude no la ejecutó) |
+| Backend: contrato (contra `openapi.yaml`) | **9 suites, 73 pruebas, todas en verde** | 2026-12-09, laptop del desarrollador, con Docker |
+| End-to-end (Playwright, 001, 002 y 003) | **[N] pruebas, todas en verde.** La cifra no se entregó: **[PENDIENTE]** completarla | 2026-12-09, laptop del desarrollador, con Docker |
 | Rendimiento (k6), SC-008 de la 003 | **Cumplido en el entorno de desarrollo, preliminar** (ver [resultados-rendimiento.md](resultados-rendimiento.md)). **PENDIENTE** repetir en el servidor del instituto | medido por el desarrollador; registrado el 2026-12-09 |
 | Rendimiento (k6) de la 001 y la 002 con el flujo nuevo | **PENDIENTE** de repetir (T166): la 003 cambió rutas de la 002 | — |
 | `npm audit` | Frontend: 0. E2E: 0. Backend: **24 moderadas** (22 solo de desarrollo; **2 de producción** en `node-pg-migrate`, ver más abajo), **0 altas**, también con `--omit=dev --audit-level=high`, el umbral de la CI | 2026-12-09, local (Claude) |
 | `gitleaks` | No ejecutado en esta pasada | — |
-| CI en verde con la 003 | **PENDIENTE** de comprobar | — |
+| CI en verde con la 003 | **[PENDIENTE]**: no se entregó si la CI de GitHub quedó en verde (sí/no) | — |
 | Seguridad | Revisión con puntos pendientes: [checklists/seguridad.md](checklists/seguridad.md) | 2026-12-09 |
 
 **`npm audit` del backend (corregido el 2026-12-09).** Una versión anterior de este informe decía
@@ -70,7 +72,7 @@ ejecutar** (T165).
 | FR-005 (documento de la derivación) | Cubierto | int. `documento-derivacion` (solo lectura, huella, ligado a la operación, atomicidad, adjunto ajeno 409); cont. `POST /derivacion/adjuntos`; unit. `derivar-expediente.use-case` | — |
 | FR-006 (inmutabilidad) | Cubierto | int. `migracion`: "la aplicación no cambia ninguna columna fuera de las de estado, ni borra", "tampoco el dueño: los disparadores lo impiden"; unit. `derivacion` (las operaciones devuelven instancias nuevas) | Comprobación manual del quickstart §3 (PENDIENTE) |
 | FR-007 (destino activo y distinto) | Cubierto | int. `derivar-ingreso`: "un área desactivada no se sugiere ni se acepta", "no se deriva al área de origen"; `derivar-area`: "H3-E4 y H3-E5"; `migracion`: "el destino es distinto del origen"; `concurrencia`: "desactivar un área y derivar hacia ella" | — |
-| FR-008 (no altera lo presentado) | Cubierto (sin ejecutar) | int. `seguridad`: "el expediente, el administrado y los documentos quedan idénticos tras todo el ciclo" y "lo único que Derivación fija… es la marca de revisado y de derivado"; disparadores y `derivado_en` fijada una vez (`migracion`, `derivar-ingreso`) | Corrida de `seguridad.test.ts` (T165) |
+| FR-008 (no altera lo presentado) | Cubierto | int. `seguridad`: "el expediente, el administrado y los documentos quedan idénticos tras todo el ciclo" y "lo único que Derivación fija… es la marca de revisado y de derivado"; disparadores y `derivado_en` fijada una vez (`migracion`, `derivar-ingreso`) | — (en verde el 2026-12-09) |
 | FR-009 (bandeja por área) | Cubierto | int. `bandeja`: "cada área ve solo lo suyo, en orden y con su etiqueta", "las consultas de la bandeja usan los índices de D7"; comp. `bandeja-area.test.tsx`; e2e `derivacion-bandeja` | — |
 | FR-010 (vista por defecto: lo pendiente) | Cubierto | int. `bandeja`: "…la vista por defecto es lo pendiente", "filtros por estado, finalidad y fecha…"; `devolucion`: "FR-010: una devolución recibida de conocimiento sigue en la bandeja…" | — |
 | FR-011 (confirmar la recepción) | Cubierto | int. `acceso`: "confirmar la recepción guarda quién y cuándo, con su evento"; `concurrencia`: "dos confirmaciones simultáneas"; e2e `derivacion-bandeja` (QS-9 a QS-11); unit. `recepcion-y-bandeja.use-cases` | — |
@@ -101,17 +103,27 @@ ejecutar** (T165).
 |---|---|---|---|
 | SC-001 (30 s por derivación) | **PENDIENTE (manual)** | 10 derivaciones cronometradas (T167) | Medición del desarrollador |
 | SC-002 (90 % al primer intento) | **PENDIENTE (manual)** | Prueba con personal de nivel básico (T167) | Participantes y resultados |
-| SC-003 (saber dónde está y quién actuó) | Cubierto | int. `enviados-recorrido`; e2e `derivacion-acceso` | Corrida sin ejecutar |
-| SC-004 (constancia de recepción) | Cubierto | int. `acceso`: "confirmar la recepción guarda quién y cuándo"; `migracion`: "coherencia entre el estado y las columnas de recepción y cierre" | Corrida sin ejecutar |
-| SC-005 (evento por derivación, recepción y devolución) | Cubierto | int. `atomicidad`, `derivar-area`, `devolucion`; quickstart §3 | Corrida sin ejecutar; consulta manual de §3 |
-| SC-006 (0 accesos indebidos) | Cubierto | int. `acceso`, `voucher`, `consulta-acceso`; e2e `derivacion-acceso` | Corrida sin ejecutar |
-| SC-007 (0 duplicados o contradicciones) | Cubierto | int. `concurrencia` (8 casos), `derivar-ingreso`/`devolucion` (idempotencia) | Corrida sin ejecutar |
+| SC-003 (saber dónde está y quién actuó) | Cubierto | int. `enviados-recorrido`; e2e `derivacion-acceso` | — |
+| SC-004 (constancia de recepción) | Cubierto | int. `acceso`: "confirmar la recepción guarda quién y cuándo"; `migracion`: "coherencia entre el estado y las columnas de recepción y cierre" | — |
+| SC-005 (evento por derivación, recepción y devolución) | Cubierto | int. `atomicidad`, `derivar-area`, `devolucion`; quickstart §3 | Consulta manual de §3 (PENDIENTE) |
+| SC-006 (0 accesos indebidos) | Cubierto | int. `acceso`, `voucher`, `consulta-acceso`; e2e `derivacion-acceso` | — |
+| SC-007 (0 duplicados o contradicciones) | Cubierto | int. `concurrencia` (8 casos), `derivar-ingreso`/`devolucion` (idempotencia) | — |
 | SC-008 (30 usuarios, p95 ≤ 2 s, sin errores) | **Cumplido, preliminar** | k6 `perf/derivacion.k6.js`: p95 de las cuatro operaciones juntas 138 ms; 0 errores de 31 206 peticiones | **PENDIENTE** repetir en el servidor del instituto |
+
+### Hallazgo de la corrida: `origen` en `INGRESO_REVISADO`
+
+El primer intento de integración falló en `seguridad.test.ts` (eventos sin datos personales): el
+evento `INGRESO_REVISADO` tenía la clave `origen` y la lista de claves permitidas de la prueba para
+esa acción estaba vacía. **Conclusión: la lista estaba incompleta; el código no tenía ningún defecto.**
+`origen` vale siempre `'DERIVACION'` (fijo en `marcar-revisado.use-case.ts`) y `revisadoEn` es una
+fecha ISO; ninguno lleva datos del administrado. La lista también omitía `documentoId` y
+`operacionId` de `ACCESO_DENEGADO`. Se corrigió la prueba y la corrida final quedó en verde. Detalle
+en [003-tdd-pulido.md](../../docs/05-evidencias/reportes/003-tdd-pulido.md).
 
 ## Los 25 escenarios del quickstart (T163)
 
 La columna "Comprobación manual" está **sin recorrer** en todos: el recorrido de punta a punta
-(T165) lo hace el desarrollador con Docker. Las pruebas citadas **no se han ejecutado** todavía.
+(T165) lo hace el desarrollador con Docker. Las pruebas automáticas citadas **corrieron en verde el 2026-12-09**; falta solo lo manual.
 
 | # | Escenario | Cobertura | Prueba automática | Comprobación manual |
 |---|---|---|---|---|
@@ -155,16 +167,16 @@ aplica el escenario 22 de esta guía; el 15 sigue valiendo.
 
 | Aspecto | Resultado |
 |---|---|
-| Pruebas de la 002 afectadas por la 003 (`bandeja-virtual`, `registro-presencial`, contrato de la 002 con sus cambios) | Existen y se adaptaron en las historias anteriores. **Sin ejecutar** en integración y contrato (T165) |
-| Verificación periódica con los documentos de la derivación (FR-033) | int. `recepcion/verificar-documentos-derivacion`; **sin ejecutar** |
+| Pruebas de la 002 afectadas por la 003 (`bandeja-virtual`, `registro-presencial`, contrato de la 002 con sus cambios) | Existen y se adaptaron en las historias anteriores. En verde en la corrida de integración y contrato del 2026-12-09 |
+| Verificación periódica con los documentos de la derivación (FR-033) | int. `recepcion/verificar-documentos-derivacion`; en verde el 2026-12-09 |
 | Unitarias de la 002 | Dentro de las 614 unitarias del backend: en verde |
 | Frontend de la 002 | Dentro de las 153 pruebas de componentes: en verde |
 | Recorrido manual de los 23 escenarios de la 002 | **PENDIENTE** (T165) |
 
 ## Lo que queda pendiente de esta validación
 
-- [ ] **T165** Integración, contrato y E2E con Docker (o revisar la CI) y el recorrido de los 25
-      escenarios. Entregar los resultados para completar las tablas de arriba.
+- [ ] **T165** Parte automática hecha (2026-12-09). Falta el recorrido manual de los 25
+      escenarios y completar las cifras `[N]` de integración y E2E y el estado de la CI.
 - [ ] **T166** k6 de la 003 y de la 002 en el servidor del instituto, y hardware del equipo.
 - [ ] **T167** SC-001 (10 derivaciones cronometradas) y SC-002 (prueba con personal básico).
 - [ ] Decisión sobre el arreglo de `npm audit` del backend (2 moderadas de producción en `node-pg-migrate`; 22 más de desarrollo).
