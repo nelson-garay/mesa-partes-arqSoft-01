@@ -15,6 +15,7 @@ import { relojDelSistema, type Reloj } from '../../shared/reloj.js';
 import type { ConsultaCatalogo, ConsultaUsuarios } from '../administracion/index.js';
 import type { ModuloHistorial } from '../historial/index.js';
 import type { ModuloNotificaciones } from '../notificaciones/index.js';
+import { ConfirmarAdjuntoUseCase } from './application/confirmar-adjunto.use-case.js';
 import { ConfirmarCodigoUseCase } from './application/confirmar-codigo.use-case.js';
 import { ConsultarBandejaUseCase } from './application/consultar-bandeja.use-case.js';
 import { ConsultarCargoUseCase } from './application/consultar-cargo.use-case.js';
@@ -32,6 +33,7 @@ import { SolicitarCodigoUseCase } from './application/solicitar-codigo.use-case.
 import { SubirAdjuntoUseCase } from './application/subir-adjunto.use-case.js';
 import { ValidarTokenEnvio } from './application/validar-token-envio.js';
 import { VerificarDocumentosUseCase } from './application/verificar-documentos.use-case.js';
+import type { AccesoDocumentos } from './domain/acceso-documentos.port.js';
 import { CalculadoraFechaPresentacion } from './domain/fecha-presentacion.js';
 import { cargarAvisoDatos } from './infrastructure/archivo-aviso-datos.js';
 import { ArchivoCalendario } from './infrastructure/archivo-calendario.js';
@@ -80,6 +82,8 @@ export interface DependenciasRecepcion {
   directorioConfig?: string;
   /** Cada cuánto busca trabajos el consumidor de pg-boss, en segundos (las pruebas lo acortan). */
   sondeoTareasSegundos?: number;
+  /** Regla de FR-026 de la 003 para las descargas de Mesa de Partes. Sin ella, todo se permite. */
+  accesoDocumentos?: AccesoDocumentos;
 }
 
 export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
@@ -208,6 +212,23 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
     uow: deps.uow,
   });
 
+  const accesoDocumentos = deps.accesoDocumentos ?? {
+    tieneDerivacionVigente: () => Promise.resolve(true),
+  };
+  const marcarRevisado = new MarcarRevisadoUseCase({
+    expedientes,
+    historial,
+    uow: deps.uow,
+    reloj,
+  });
+  const confirmarAdjunto = new ConfirmarAdjuntoUseCase({
+    adjuntos,
+    almacen,
+    uow: deps.uow,
+    reloj,
+  });
+  const subidaPersonal = crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb });
+
   const rutasPersonal = deps.requerirRol
     ? crearRutasRecepcion({
         controlador: new RecepcionController({
@@ -220,21 +241,18 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
             expedientes,
             notificador,
             usuarios: deps.usuarios,
+            accesoDocumentos,
             historial,
             uow: deps.uow,
           }),
           descargarDocumento: new DescargarDocumentoUseCase({
             expedientes,
             almacen,
+            accesoDocumentos,
             historial,
             uow: deps.uow,
           }),
-          marcarRevisado: new MarcarRevisadoUseCase({
-            expedientes,
-            historial,
-            uow: deps.uow,
-            reloj,
-          }),
+          marcarRevisado,
           reenviarCargo: new ReenviarCargoUseCase({
             expedientes,
             notificador,
@@ -245,7 +263,7 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
           }),
         }),
         requerirRol: deps.requerirRol,
-        subida: crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb }),
+        subida: subidaPersonal,
       })
     : Router();
 
@@ -274,7 +292,28 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
     /** Lo usarán Derivación (003), Observaciones (004) y Respuestas y Consulta (005). */
     expedientes: {
       obtenerResumen: (codigo: string) => expedientes.obtenerResumen(codigo),
+      obtenerResumenPorId: (id: string) => expedientes.obtenerResumenPorId(id),
+      /** FR-032 de la 003; usa la transacción abierta. */
+      marcarRevisadoSiFalta: (id: string, usuarioId: string) =>
+        marcarRevisado.siFalta({ id, usuarioId }),
+      marcarDerivado: (id: string, usuarioId: string, en: Date) =>
+        expedientes.marcarDerivado(id, usuarioId, en),
     },
+    /** El documento de derivación usa el mismo almacén (003, research D9). */
+    archivos: {
+      /** El archivo ya está en temporal/ (lo dejó `subidaPersonal`). */
+      subirTemporal: (archivo: { id: string; nombreOriginal: string }, usuarioId: string) =>
+        subirAdjunto.ejecutar({
+          id: archivo.id,
+          dueno: { tipo: 'USUARIO', id: usuarioId },
+          clase: 'DOCUMENTO',
+          nombreOriginal: archivo.nombreOriginal,
+        }),
+      confirmar: (temporalId: string, usuarioId: string) =>
+        confirmarAdjunto.ejecutar(temporalId, usuarioId),
+      descartar: (ruta: string) => almacen.quitarEnlace(ruta),
+    },
+    subidaPersonal,
     /** Núcleo común, para las historias 1 y 2 dentro del módulo. */
     nucleo: { registrar, validador, almacen, adjuntos, calendario, subirAdjunto },
   };

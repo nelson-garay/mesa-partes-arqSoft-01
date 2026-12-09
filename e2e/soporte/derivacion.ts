@@ -1,0 +1,83 @@
+// Datos de las end-to-end de la 003 (T046): tres áreas, su personal, un tipo de trámite cuya área
+// destino es Secretaría Académica y el registro de expedientes. Se siembran en la preparación
+// global (preparar.ts), antes de que algún test cargue el catálogo público (caché de 5 minutos).
+import { request } from '@playwright/test';
+import { ADMIN } from './datos.js';
+import {
+  presentarTramiteVirtual,
+  tipoIdPorNombre,
+  type FueraDelCatalogo,
+  type TramitePresentado,
+} from './portal-api.js';
+import { crearUsuarioConRol, literal, psql } from './sistema.js';
+
+export const SECRETARIA = 'Secretaría Académica';
+export const DIRECCION = 'Dirección General';
+export const UNIDAD = 'Unidad Administrativa';
+export const TIPO_DE_SECRETARIA = 'Certificado de estudios E2E';
+
+export const USUARIO_SECRETARIA = {
+  usuario: 'derivacion.secretaria',
+  nombre: 'Secretaría E2E',
+  clave: 'frase larga de la secretaria e2e',
+};
+export const USUARIO_DIRECCION = {
+  usuario: 'direccion.e2e',
+  nombre: 'Dirección E2E',
+  clave: 'frase larga de la direccion e2e',
+};
+
+function crearArea(nombre: string): void {
+  psql(`
+    INSERT INTO administracion.area (nombre) VALUES (${literal(nombre)})
+    ON CONFLICT (nombre_normalizado) DO NOTHING;
+  `);
+}
+
+/** El usuario nace en el área del administrador y se mueve a la suya antes de usarse. */
+function crearPersonalDeArea(
+  u: { usuario: string; nombre: string; clave: string },
+  rol: string,
+  area: string,
+): void {
+  crearUsuarioConRol(u.usuario, u.nombre, u.clave, ADMIN.usuario, rol);
+  psql(`
+    UPDATE administracion.asignacion
+       SET area_id = (SELECT id FROM administracion.area WHERE nombre = ${literal(area)})
+     WHERE usuario_id =
+           (SELECT id FROM administracion.usuario WHERE nombre_usuario = ${literal(u.usuario)});
+  `);
+}
+
+export function prepararDerivacion(): void {
+  for (const area of [SECRETARIA, DIRECCION, UNIDAD]) crearArea(area);
+  crearPersonalDeArea(USUARIO_SECRETARIA, 'USUARIO_AREA', SECRETARIA);
+  crearPersonalDeArea(USUARIO_DIRECCION, 'DIRECCION_GENERAL', DIRECCION);
+  psql(`
+    WITH t AS (
+      INSERT INTO administracion.tipo_tramite (nombre) VALUES (${literal(TIPO_DE_SECRETARIA)})
+      ON CONFLICT DO NOTHING RETURNING id
+    )
+    INSERT INTO administracion.condicion_tipo_tramite
+      (tipo_tramite_id, numero_version, requisitos, costo, plazo_dias_habiles,
+       area_destino_id, vigente_desde, registrada_por)
+    SELECT t.id, 1, '["Solicitud firmada"]'::jsonb, 0, 5, a.id, now(), u.id
+      FROM t, administracion.area a, administracion.usuario u
+     WHERE a.nombre = ${literal(SECRETARIA)} AND u.nombre_usuario = ${literal(ADMIN.usuario)};
+  `);
+}
+
+/** Presenta un trámite virtual: del tipo de Secretaría Académica, o fuera del catálogo. */
+export async function registrarExpediente(
+  baseURL: string | undefined,
+  correo: string,
+  fueraDelCatalogo?: FueraDelCatalogo,
+): Promise<TramitePresentado> {
+  const api = await request.newContext({ baseURL, ignoreHTTPSErrors: true });
+  try {
+    const tipo = fueraDelCatalogo ?? (await tipoIdPorNombre(api, TIPO_DE_SECRETARIA));
+    return await presentarTramiteVirtual(api, tipo, correo);
+  } finally {
+    await api.dispose();
+  }
+}

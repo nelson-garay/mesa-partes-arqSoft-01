@@ -2,7 +2,9 @@
  * Detalle de un expediente para el operador (T106; FR-009, FR-017, FR-024, FR-026). Muestra lo
  * presentado, los documentos (la descarga comprueba su huella y, si no coincide, avisa que debe
  * llamarse a TI), la revisión (solo los ingresos virtuales) y los envíos del cargo con su causa,
- * con "Reenviar" solo en los FALLIDOS. No hay rechazo, devolución ni borrado (FR-012).
+ * con "Reenviar" solo en los FALLIDOS. No hay rechazo, devolución ni borrado (FR-012). Desde aquí se
+ * deriva el ingreso (003, T082); ya derivado, los documentos se listan sin descarga si el área de
+ * quien consulta no tiene una derivación vigente (FR-026 de la 003).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -16,6 +18,7 @@ import {
   type EnvioNotificacion,
 } from '../../api/recepcion';
 import Cabecera from '../../componentes/Cabecera';
+import DialogoDerivar from '../../componentes/DialogoDerivar';
 import MensajeError from '../../componentes/MensajeError';
 import Tabla from '../../componentes/Tabla';
 import { RUTA_BANDEJA } from '../../sesion/Guardas';
@@ -50,6 +53,7 @@ export default function DetalleExpediente() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [aviso2, setAviso2] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [derivando, setDerivando] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -175,6 +179,28 @@ export default function DetalleExpediente() {
                   </>
                 )}
               </dl>
+              {!detalle.derivado && !derivando && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAviso2(null);
+                    setDerivando(true);
+                  }}
+                >
+                  Derivar
+                </button>
+              )}
+              {derivando && (
+                <DialogoDerivar
+                  expedienteId={id}
+                  alCerrar={() => setDerivando(false)}
+                  alDerivar={(area) => {
+                    setDerivando(false);
+                    setAviso2(`El expediente ${detalle.codigo} se derivó a ${area}.`);
+                    void cargar();
+                  }}
+                />
+              )}
             </section>
 
             <section aria-label="Datos del administrado">
@@ -220,20 +246,27 @@ export default function DetalleExpediente() {
 
             <section aria-label="Documentos recibidos">
               <h2>Documentos recibidos</h2>
+              {!detalle.documentosDisponibles && (
+                <p className="ayuda">
+                  El expediente ya fue derivado y su área no puede descargar los documentos.
+                </p>
+              )}
               <ul className="documentos">
                 {detalle.documentos.map((d) => (
                   <li key={d.id}>
                     <span>{d.nombre}</span>{' '}
                     <span className="ayuda">(huella {d.huella.slice(0, 12)}…)</span>{' '}
-                    <button
-                      type="button"
-                      className="secundario"
-                      aria-label={`Descargar ${d.nombre}`}
-                      disabled={ocupado}
-                      onClick={() => void descargar(d.id, d.nombre)}
-                    >
-                      Descargar
-                    </button>
+                    {detalle.documentosDisponibles && (
+                      <button
+                        type="button"
+                        className="secundario"
+                        aria-label={`Descargar ${d.nombre}`}
+                        disabled={ocupado}
+                        onClick={() => void descargar(d.id, d.nombre)}
+                      >
+                        Descargar
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

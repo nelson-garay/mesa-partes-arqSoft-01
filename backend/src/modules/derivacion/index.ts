@@ -1,6 +1,7 @@
 /**
- * API pública del módulo Derivación (T022; contracts/api-publica-modulos.md). Por ahora solo la
- * consulta de acceso (ADR-015); el módulo completo llega con las historias de la 003.
+ * API pública del módulo Derivación (T022, T075; contracts/api-publica-modulos.md).
  */
+export { crearModuloDerivacion } from './derivacion.module.js';
+export type { DependenciasDerivacion, ModuloDerivacion } from './derivacion.module.js';
 export { crearConsultaAcceso } from './infrastructure/postgres-consulta-acceso.js';
 export type { Acceso, ConsultaAcceso } from './domain/acceso.js';

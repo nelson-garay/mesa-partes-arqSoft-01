@@ -2,12 +2,14 @@
 // H3-E6): los pendientes en el orden que entrega el servidor, filtros en la dirección, ninguna
 // acción de rechazo, descarga con aviso para TI si el documento está alterado, revisión, envíos
 // fallidos con su causa y reenvío solo de los FALLIDO.
+// T045 (003) — pestaña "Por derivar", botón "Derivar" y sin "Descargar" si no están disponibles.
 import { jest } from '@jest/globals';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { ErrorApi } from '../src/api/cliente';
 import { apiPublico } from '../src/api/publico';
+import { apiDerivacion } from '../src/api/derivacion';
 import {
   apiRecepcion,
   type DetalleExpediente as Detalle,
@@ -31,6 +33,7 @@ const item = (id: string, codigo: string, extra: Partial<ItemBandeja> = {}): Ite
   claseDocumento: null,
   administrado: 'Ana Quispe',
   revisado: false,
+  derivado: false,
   ...extra,
 });
 
@@ -75,6 +78,9 @@ const detalle = (extra: Partial<Detalle> = {}): Detalle => ({
   },
   revision: { revisado: false, revisadoEn: null, revisadoPor: null },
   envios: [],
+  derivado: false,
+  derivadoEn: null,
+  documentosDisponibles: true,
   ...extra,
 });
 
@@ -116,6 +122,7 @@ const espias = {
   reenviar: jest.spyOn(apiRecepcion, 'reenviar'),
   reimprimir: jest.spyOn(apiRecepcion, 'reimprimirCargo'),
   tipos: jest.spyOn(apiPublico, 'tipos'),
+  preparacion: jest.spyOn(apiDerivacion, 'preparacion'),
 };
 
 beforeEach(() => {
@@ -317,5 +324,73 @@ describe('Detalle del expediente', () => {
     );
     montar(`/recepcion/expedientes/${ID1}`);
     expect(await screen.findByRole('alert')).toHaveTextContent('No se encontró el expediente.');
+  });
+});
+
+describe('Derivación en la bandeja y el detalle (003)', () => {
+  const preparacion = {
+    expedienteId: ID1,
+    codigo: 'EXP-2026-000001',
+    puedeDerivar: true,
+    motivoNoPuede: null,
+    desdeDerivacionId: null,
+    esIngreso: true,
+    revisionPendiente: true,
+    areaSugerida: null,
+    avisoSugerencia: null,
+    admiteVariosDestinos: false,
+    finalidadesPermitidas: ['ATENCION' as const, 'CONOCIMIENTO' as const],
+    areasActivas: [],
+  };
+
+  test('la pestaña "Por derivar" pide los dos canales, sin importar la revisión', async () => {
+    espias.bandeja.mockResolvedValue({ total: 1, elementos: [item(ID1, 'EXP-2026-000001')] });
+    montar('/recepcion/bandeja');
+    await userEvent.click(await screen.findByRole('button', { name: 'Por derivar' }));
+    await waitFor(() =>
+      expect(espias.bandeja.mock.calls.at(-1)![0]).toMatchObject({
+        derivacion: 'PENDIENTE',
+        canal: 'TODOS',
+        revision: 'TODOS',
+      }),
+    );
+    expect(screen.getByRole('button', { name: 'Por derivar' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  test('"Derivar" abre el diálogo de ese expediente', async () => {
+    espias.bandeja.mockResolvedValue({ total: 1, elementos: [item(ID1, 'EXP-2026-000001')] });
+    espias.preparacion.mockResolvedValue(preparacion);
+    montar('/recepcion/bandeja?derivacion=PENDIENTE&canal=TODOS&revision=TODOS');
+    await userEvent.click(await screen.findByRole('button', { name: 'Derivar EXP-2026-000001' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Derivar EXP-2026-000001' }),
+    ).toBeInTheDocument();
+    expect(espias.preparacion).toHaveBeenCalledWith(ID1);
+  });
+
+  test('un expediente sin derivar ofrece "Derivar" en su detalle', async () => {
+    espias.detalle.mockResolvedValue(detalle());
+    espias.preparacion.mockResolvedValue(preparacion);
+    montar(`/recepcion/expedientes/${ID1}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Derivar' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  test('si los documentos no están disponibles, se listan sin "Descargar" y se explica', async () => {
+    espias.detalle.mockResolvedValue(
+      detalle({
+        derivado: true,
+        derivadoEn: '2026-03-02T16:00:00.000Z',
+        documentosDisponibles: false,
+      }),
+    );
+    montar(`/recepcion/expedientes/${ID1}`);
+    expect(await screen.findByText('solicitud.pdf')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Descargar/ })).toBeNull();
+    expect(screen.getByText(/ya fue derivado.*no puede descargar/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Derivar' })).toBeNull();
   });
 });

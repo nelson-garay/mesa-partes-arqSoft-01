@@ -844,7 +844,8 @@ paths:
       tags: [Recepción]
       summary: Bandeja de ingresos (FR-025); por defecto, los virtuales pendientes de revisión
       parameters:
-        - { name: canal, in: query, schema: { type: string, enum: [VIRTUAL, PRESENCIAL], default: VIRTUAL } }
+        - { name: canal, in: query, schema: { type: string, enum: [VIRTUAL, PRESENCIAL, TODOS], default: VIRTUAL } }
+        - { name: derivacion, in: query, description: '003: PENDIENTE son los ingresos "por derivar"', schema: { type: string, enum: [PENDIENTE, DERIVADO, TODOS], default: TODOS } }
         - { name: revision, in: query, schema: { type: string, enum: [PENDIENTE, REVISADO, TODOS], default: PENDIENTE } }
         - { name: desde, in: query, schema: { type: string, format: date } }
         - { name: hasta, in: query, schema: { type: string, format: date } }
@@ -931,7 +932,14 @@ paths:
             application/pdf: { schema: { type: string, format: binary } }
             application/zip: { schema: { type: string, format: binary } }
         '401': { $ref: '#/components/responses/NoAutenticado' }
-        '403': { $ref: '#/components/responses/Prohibido' }
+        '403':
+          description: >-
+            Rol no permitido, o el expediente ya fue derivado y no hay una devolución vigente en
+            el área del usuario (`codigo` = DOCUMENTOS_NO_DISPONIBLES; 003, FR-026). Queda en el
+            historial como ACCESO_DENEGADO
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '500':
           description: El archivo no coincide con su huella o falta (`codigo` = DOCUMENTO_ALTERADO). La huella se comprueba antes de enviar, así que no se entrega ningún byte del archivo alterado; queda en el historial
@@ -1831,7 +1839,7 @@ components:
               description: Solo en esta respuesta; nunca se vuelve a mostrar (FR-017)
     ResumenExpediente:
       type: object
-      required: [id, codigo, canal, recibidoEn, administrado, revisado]
+      required: [id, codigo, canal, recibidoEn, administrado, revisado, derivado]
       properties:
         id: { type: string, format: uuid }
         codigo: { type: string }
@@ -1841,6 +1849,7 @@ components:
         claseDocumento: { oneOf: [{ $ref: '#/components/schemas/ClaseDocumento' }, { type: 'null' }] }
         administrado: { type: string }
         revisado: { type: boolean }
+        derivado: { type: boolean, description: '003: el ingreso ya fue derivado' }
     EnvioNotificacion:
       type: object
       required: [id, estado, intentos, creadoEn, incluyeClave]
@@ -1861,8 +1870,13 @@ components:
       allOf:
         - { $ref: '#/components/schemas/Cargo' }
         - type: object
-          required: [datosAdministrado, revision, envios]
+          required: [datosAdministrado, revision, envios, derivado, derivadoEn, documentosDisponibles]
           properties:
+            derivado: { type: boolean }
+            derivadoEn: { type: [string, 'null'], format: date-time }
+            documentosDisponibles:
+              type: boolean
+              description: '003 (FR-026): false si ya fue derivado y no hay una devolución vigente en el área del usuario; la lista de documentos se muestra igual'
             datosAdministrado:
               type: object
               required: [tipoDocumento, numeroDocumento, nombres, apellidos, correoVerificado]

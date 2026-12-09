@@ -65,7 +65,8 @@ const fechaIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use el formato AAAA-MM
 
 /** Filtros de la bandeja (FR-025); lo que no se indica toma el valor por defecto del caso de uso. */
 export const esquemaFiltrosBandeja = z.object({
-  canal: z.enum(['VIRTUAL', 'PRESENCIAL']).optional(),
+  canal: z.enum(['VIRTUAL', 'PRESENCIAL', 'TODOS']).optional(),
+  derivacion: z.enum(['PENDIENTE', 'DERIVADO', 'TODOS']).optional(),
   revision: z.enum(['PENDIENTE', 'REVISADO', 'TODOS']).optional(),
   desde: fechaIso.optional(),
   hasta: fechaIso.optional(),

@@ -7,6 +7,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { iniciarBaseDePruebas, type BaseDePruebas } from '../soporte/base-de-datos.js';
 import { iniciarAplicacionDePruebas } from '../soporte/aplicacion.js';
+import { sesionDe, subirAdjuntoDerivacion } from '../soporte/personal.js';
+import { pdfValido } from '../../fixtures/archivos/fabrica.js';
 import { AVISO_RUTA_PRUEBAS } from '../soporte/portal.js';
 import { LimpiarTemporalesUseCase } from '../../../src/modules/recepcion/application/limpiar-temporales.use-case.js';
 import { PostgresAdjuntoRepository } from '../../../src/modules/recepcion/infrastructure/postgres-adjunto.repository.js';
@@ -151,4 +153,35 @@ test('un archivo que ya no está no impide borrar la fila', async () => {
     logger: { error: () => undefined },
   }).ejecutar();
   expect(await fila('adjunto_temporal', id)).toBe(0);
+});
+
+test('limpia también los temporales de POST /derivacion/adjuntos y respeta los usados (003)', async () => {
+  const usuario = await sesionDe(base, sistema.app, 'USUARIO_AREA');
+  const subir = async () => {
+    const res = await subirAdjuntoDerivacion(usuario, await pdfValido(randomUUID()));
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  };
+  const vencido = await subir();
+  const usado = await subir();
+  await base.superusuario.query(
+    `UPDATE recepcion.adjunto_temporal
+        SET creado_en = now() - interval '5 hours', expira_en = now() - interval '3 hours',
+            usado_en = CASE WHEN id = $2 THEN now() - interval '4 hours' END
+      WHERE id IN ($1, $2)`,
+    [vencido, usado],
+  );
+
+  await new LimpiarTemporalesUseCase({
+    adjuntos: new PostgresAdjuntoRepository(base.app),
+    verificaciones: new PostgresVerificacionRepository(base.app),
+    almacen,
+    reloj: { ahora },
+    uow: sistema.modulos.uow,
+    logger: { error: () => undefined },
+  }).ejecutar();
+
+  expect(existsSync(almacen.rutaTemporal(vencido))).toBe(false);
+  expect(await fila('adjunto_temporal', vencido)).toBe(0);
+  expect(await fila('adjunto_temporal', usado)).toBe(1);
 });

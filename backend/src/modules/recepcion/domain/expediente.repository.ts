@@ -25,6 +25,9 @@ export interface ResumenExpediente {
   condicionTipoTramiteId: string | null;
   areaDestinoId: string | null;
   claseDocumento: 'OFICIO' | 'DOCUMENTO_EXTERNO' | 'DENUNCIA' | 'OTRO' | null;
+  revisadoEn: Date | null;
+  /** Se fija una sola vez, al derivar el ingreso (003). */
+  derivadoEn: Date | null;
 }
 
 /** Un expediente con su administrado y sus documentos (para el cargo y su reimpresión). */
@@ -56,6 +59,7 @@ export interface ExpedienteCompleto {
   /** Solo en los ingresos virtuales (FR-026). */
   revisadoEn?: Date | null;
   revisadoPor?: string | null;
+  derivadoEn?: Date | null;
   documentos: Array<{
     id: string;
     clase: ClaseAdjunto;
@@ -68,8 +72,10 @@ export interface ExpedienteCompleto {
 }
 
 export interface FiltrosBandeja {
-  canal: 'VIRTUAL' | 'PRESENCIAL';
+  canal: 'VIRTUAL' | 'PRESENCIAL' | 'TODOS';
   revision: 'PENDIENTE' | 'REVISADO' | 'TODOS';
+  /** Sin indicarlo, todos (003). */
+  derivacion?: 'PENDIENTE' | 'DERIVADO' | 'TODOS';
   /** Fechas AAAA-MM-DD de la fecha de recepción, en la hora de Lima. */
   desde?: string;
   hasta?: string;
@@ -88,6 +94,7 @@ export interface ItemBandeja {
   claseDocumento: ClaseDocumento | null;
   administrado: string;
   revisado: boolean;
+  derivado: boolean;
 }
 
 export interface DocumentoGuardado {
@@ -99,6 +106,8 @@ export interface DocumentoGuardado {
   sha256: Buffer;
   /** Ruta relativa al volumen, tal como se guardó al registrar. */
   ruta: string;
+  /** Del expediente: decide si Mesa de Partes todavía puede descargarlo (003). */
+  derivadoEn?: Date | null;
 }
 
 export interface RepositorioExpedientes {
@@ -121,4 +130,8 @@ export interface RepositorioExpedientes {
     documentos: NuevoDocumento[],
   ): Promise<void>;
   obtenerResumen(codigo: string): Promise<ResumenExpediente | null>;
+  /** null si el id no tiene formato de uuid o no existe. */
+  obtenerResumenPorId(id: string): Promise<ResumenExpediente | null>;
+  /** Una sola vez: si ya estaba derivado, ExpedienteYaDerivadoError. */
+  marcarDerivado(id: string, usuarioId: string, en: Date): Promise<void>;
 }

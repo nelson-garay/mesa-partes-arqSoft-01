@@ -33,11 +33,13 @@ export interface RegistroPresencial {
 
 export type CanalIngreso = 'VIRTUAL' | 'PRESENCIAL';
 export type FiltroRevision = 'PENDIENTE' | 'REVISADO' | 'TODOS';
+export type FiltroDerivacion = 'PENDIENTE' | 'DERIVADO' | 'TODOS';
 
 /** Los filtros de la bandeja (FR-025); lo que no se indica toma el valor por defecto del servidor. */
 export interface FiltrosBandeja {
-  canal?: CanalIngreso;
+  canal?: CanalIngreso | 'TODOS';
   revision?: FiltroRevision;
+  derivacion?: FiltroDerivacion;
   desde?: string;
   hasta?: string;
   tipoTramiteId?: string;
@@ -55,6 +57,7 @@ export interface ItemBandeja {
   claseDocumento: ClaseDocumento | null;
   administrado: string;
   revisado: boolean;
+  derivado: boolean;
 }
 
 export type CausaEnvio = 'DESTINATARIO' | 'CONFIGURACION' | 'TEMPORAL' | 'CONTENIDO_INVALIDO';
@@ -86,6 +89,10 @@ export type DetalleExpediente = Cargo & {
   /** null en los ingresos presenciales: solo los virtuales se revisan. */
   revision: { revisado: boolean; revisadoEn: string | null; revisadoPor: string | null } | null;
   envios: EnvioNotificacion[];
+  derivado: boolean;
+  derivadoEn: string | null;
+  /** false: ya se derivó y el área de quien consulta no tiene una derivación vigente (003). */
+  documentosDisponibles: boolean;
 };
 
 export const apiRecepcion = {

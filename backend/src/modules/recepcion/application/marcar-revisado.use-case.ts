@@ -21,9 +21,7 @@ export class MarcarRevisadoUseCase {
   ejecutar(entrada: { id: string; usuarioId: string }): Promise<void> {
     return this.deps.uow.ejecutar(async () => {
       const c = await this.deps.expedientes.obtenerCompleto(entrada.id);
-      if (!c) {
-        throw new NoEncontradoError('No se encontró el expediente.', 'EXPEDIENTE_NO_ENCONTRADO');
-      }
+      if (!c) throw noEncontrado();
       if (c.canal !== 'VIRTUAL') {
         throw new ReglaNegocioError(
           'Solo los ingresos virtuales se marcan como revisados.',
@@ -31,13 +29,38 @@ export class MarcarRevisadoUseCase {
         );
       }
       if (c.revisadoEn) return; // ya revisado: no cambia quién ni cuándo
-      const en = this.deps.reloj.ahora();
-      await this.deps.expedientes.marcarRevisado(c.id, entrada.usuarioId, en);
-      await this.deps.historial.registrar({
-        accion: 'INGRESO_REVISADO',
-        entidad: { tipo: 'EXPEDIENTE', id: c.id, etiqueta: c.codigo },
-        detalle: { revisadoEn: en.toISOString() },
-      });
+      await this.marcar(c, entrada.usuarioId);
+    });
+  }
+
+  /**
+   * La revisión que hace falta al derivar (003, research D14): un ingreso presencial o ya revisado
+   * no cambia y no es un error. Devuelve true si lo marcó.
+   */
+  siFalta(entrada: { id: string; usuarioId: string }): Promise<boolean> {
+    return this.deps.uow.ejecutar(async () => {
+      const c = await this.deps.expedientes.obtenerCompleto(entrada.id);
+      if (!c) throw noEncontrado();
+      if (c.canal !== 'VIRTUAL' || c.revisadoEn) return false;
+      await this.marcar(c, entrada.usuarioId, { origen: 'DERIVACION' });
+      return true;
+    });
+  }
+
+  private async marcar(
+    c: { id: string; codigo: string },
+    usuarioId: string,
+    detalle: Record<string, unknown> = {},
+  ): Promise<void> {
+    const en = this.deps.reloj.ahora();
+    await this.deps.expedientes.marcarRevisado(c.id, usuarioId, en);
+    await this.deps.historial.registrar({
+      accion: 'INGRESO_REVISADO',
+      entidad: { tipo: 'EXPEDIENTE', id: c.id, etiqueta: c.codigo },
+      detalle: { revisadoEn: en.toISOString(), ...detalle },
     });
   }
 }
+
+const noEncontrado = () =>
+  new NoEncontradoError('No se encontró el expediente.', 'EXPEDIENTE_NO_ENCONTRADO');

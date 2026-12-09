@@ -120,6 +120,8 @@ export interface UsuarioDePrueba {
   rol?: string;
   debeCambiar?: boolean;
   estado?: 'ACTIVO' | 'DESACTIVADO';
+  /** Área de la asignación; sin ella, "Área de Pruebas". */
+  areaId?: string;
 }
 
 /** Inserta un usuario directamente por SQL, para preparar datos sin pasar por la API. */
@@ -128,10 +130,14 @@ export async function crearUsuarioDePrueba(
   u: UsuarioDePrueba,
 ): Promise<string> {
   const hash = await new Argon2HashContrasena(ARGON2_PRUEBAS).calcular(u.contrasena);
-  const area = await base.superusuario.query<{ id: string }>(
-    `INSERT INTO administracion.area (nombre) VALUES ('Área de Pruebas')
-     ON CONFLICT (nombre_normalizado) DO UPDATE SET nombre = EXCLUDED.nombre RETURNING id`,
-  );
+  const areaId =
+    u.areaId ??
+    (
+      await base.superusuario.query<{ id: string }>(
+        `INSERT INTO administracion.area (nombre) VALUES ('Área de Pruebas')
+         ON CONFLICT (nombre_normalizado) DO UPDATE SET nombre = EXCLUDED.nombre RETURNING id`,
+      )
+    ).rows[0]!.id;
   const usuario = await base.superusuario.query<{ id: string }>(
     `INSERT INTO administracion.usuario
        (nombre_usuario, nombre_completo, hash_contrasena, hash_contrasena_asignada,
@@ -148,7 +154,7 @@ export async function crearUsuarioDePrueba(
   await base.superusuario.query(
     `INSERT INTO administracion.asignacion (usuario_id, rol, area_id, vigente_desde)
      VALUES ($1, $2, $3, now() - interval '1 day')`,
-    [usuario.rows[0]!.id, u.rol ?? 'OPERADOR_MESA_PARTES', area.rows[0]!.id],
+    [usuario.rows[0]!.id, u.rol ?? 'OPERADOR_MESA_PARTES', areaId],
   );
   return usuario.rows[0]!.id;
 }

@@ -1,0 +1,195 @@
+/**
+ * PostgresDerivacionRepository (T066; research D2 y D3). Usa el cliente de la unidad de trabajo.
+ * El bloqueo por expediente es un candado consultivo que se suelta al terminar la transacción.
+ */
+import type pg from 'pg';
+import { clienteActual } from '../../../shared/db/pool.js';
+import { Derivacion } from '../domain/derivacion.js';
+import type {
+  DocumentoDerivacion,
+  Operacion,
+  OperacionRegistrada,
+  RepositorioDerivaciones,
+} from '../domain/derivacion.repository.js';
+import type { EstadoDerivacion } from '../domain/estado-derivacion.js';
+import type { Finalidad } from '../domain/finalidad.js';
+import type { DerivacionDelExpediente } from '../domain/situacion-expediente.js';
+
+interface FilaDerivacion {
+  id: string;
+  operacion_id: string;
+  expediente_id: string;
+  expediente_codigo: string;
+  area_origen_id: string;
+  area_destino_id: string;
+  area_sugerida_id: string | null;
+  responsable_id: string;
+  responsable_rol: string;
+  creada_en: Date;
+  indicaciones: string;
+  finalidad: Finalidad;
+  es_devolucion: boolean;
+  devuelve_id: string | null;
+  deriva_desde_id: string | null;
+  estado: EstadoDerivacion;
+  recibida_en: Date | null;
+  recibida_por: string | null;
+  cerrada_en: Date | null;
+  cerrada_por: string | null;
+  cerrada_por_derivacion_id: string | null;
+}
+
+const aDerivacion = (f: FilaDerivacion): Derivacion =>
+  Derivacion.desde({
+    id: f.id,
+    operacionId: f.operacion_id,
+    expedienteId: f.expediente_id,
+    expedienteCodigo: f.expediente_codigo,
+    areaOrigenId: f.area_origen_id,
+    areaDestinoId: f.area_destino_id,
+    areaSugeridaId: f.area_sugerida_id,
+    responsableId: f.responsable_id,
+    responsableRol: f.responsable_rol,
+    creadaEn: f.creada_en,
+    indicaciones: f.indicaciones,
+    finalidad: f.finalidad,
+    esDevolucion: f.es_devolucion,
+    devuelveId: f.devuelve_id,
+    derivaDesdeId: f.deriva_desde_id,
+    estado: f.estado,
+    recibidaEn: f.recibida_en,
+    recibidaPor: f.recibida_por,
+    cerradaEn: f.cerrada_en,
+    cerradaPor: f.cerrada_por,
+    cerradaPorDerivacionId: f.cerrada_por_derivacion_id,
+  });
+
+export class PostgresDerivacionRepository implements RepositorioDerivaciones {
+  constructor(private readonly pool: pg.Pool) {}
+
+  private get db() {
+    return clienteActual(this.pool);
+  }
+
+  async bloquearExpediente(expedienteId: string): Promise<void> {
+    await this.db.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended('derivacion:' || $1::text, 0))`,
+      [expedienteId],
+    );
+  }
+
+  async buscarOperacion(usuarioId: string, clave: string): Promise<OperacionRegistrada | null> {
+    const { rows } = await this.db.query<{ id: string; tipo: Operacion['tipo']; creada_en: Date }>(
+      `SELECT id, tipo, creada_en FROM derivacion.operacion
+        WHERE usuario_id = $1 AND clave_idempotencia = $2`,
+      [usuarioId, clave],
+    );
+    const o = rows[0];
+    if (!o) return null;
+    const { rows: filas } = await this.db.query<FilaDerivacion>(
+      'SELECT * FROM derivacion.derivacion WHERE operacion_id = $1 ORDER BY creada_en, id',
+      [o.id],
+    );
+    const { rows: documentos } = await this.db.query<{
+      id: string;
+      nombre_original: string;
+      tipo_mime: string;
+      tamano_bytes: string;
+      sha256: Buffer;
+      ruta: string;
+      incorporado_en: Date;
+      incorporado_por: string;
+    }>('SELECT * FROM derivacion.documento_derivacion WHERE operacion_id = $1', [o.id]);
+    const d = documentos[0];
+    return {
+      operacion: {
+        id: o.id,
+        tipo: o.tipo,
+        usuarioId,
+        claveIdempotencia: clave,
+        creadaEn: o.creada_en,
+      },
+      derivaciones: filas.map(aDerivacion),
+      documento: d
+        ? {
+            id: d.id,
+            operacionId: o.id,
+            nombreOriginal: d.nombre_original,
+            tipoMime: d.tipo_mime,
+            // bigint llega como texto.
+            tamanoBytes: Number(d.tamano_bytes),
+            sha256: d.sha256,
+            ruta: d.ruta,
+            incorporadoEn: d.incorporado_en,
+            incorporadoPor: d.incorporado_por,
+          }
+        : null,
+    };
+  }
+
+  async deExpediente(expedienteId: string): Promise<DerivacionDelExpediente[]> {
+    const { rows } = await this.db.query<DerivacionDelExpediente>(
+      `SELECT id, area_destino_id AS "areaDestinoId", finalidad, estado
+         FROM derivacion.derivacion WHERE expediente_id = $1 ORDER BY creada_en, id`,
+      [expedienteId],
+    );
+    return rows;
+  }
+
+  async crearOperacion(o: Operacion): Promise<void> {
+    await this.db.query(
+      `INSERT INTO derivacion.operacion (id, tipo, usuario_id, clave_idempotencia, creada_en)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [o.id, o.tipo, o.usuarioId, o.claveIdempotencia, o.creadaEn],
+    );
+  }
+
+  async insertar(d: Derivacion): Promise<void> {
+    // El área del responsable es la de origen ($5).
+    await this.db.query(
+      `INSERT INTO derivacion.derivacion
+         (id, operacion_id, expediente_id, expediente_codigo, area_origen_id, area_destino_id,
+          area_sugerida_id, responsable_id, responsable_rol, responsable_area_id, creada_en,
+          indicaciones, finalidad, es_devolucion, devuelve_id, deriva_desde_id, estado)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $5, $10, $11, $12, $13, $14, $15, $16)`,
+      [
+        d.id,
+        d.operacionId,
+        d.expedienteId,
+        d.expedienteCodigo,
+        d.areaOrigenId,
+        d.areaDestinoId,
+        d.areaSugeridaId,
+        d.responsableId,
+        d.responsableRol,
+        d.creadaEn,
+        d.indicaciones,
+        d.finalidad,
+        d.esDevolucion,
+        d.devuelveId,
+        d.derivaDesdeId,
+        d.estado,
+      ],
+    );
+  }
+
+  async insertarDocumento(d: DocumentoDerivacion): Promise<void> {
+    await this.db.query(
+      `INSERT INTO derivacion.documento_derivacion
+         (id, operacion_id, nombre_original, tipo_mime, tamano_bytes, sha256, ruta,
+          incorporado_en, incorporado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        d.id,
+        d.operacionId,
+        d.nombreOriginal,
+        d.tipoMime,
+        d.tamanoBytes,
+        d.sha256,
+        d.ruta,
+        d.incorporadoEn,
+        d.incorporadoPor,
+      ],
+    );
+  }
+}

@@ -371,6 +371,9 @@ documentos, lo marca como revisado y comprueba que:
 - **FR-020**: El personal solo accede a los datos del administrado de los expedientes de su
   competencia. En esta funcionalidad, eso es Mesa de Partes. Toda consulta del detalle de un
   expediente y toda descarga de un documento DEBEN registrarse en el historial (Principio IV).
+  - *Nota del 2026-12-08 ([003](../003-derivacion-expedientes/spec.md), FR-026): una vez derivado
+    el expediente, Mesa de Partes sigue viendo sus datos y la lista de documentos, pero solo puede
+    descargarlos si su área tiene una derivación vigente.*
 
 **Configuración y protección**
 
@@ -404,9 +407,14 @@ documentos, lo marca como revisado y comprueba que:
   - los ingresos virtuales pendientes de revisión, del más antiguo al más reciente;
   - filtros por fecha de recepción, tipo de trámite y estado de revisión;
   - una búsqueda por código.
+  - *Nota del 2026-12-08 ([003](../003-derivacion-expedientes/spec.md), FR-012): la bandeja agrega
+    la vista "por derivar", con los ingresos de ambos canales que todavía no se derivaron.*
 - **FR-026**: El operador DEBE poder abrir un ingreso, ver sus datos, sus condiciones congeladas
   y sus documentos, descargarlos y marcarlo como revisado. Marcarlo no modifica nada de lo
   presentado.
+  - *Nota del 2026-12-08 ([003](../003-derivacion-expedientes/spec.md), FR-026 y FR-032): la
+    descarga de un expediente derivado queda limitada como indica la nota de FR-020, y derivar un
+    ingreso virtual sin revisar lo marca como revisado.*
 
 **Historial (Principio I, FR-026 de 001)**
 

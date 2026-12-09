@@ -1,14 +1,17 @@
 /**
  * T093: casos de uso de la bandeja del personal (US3), con puertos en memoria. El orden y los
  * filtros reales de la consulta se prueban contra Postgres en bandeja-virtual.test.ts.
+ * T034 (003): acceso de Mesa de Partes a los documentos de un expediente derivado (FR-026, D6).
  */
 import { ConsultarBandejaUseCase } from '../../../src/modules/recepcion/application/consultar-bandeja.use-case.js';
+import { ConsultarExpedienteUseCase } from '../../../src/modules/recepcion/application/consultar-expediente.use-case.js';
 import { DescargarDocumentoUseCase } from '../../../src/modules/recepcion/application/descargar-documento.use-case.js';
 import { MarcarRevisadoUseCase } from '../../../src/modules/recepcion/application/marcar-revisado.use-case.js';
 import { VerificarDocumentosUseCase } from '../../../src/modules/recepcion/application/verificar-documentos.use-case.js';
 import type { EventoRecepcion } from '../../../src/modules/recepcion/domain/registro-historial.port.js';
 import {
   DocumentoAlteradoError,
+  DocumentosNoDisponiblesError,
   NoEncontradoError,
   ReglaNegocioError,
 } from '../../../src/shared/errores.js';
@@ -17,6 +20,13 @@ import { relojEstado, reloj, sha, uow } from './kit-registro.js';
 const ID = '0192f0c0-0000-7000-8000-000000000001';
 const DOC = '0192f0c0-0000-7000-8000-0000000000d1';
 const OPERADOR = { id: '0192f0c0-0000-7000-8000-0000000000a1' };
+const MESA = '0192f0c0-0000-7000-8000-0000000000c1';
+
+/** El puerto AccesoDocumentos en memoria: `vigente` es una devolución que está en el área. */
+const acceso = (vigente = false) => ({
+  tieneDerivacionVigente: async (expedienteId: string, areaId: string) =>
+    vigente && expedienteId === ID && areaId === MESA,
+});
 
 const eventos = () => {
   const lista: EventoRecepcion[] = [];
@@ -74,6 +84,24 @@ describe('MarcarRevisadoUseCase', () => {
       caso.ejecutar({ id: '0192f0c0-0000-7000-8000-00000000ffff', usuarioId: OPERADOR.id }),
     ).rejects.toBeInstanceOf(NoEncontradoError);
   });
+
+  it('siFalta marca un virtual sin revisar, dice que lo marcó y deja el evento', async () => {
+    const { caso, marcados, eventos } = armar('VIRTUAL');
+    await expect(caso.siFalta({ id: ID, usuarioId: OPERADOR.id })).resolves.toBe(true);
+    expect(marcados).toHaveLength(1);
+    expect(eventos.map((e) => e.accion)).toEqual(['INGRESO_REVISADO']);
+    expect(eventos[0]!.detalle).toMatchObject({ origen: 'DERIVACION' });
+  });
+
+  it.each([
+    ['ya revisado', 'VIRTUAL' as const, new Date('2026-03-01T12:00:00Z')],
+    ['presencial', 'PRESENCIAL' as const, null],
+  ])('siFalta no hace nada con un ingreso %s', async (_nombre, canal, revisadoEn) => {
+    const { caso, marcados, eventos } = armar(canal, revisadoEn);
+    await expect(caso.siFalta({ id: ID, usuarioId: OPERADOR.id })).resolves.toBe(false);
+    expect(marcados).toHaveLength(0);
+    expect(eventos).toHaveLength(0);
+  });
 });
 
 describe('ConsultarBandejaUseCase', () => {
@@ -125,6 +153,16 @@ describe('ConsultarBandejaUseCase', () => {
     });
   });
 
+  it('pasa el filtro "por derivar" y el canal TODOS (003)', async () => {
+    const { caso, consultas } = armar();
+    await caso.ejecutar({ canal: 'TODOS', revision: 'TODOS', derivacion: 'PENDIENTE' });
+    expect(consultas[0]).toMatchObject({
+      canal: 'TODOS',
+      revision: 'TODOS',
+      derivacion: 'PENDIENTE',
+    });
+  });
+
   it('un rango con "desde" posterior a "hasta" es una entrada inválida', async () => {
     const { caso, consultas } = armar();
     await expect(caso.ejecutar({ desde: '2026-04-01', hasta: '2026-03-01' })).rejects.toMatchObject(
@@ -144,16 +182,20 @@ describe('DescargarDocumentoUseCase', () => {
     tipoMime: 'application/pdf' as const,
     sha256: sha(contenido),
     ruta: `documentos/2026/03/${DOC}`,
+    derivadoEn: null as Date | null,
   };
 
-  const armar = (leer: () => Promise<Buffer>) => {
+  const armar = (leer: () => Promise<Buffer>, derivado = false, vigente = false) => {
     const orden: string[] = [];
     const h = eventos();
     const caso = new DescargarDocumentoUseCase({
       expedientes: {
         obtenerDocumento: async (e: string, d: string) =>
-          e === ID && d === DOC ? documento : null,
+          e === ID && d === DOC
+            ? { ...documento, derivadoEn: derivado ? new Date('2026-03-02T14:00:00Z') : null }
+            : null,
       },
+      accesoDocumentos: acceso(vigente),
       almacen: {
         leerVerificado: async () => {
           orden.push('verificar');
@@ -208,6 +250,50 @@ describe('DescargarDocumentoUseCase', () => {
       caso.ejecutar({ expedienteId: ID, documentoId: '0192f0c0-0000-7000-8000-00000000ffff' }),
     ).rejects.toBeInstanceOf(NoEncontradoError);
     expect(orden).toHaveLength(0);
+  });
+
+  it('derivado sin devolución: no se lee el archivo y queda ACCESO_DENEGADO (003)', async () => {
+    const { caso, orden, eventos } = armar(async () => contenido, true);
+    await expect(
+      caso.ejecutar({ expedienteId: ID, documentoId: DOC, areaId: MESA }),
+    ).rejects.toBeInstanceOf(DocumentosNoDisponiblesError);
+    expect(orden).toEqual(['ACCESO_DENEGADO']);
+    expect(eventos[0]).toMatchObject({
+      entidad: { tipo: 'EXPEDIENTE', id: ID },
+      detalle: { motivo: 'DOCUMENTOS_NO_DISPONIBLES', documentoId: DOC },
+    });
+  });
+
+  it('derivado con una devolución vigente en su área: descarga (003)', async () => {
+    const { caso, orden } = armar(async () => contenido, true, true);
+    const r = await caso.ejecutar({ expedienteId: ID, documentoId: DOC, areaId: MESA });
+    expect(r.contenido.equals(contenido)).toBe(true);
+    expect(orden).toEqual(['verificar', 'DOCUMENTO_DESCARGADO']);
+  });
+});
+
+describe('ConsultarExpedienteUseCase: documentos disponibles (003)', () => {
+  const armar = (derivadoEn: Date | null, vigente: boolean) =>
+    new ConsultarExpedienteUseCase({
+      expedientes: {
+        obtenerCompleto: async () =>
+          ({ id: ID, codigo: 'EXP-2026-000001', canal: 'VIRTUAL', derivadoEn }) as never,
+      },
+      notificador: { enviosDe: async () => [] },
+      usuarios: { nombresDeUsuario: async () => new Map() },
+      accesoDocumentos: acceso(vigente),
+      historial: eventos().historial,
+      uow,
+    });
+  const en = new Date('2026-03-02T14:00:00Z');
+
+  it.each([
+    ['sin derivar', null, false, true],
+    ['derivado sin devolución', en, false, false],
+    ['derivado con devolución vigente', en, true, true],
+  ])('%s', async (_nombre, derivadoEn, vigente, disponibles) => {
+    const r = await armar(derivadoEn, vigente).ejecutar(ID, MESA);
+    expect(r.documentosDisponibles).toBe(disponibles);
   });
 });
 

@@ -71,6 +71,10 @@ interface ModuloDerivacion {
 En esta funcionalidad ningún otro módulo usa casos de uso de Derivación. La 004 y la 005 usarán
 `crearConsultaAcceso`.
 
+**Estado tras la historia 1 (2026-12-08)**: `DependenciasDerivacion` todavía no tiene `acceso` ni
+`logger`, `recepcion` pide solo `expedientes` y `archivos`, y `areas` no usa `existeActiva`. Se
+agregan con las historias que los usen.
+
 ---
 
 ## Cambios en Recepción — `src/modules/recepcion/index.ts`
@@ -93,11 +97,12 @@ Y devuelve, además de lo de la 002:
 | `expedientes.obtenerResumenPorId(id)` | `Promise<ResumenExpediente \| null>` | Las rutas de Derivación usan el id | — |
 | `expedientes.resumenesPorIds(ids)` | `Promise<Map<string, { administrado: string; tipoTramite: string \| null; claseDocumento: string \| null }>>` | Nombres de la bandeja por lote (research D7). Máximo 50 ids | — |
 | `expedientes.detalleParaPersonal(id)` | `Promise<ExpedienteParaPersonal \| null>`: `ExpedienteCompleto` **sin** `claveConsultaHash` | Detalle para el área con derivación vigente. Registra `EXPEDIENTE_CONSULTADO` con `origen` | Usa la del que llama |
-| `expedientes.marcarRevisadoSiFalta(id)` | `Promise<boolean>` (true si lo marcó) | FR-032 (research D14) | Debe llamarse dentro de una UoW |
+| `expedientes.marcarRevisadoSiFalta(id, usuarioId)` | `Promise<boolean>` (true si lo marcó) | FR-032 (research D14) | Debe llamarse dentro de una UoW |
 | `expedientes.marcarDerivado(id, usuarioId, en)` | `Promise<void>`. `UPDATE … WHERE derivado_en IS NULL`; si no afecta filas, lanza `ExpedienteYaDerivadoError` (409) | FR-012, research D1 y D2 | Debe llamarse dentro de una UoW |
 | `documentos.descargar({ expedienteId, documentoId, origen })` | `Promise<{ contenido, nombre, tipoMime, sha256 }>` | Descarga desde un área. Verifica la huella y registra `DOCUMENTO_DESCARGADO` con `origen` (o `DOCUMENTO_ALTERADO`). **No** decide el acceso: lo decide el que llama | Propia, como en la 002 |
 | `archivos.subirTemporal(archivo, usuarioId)` | `Promise<AdjuntoTemporal>` | Documento de derivación (research D9). Mismo `SubirAdjuntoUseCase` de la 002 | — |
 | `archivos.confirmar(temporalId, usuarioId)` | `Promise<{ ruta, sha256, nombreOriginal, tipoMime, tamanoBytes }>`: `link` del temporal al definitivo (ADR-012) y marca el temporal como usado | Documento de derivación | Debe llamarse dentro de una UoW |
+| `archivos.descartar(ruta)` | `Promise<void>`: borra el enlace definitivo recién creado si la derivación no se confirma. El temporal sigue en su sitio | Documento de derivación | — |
 | `archivos.leerVerificado(ruta, sha256)` | `Promise<Buffer>`. Lanza `DocumentoAlteradoError` | Descarga del documento de derivación | — |
 
 **Comportamiento que cambia en las rutas de la 002** (detalle en el plan, "Impacto en la

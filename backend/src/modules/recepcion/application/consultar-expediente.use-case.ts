@@ -1,10 +1,12 @@
 /**
  * ConsultarExpedienteUseCase (T099; FR-026, FR-020): el detalle de un expediente para el personal,
  * con los datos del administrado, lo congelado, los documentos, los envíos y la revisión. Abrirlo
- * deja EXPEDIENTE_CONSULTADO; si no se puede registrar, no se muestra.
+ * deja EXPEDIENTE_CONSULTADO; si no se puede registrar, no se muestra. Desde la 003 indica además si
+ * el usuario puede descargar los documentos (FR-026 de la 003, research D6).
  */
 import { NoEncontradoError } from '../../../shared/errores.js';
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
+import { documentosDisponibles, type AccesoDocumentos } from '../domain/acceso-documentos.port.js';
 import type {
   ExpedienteCompleto,
   RepositorioExpedientes,
@@ -16,6 +18,7 @@ export interface DetalleExpediente {
   expediente: ExpedienteCompleto;
   revisadoPor: string | null;
   envios: EnvioDeNotificacion[];
+  documentosDisponibles: boolean;
 }
 
 export class ConsultarExpedienteUseCase {
@@ -24,12 +27,13 @@ export class ConsultarExpedienteUseCase {
       expedientes: Pick<RepositorioExpedientes, 'obtenerCompleto'>;
       notificador: Pick<Notificador, 'enviosDe'>;
       usuarios: { nombresDeUsuario(ids: string[]): Promise<Map<string, string>> };
+      accesoDocumentos: AccesoDocumentos;
       historial: RegistroHistorial;
       uow: UnidadDeTrabajo;
     },
   ) {}
 
-  ejecutar(id: string): Promise<DetalleExpediente> {
+  ejecutar(id: string, areaId?: string | null): Promise<DetalleExpediente> {
     return this.deps.uow.ejecutar(async () => {
       const c = await this.deps.expedientes.obtenerCompleto(id);
       if (!c) {
@@ -44,7 +48,8 @@ export class ConsultarExpedienteUseCase {
       const revisadoPor = c.revisadoPor
         ? ((await this.deps.usuarios.nombresDeUsuario([c.revisadoPor])).get(c.revisadoPor) ?? null)
         : null;
-      return { expediente: c, revisadoPor, envios };
+      const disponibles = await documentosDisponibles(this.deps.accesoDocumentos, c, areaId);
+      return { expediente: c, revisadoPor, envios, documentosDisponibles: disponibles };
     });
   }
 }

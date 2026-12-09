@@ -13,6 +13,8 @@ import { presentarVirtual, type IngresoVirtual } from '../integration/soporte/in
 import { esperarA } from '../integration/soporte/notificaciones.js';
 import {
   administradoPresencial,
+  crearArea,
+  derivar,
   descargarDocumento,
   detalleExpediente,
   listarBandeja,
@@ -72,6 +74,8 @@ describe('GET /recepcion/expedientes', () => {
       { revision: 'REVISADO' },
       { desde: '2020-01-01', hasta: '2099-12-31', tipoTramiteId: tipo.tipoId },
       { codigo: virtual.codigo, pagina: 1, tamanoPagina: 5 },
+      { canal: 'TODOS', revision: 'TODOS', derivacion: 'PENDIENTE' },
+      { canal: 'TODOS', revision: 'TODOS', derivacion: 'DERIVADO' },
     ];
     for (const consulta of consultas) {
       const res = await listarBandeja(operador, consulta);
@@ -126,6 +130,31 @@ describe('GET /recepcion/expedientes/{id}/documentos/{documentoId}', () => {
     expect(res.status).toBe(500);
     expect(res.body).toMatchObject({ codigo: 'DOCUMENTO_ALTERADO' });
     cumple(res);
+  });
+});
+
+describe('expediente derivado (003)', () => {
+  test('el detalle lleva los campos nuevos y la descarga responde 403', async () => {
+    const adj = await subirAdjuntoPersonal(operador, 'DIGITALIZADO', await pdfValido('derivado'));
+    const reg = await registrarPresencial(operador, {
+      ingreso: { tipoTramiteId: tipo.tipoId },
+      administrado: administradoPresencial(),
+      adjuntos: [adj.body.id],
+    });
+    const derivado = await derivar(operador, reg.body.id, { areaId: await crearArea(base) });
+    expect(derivado.status).toBe(201);
+
+    const detalle = await detalleExpediente(operador, reg.body.id);
+    expect(detalle.body).toMatchObject({ derivado: true, documentosDisponibles: false });
+    cumple(detalle);
+
+    const [{ id }] = await filas('SELECT id FROM recepcion.documento WHERE expediente_id = $1', [
+      reg.body.id,
+    ]);
+    const descarga = await descargarDocumento(operador, reg.body.id, id as string);
+    expect(descarga.status).toBe(403);
+    expect(descarga.body.codigo).toBe('DOCUMENTOS_NO_DISPONIBLES');
+    cumple(descarga);
   });
 });
 

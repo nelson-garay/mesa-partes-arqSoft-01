@@ -10,7 +10,7 @@ import type pg from 'pg';
 import type { PgBoss } from 'pg-boss';
 import type { Logger } from 'pino';
 import { crearModuloAdministracion } from './modules/administracion/index.js';
-import { crearConsultaAcceso } from './modules/derivacion/index.js';
+import { crearConsultaAcceso, crearModuloDerivacion } from './modules/derivacion/index.js';
 import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
 import { crearModuloRecepcion } from './modules/recepcion/index.js';
@@ -134,6 +134,20 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
       ? {}
       : { sondeoTareasSegundos: deps.sondeoTareasSegundos }),
     ...(deps.raizArchivos ? { raizArchivos: deps.raizArchivos } : {}),
+    // 003 (FR-026): la misma consulta de acceso decide las descargas de Mesa de Partes.
+    accesoDocumentos: acceso,
+  });
+  const derivacion = crearModuloDerivacion({
+    pool,
+    uow,
+    historial,
+    recepcion,
+    areas: administracion.areas,
+    usuarios: administracion.usuarios,
+    politica: config.derivacion,
+    requerirRol,
+    subida: recepcion.subidaPersonal,
+    reloj,
   });
 
   const app = crearApp({
@@ -149,8 +163,9 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
       app.use('/api/v1', administracion.rutas);
       app.use('/api/v1', historial.rutas);
       app.use('/api/v1', recepcion.rutas);
+      app.use('/api/v1', derivacion.rutas);
     },
   });
 
-  return { app, uow, historial, administracion, notificaciones, recepcion };
+  return { app, uow, historial, administracion, notificaciones, recepcion, derivacion };
 }

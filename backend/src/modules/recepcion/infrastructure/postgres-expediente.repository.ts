@@ -4,6 +4,7 @@
  */
 import type pg from 'pg';
 import { clienteActual } from '../../../shared/db/pool.js';
+import { ExpedienteYaDerivadoError } from '../../../shared/errores.js';
 import type { DatosAdministrado } from '../domain/administrado.js';
 import type { NuevoDocumento } from '../domain/documento.js';
 import type { NuevoExpediente } from '../domain/expediente.js';
@@ -164,13 +165,15 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       telefono: string | null;
       revisado_en: Date | null;
       revisado_por: string | null;
+      derivado_en: Date | null;
     }>(
       `SELECT e.id, e.codigo, e.canal, e.recibido_en,
               to_char(e.fecha_presentacion, 'YYYY-MM-DD') AS fecha_presentacion,
               e.tipo_tramite_id, e.condicion_tipo_tramite_id, e.condiciones, e.clase_documento,
               e.asunto, e.sin_voucher, e.clave_consulta_hash,
               a.tipo_documento, a.numero_documento, a.nombres, a.apellidos, a.razon_social, a.ruc,
-              a.correo, a.correo_verificado, a.telefono, e.revisado_en, e.revisado_por
+              a.correo, a.correo_verificado, a.telefono, e.revisado_en, e.revisado_por,
+              e.derivado_en
          FROM recepcion.expediente e
          JOIN recepcion.administrado a ON a.expediente_id = e.id
         WHERE e.id = $1`,
@@ -216,6 +219,7 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       },
       revisadoEn: f.revisado_en,
       revisadoPor: f.revisado_por,
+      derivadoEn: f.derivado_en,
       documentos: docs.map((d) => ({
         id: d.id,
         clase: d.clase,
@@ -229,12 +233,15 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
   }
 
   async buscarBandeja(f: FiltrosBandeja): Promise<{ elementos: ItemBandeja[]; total: number }> {
-    const condiciones = ['e.canal = $1'];
-    const params: unknown[] = [f.canal];
+    const condiciones = ['true'];
+    const params: unknown[] = [];
     const agregar = (sql: string, valor: unknown) => {
       params.push(valor);
       condiciones.push(sql.replace('?', `$${params.length}`));
     };
+    if (f.canal !== 'TODOS') agregar('e.canal = ?', f.canal);
+    if (f.derivacion === 'PENDIENTE') condiciones.push('e.derivado_en IS NULL');
+    if (f.derivacion === 'DERIVADO') condiciones.push('e.derivado_en IS NOT NULL');
     if (f.revision === 'PENDIENTE') condiciones.push('e.revisado_en IS NULL');
     if (f.revision === 'REVISADO') condiciones.push('e.revisado_en IS NOT NULL');
     // La fecha de recepción es la de Lima: un ingreso de las 23:30 no pasa al día siguiente.
@@ -257,9 +264,11 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       nombres: string;
       apellidos: string;
       revisado: boolean;
+      derivado: boolean;
     }>(
       `SELECT e.id, e.codigo, e.canal, e.recibido_en, (e.condiciones ->> 'nombreTipo') AS tipo_tramite,
-              e.clase_documento, a.nombres, a.apellidos, (e.revisado_en IS NOT NULL) AS revisado
+              e.clase_documento, a.nombres, a.apellidos, (e.revisado_en IS NOT NULL) AS revisado,
+              (e.derivado_en IS NOT NULL) AS derivado
          FROM recepcion.expediente e
          JOIN recepcion.administrado a ON a.expediente_id = e.id
         WHERE ${donde}
@@ -278,6 +287,7 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
         claseDocumento: r.clase_documento,
         administrado: `${r.nombres} ${r.apellidos}`,
         revisado: r.revisado,
+        derivado: r.derivado,
       })),
     };
   }
@@ -304,8 +314,10 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       tipo_mime: DocumentoGuardado['tipoMime'];
       sha256: Buffer;
       ruta: string;
+      derivado_en: Date | null;
     }>(
-      `SELECT d.id, d.expediente_id, e.codigo, d.nombre_original, d.tipo_mime, d.sha256, d.ruta
+      `SELECT d.id, d.expediente_id, e.codigo, d.nombre_original, d.tipo_mime, d.sha256, d.ruta,
+              e.derivado_en
          FROM recepcion.documento d JOIN recepcion.expediente e ON e.id = d.expediente_id
         WHERE d.id = $1 AND d.expediente_id = $2`,
       [documentoId, expedienteId],
@@ -320,6 +332,7 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
           tipoMime: r.tipo_mime,
           sha256: r.sha256,
           ruta: r.ruta,
+          derivadoEn: r.derivado_en,
         }
       : null;
   }
@@ -331,7 +344,28 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
     return rows;
   }
 
-  async obtenerResumen(codigo: string): Promise<ResumenExpediente | null> {
+  obtenerResumen(codigo: string): Promise<ResumenExpediente | null> {
+    return this.resumenDonde('codigo = $1', codigo);
+  }
+
+  async obtenerResumenPorId(id: string): Promise<ResumenExpediente | null> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+    return this.resumenDonde('id = $1', id);
+  }
+
+  async marcarDerivado(id: string, usuarioId: string, en: Date): Promise<void> {
+    const { rowCount } = await this.db.query(
+      `UPDATE recepcion.expediente SET derivado_en = $2, derivado_por = $3
+        WHERE id = $1 AND derivado_en IS NULL`,
+      [id, en, usuarioId],
+    );
+    if (rowCount === 0) throw new ExpedienteYaDerivadoError();
+  }
+
+  private async resumenDonde(
+    condicion: 'codigo = $1' | 'id = $1',
+    valor: string,
+  ): Promise<ResumenExpediente | null> {
     const { rows } = await this.db.query<{
       id: string;
       codigo: string;
@@ -342,12 +376,15 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       condicion_tipo_tramite_id: string | null;
       area_destino_id: string | null;
       clase_documento: ResumenExpediente['claseDocumento'];
+      revisado_en: Date | null;
+      derivado_en: Date | null;
     }>(
       `SELECT id, codigo, canal, recibido_en, to_char(fecha_presentacion, 'YYYY-MM-DD') AS fecha_presentacion,
               tipo_tramite_id, condicion_tipo_tramite_id,
-              (condiciones ->> 'areaDestinoId') AS area_destino_id, clase_documento
-         FROM recepcion.expediente WHERE codigo = $1`,
-      [codigo],
+              (condiciones ->> 'areaDestinoId') AS area_destino_id, clase_documento,
+              revisado_en, derivado_en
+         FROM recepcion.expediente WHERE ${condicion}`,
+      [valor],
     );
     const f = rows[0];
     return f
@@ -361,6 +398,8 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
           condicionTipoTramiteId: f.condicion_tipo_tramite_id,
           areaDestinoId: f.area_destino_id,
           claseDocumento: f.clase_documento,
+          revisadoEn: f.revisado_en,
+          derivadoEn: f.derivado_en,
         }
       : null;
   }

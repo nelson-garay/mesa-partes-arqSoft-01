@@ -9,10 +9,15 @@ import { crearTipoDePrueba, type TipoDePrueba } from '../soporte/catalogo.js';
 import { iniciarMailpit, type MailpitDePruebas } from '../soporte/correo.js';
 import { presentarVirtual, type IngresoVirtual } from '../soporte/ingreso-virtual.js';
 import { esperarA } from '../soporte/notificaciones.js';
+import { insertarDerivacion } from '../soporte/derivaciones.js';
 import {
   administradoPresencial,
   API_PERSONAL,
+  areaDe,
   conSesion,
+  crearArea,
+  derivar,
+  descargarDocumento,
   detalleExpediente,
   listarBandeja,
   marcarRevisado,
@@ -362,6 +367,76 @@ describe('reenvío de un cargo cuyo correo falló (FR-024)', () => {
   test('un envío de otro expediente → 404', async () => {
     const res = await reenviarEnvio(operador, segundo.id, rechazado.envioId);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('expedientes derivados (003; FR-026, research D6)', () => {
+  let destino: string;
+
+  beforeAll(async () => {
+    destino = await crearArea(base);
+    const res = await derivar(operador, tercero.id, { areaId: destino });
+    expect(res.status).toBe(201);
+  });
+
+  test('"por derivar" con canal TODOS reúne virtuales y presenciales sin derivar', async () => {
+    const res = await listarBandeja(operador, {
+      canal: 'TODOS',
+      revision: 'TODOS',
+      derivacion: 'PENDIENTE',
+    });
+    expect(res.status).toBe(200);
+    const canales = new Set((res.body.elementos as Array<{ canal: string }>).map((e) => e.canal));
+    expect(canales).toEqual(new Set(['VIRTUAL', 'PRESENCIAL']));
+    expect(codigos(res)).not.toContain(tercero.codigo);
+    expect(codigos(res)).toContain(segundo.codigo);
+    expect(
+      (res.body.elementos as Array<{ derivado: boolean }>).every((e) => e.derivado === false),
+    ).toBe(true);
+    const derivados = await listarBandeja(operador, {
+      canal: 'TODOS',
+      revision: 'TODOS',
+      derivacion: 'DERIVADO',
+    });
+    expect(codigos(derivados)).toEqual([tercero.codigo]);
+  });
+
+  test('el detalle conserva datos y lista de documentos, sin poder descargarlos', async () => {
+    const res = await detalleExpediente(operador, tercero.id);
+    expect(res.body).toMatchObject({ derivado: true, documentosDisponibles: false });
+    expect(res.body.derivadoEn).toBeTruthy();
+    expect(res.body.datosAdministrado.numeroDocumento).toBe('12345678');
+    expect(res.body.documentos).toHaveLength(1);
+  });
+
+  test('descargar → 403 DOCUMENTOS_NO_DISPONIBLES, con ACCESO_DENEGADO y sin descarga', async () => {
+    const res = await descargarDocumento(operador, tercero.id, tercero.documentoId);
+    expect(res.status).toBe(403);
+    expect(res.body.codigo).toBe('DOCUMENTOS_NO_DISPONIBLES');
+    const eventos = await filas(
+      `SELECT accion, detalle FROM historial.evento
+        WHERE entidad_id = $1 AND accion IN ('ACCESO_DENEGADO', 'DOCUMENTO_DESCARGADO')`,
+      [tercero.id],
+    );
+    expect(eventos).toEqual([
+      expect.objectContaining({
+        accion: 'ACCESO_DENEGADO',
+        detalle: expect.objectContaining({ motivo: 'DOCUMENTOS_NO_DISPONIBLES' }),
+      }),
+    ]);
+  });
+
+  test('con una devolución vigente hacia su área vuelve a descargar', async () => {
+    // La devolución es de la historia 3: aquí se inserta por SQL.
+    await insertarDerivacion(base.superusuario, {
+      expediente_id: tercero.id,
+      expediente_codigo: tercero.codigo,
+      area_origen_id: destino,
+      area_destino_id: await areaDe(base, operador.usuarioId),
+    });
+    const res = await descargarDocumento(operador, tercero.id, tercero.documentoId);
+    expect(res.status).toBe(200);
+    expect((await detalleExpediente(operador, tercero.id)).body.documentosDisponibles).toBe(true);
   });
 });
 

@@ -4,8 +4,8 @@
  * exige el rol Operador de Mesa de Partes. Se declaran completas para no atrapar otras rutas.
  */
 import { Router, type RequestHandler } from 'express';
-import { DatosInvalidosError, FaltaIdempotencyKeyError } from '../../../shared/errores.js';
 import type { RequerirRol } from '../../../shared/http/autorizacion.middleware.js';
+import { exigirIdempotencyKey } from '../../../shared/http/idempotencia.middleware.js';
 import { validar } from '../../../shared/http/validacion.middleware.js';
 import type { RecepcionController } from './recepcion.controller.js';
 import {
@@ -16,23 +16,6 @@ import {
   esquemaParametrosId,
   esquemaRegistroPresencial,
 } from './recepcion.schema.js';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Idempotency-Key obligatoria y con forma de UUID (research D8). */
-const exigirIdempotencyKey: RequestHandler = (req, res, next) => {
-  const clave = req.headers['idempotency-key'];
-  if (typeof clave !== 'string' || clave.trim() === '') {
-    next(new FaltaIdempotencyKeyError());
-    return;
-  }
-  if (!UUID.test(clave.trim())) {
-    next(new DatosInvalidosError('Idempotency-Key', 'La clave del formulario debe ser un UUID.'));
-    return;
-  }
-  res.locals.claveIdempotencia = clave.trim().toLowerCase();
-  next();
-};
 
 export function crearRutasRecepcion(deps: {
   controlador: RecepcionController;

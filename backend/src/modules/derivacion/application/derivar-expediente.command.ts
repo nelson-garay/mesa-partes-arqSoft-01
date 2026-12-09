@@ -1,0 +1,29 @@
+/** Entrada y salida de derivar (T071). */
+import type { Derivacion } from '../domain/derivacion.js';
+import type { Finalidad } from '../domain/finalidad.js';
+
+export interface DerivarExpedienteComando {
+  expedienteId: string;
+  usuario: { id: string; nombreUsuario: string; rol: string; areaId: string };
+  claveIdempotencia: string;
+  /** Con valor, es una derivación desde un área (historias 3 y 4): todavía no se admite. */
+  desdeDerivacionId?: string;
+  documentoTemporalId?: string;
+  destinos: Array<{ areaId: string; finalidad: Finalidad; indicaciones: string }>;
+}
+
+export type DerivacionVista = Derivacion & {
+  areaOrigen: { id: string; nombre: string };
+  areaDestino: { id: string; nombre: string };
+  responsable: { nombreUsuario: string; rol: string };
+  recibida: { en: Date; por: string } | null;
+  cerrada: { en: Date; por: string; porDerivacionId: string } | null;
+  documento: { nombre: string; tamanoBytes: number; huella: string } | null;
+};
+
+export interface ResultadoDerivar {
+  operacionId: string;
+  derivaciones: DerivacionVista[];
+  /** true si es la respuesta a una Idempotency-Key ya usada. */
+  repetida: boolean;
+}

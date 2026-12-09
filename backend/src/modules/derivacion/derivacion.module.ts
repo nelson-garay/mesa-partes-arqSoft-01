@@ -1,0 +1,78 @@
+/**
+ * Raíz de composición del módulo Derivación (T075; contracts/api-publica-modulos.md). Por ahora la
+ * derivación del ingreso (historia 1).
+ */
+import { Router, type RequestHandler } from 'express';
+import type pg from 'pg';
+import type { ConfigDerivacion } from '../../shared/config.js';
+import type { UnidadDeTrabajo } from '../../shared/db/unidad-de-trabajo.js';
+import type { RequerirRol } from '../../shared/http/autorizacion.middleware.js';
+import { relojDelSistema, type Reloj } from '../../shared/reloj.js';
+import type { ConsultaAreas, ConsultaUsuarios } from '../administracion/index.js';
+import type { ModuloHistorial } from '../historial/index.js';
+import type { ModuloRecepcion } from '../recepcion/index.js';
+import { DerivarExpedienteUseCase } from './application/derivar-expediente.use-case.js';
+import { PrepararDerivacionUseCase } from './application/preparar-derivacion.use-case.js';
+import { SubirDocumentoDerivacionUseCase } from './application/subir-documento-derivacion.use-case.js';
+import { PoliticaDerivacion } from './domain/politica-derivacion.js';
+import {
+  AdministracionAreasAdapter,
+  AdministracionPersonalAdapter,
+} from './infrastructure/administracion-areas.adapter.js';
+import { HistorialAdapter } from './infrastructure/historial.adapter.js';
+import { PostgresDerivacionRepository } from './infrastructure/postgres-derivacion.repository.js';
+import { RecepcionArchivosAdapter } from './infrastructure/recepcion-archivos.adapter.js';
+import { RecepcionExpedientesAdapter } from './infrastructure/recepcion-expedientes.adapter.js';
+import { DerivacionController } from './presentation/derivacion.controller.js';
+import { crearRutasDerivacion } from './presentation/derivacion.routes.js';
+
+export interface DependenciasDerivacion {
+  pool: pg.Pool;
+  uow: UnidadDeTrabajo;
+  historial: Pick<ModuloHistorial, 'registrarEvento'>;
+  recepcion: Pick<ModuloRecepcion, 'expedientes' | 'archivos'>;
+  areas: Pick<ConsultaAreas, 'obtener' | 'listarActivas' | 'bloquearActivas'>;
+  usuarios: Pick<ConsultaUsuarios, 'nombresDeUsuario' | 'activosPorArea'>;
+  politica: ConfigDerivacion;
+  /** Sin él no hay rutas. */
+  requerirRol?: RequerirRol;
+  /** multer de Recepción, para POST /derivacion/adjuntos. */
+  subida: RequestHandler;
+  reloj?: Reloj;
+}
+
+export function crearModuloDerivacion(deps: DependenciasDerivacion) {
+  const reloj = deps.reloj ?? relojDelSistema;
+  const repositorio = new PostgresDerivacionRepository(deps.pool);
+  const expedientes = new RecepcionExpedientesAdapter(deps.recepcion.expedientes);
+  const archivos = new RecepcionArchivosAdapter(deps.recepcion.archivos);
+  const areas = new AdministracionAreasAdapter(deps.areas);
+  const personal = new AdministracionPersonalAdapter(deps.usuarios);
+  const politica = new PoliticaDerivacion();
+
+  const controlador = new DerivacionController({
+    preparar: new PrepararDerivacionUseCase({ expedientes, areas, personal, politica }),
+    derivar: new DerivarExpedienteUseCase({
+      repositorio,
+      expedientes,
+      areas,
+      personal,
+      archivos,
+      historial: new HistorialAdapter(deps.historial),
+      politica,
+      configuracion: deps.politica,
+      uow: deps.uow,
+      reloj,
+    }),
+    subirDocumento: new SubirDocumentoDerivacionUseCase({ archivos }),
+  });
+
+  return {
+    /** Rutas /derivacion/*: después de la autenticación. */
+    rutas: deps.requerirRol
+      ? crearRutasDerivacion({ controlador, requerirRol: deps.requerirRol, subida: deps.subida })
+      : Router(),
+  };
+}
+
+export type ModuloDerivacion = ReturnType<typeof crearModuloDerivacion>;
