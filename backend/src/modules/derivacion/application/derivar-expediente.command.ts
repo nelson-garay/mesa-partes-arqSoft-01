@@ -1,5 +1,5 @@
 /** Entrada y salida de derivar (T071). */
-import type { Derivacion } from '../domain/derivacion.js';
+import type { DatosDerivacion } from '../domain/derivacion.js';
 import type { Finalidad } from '../domain/finalidad.js';
 
 export interface DerivarExpedienteComando {
@@ -12,7 +12,7 @@ export interface DerivarExpedienteComando {
   destinos: Array<{ areaId: string; finalidad: Finalidad; indicaciones: string }>;
 }
 
-export type DerivacionVista = Derivacion & {
+export type DerivacionVista = DatosDerivacion & {
   areaOrigen: { id: string; nombre: string };
   areaDestino: { id: string; nombre: string };
   responsable: { nombreUsuario: string; rol: string };

@@ -1,6 +1,11 @@
 /** Eventos de Derivación, siempre sobre el expediente y sin datos personales (T065; research D12). */
 export type AccionDerivacion =
-  'EXPEDIENTE_DERIVADO' | 'DOCUMENTO_DERIVACION_INCORPORADO' | 'ACCESO_DENEGADO';
+  | 'EXPEDIENTE_DERIVADO'
+  | 'DOCUMENTO_DERIVACION_INCORPORADO'
+  | 'DERIVACION_RECIBIDA'
+  | 'DOCUMENTO_DESCARGADO'
+  | 'DOCUMENTO_ALTERADO'
+  | 'ACCESO_DENEGADO';
 
 export interface EventoDerivacion {
   accion: AccionDerivacion;

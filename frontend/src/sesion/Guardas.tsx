@@ -19,6 +19,9 @@ export const RUTA_REGISTRO_PRESENCIAL = '/recepcion/registro';
 export const RUTA_BANDEJA = '/recepcion/bandeja';
 export const RUTA_EXPEDIENTES = '/recepcion/expedientes';
 export const RUTA_VERIFICACION = '/historial/verificacion';
+/** Derivación (003): el personal que deriva y recibe. */
+export const RUTA_BANDEJA_AREA = '/derivacion/bandeja';
+export const RUTA_DERIVACIONES = '/derivacion/derivaciones';
 /** Sin guarda de rol: el servidor responde 403 y registra el intento (FR-015). */
 export const RUTA_USUARIOS = '/administracion/usuarios';
 export const RUTA_AREAS = '/administracion/areas';

@@ -2,7 +2,12 @@
  * Derivación de un expediente a un área (T062; FR-004 a FR-007, data-model.md › derivacion). Sus
  * datos no cambian después de creada: solo se registran su recepción y su cierre (historias 2 a 4).
  */
-import { AreaDestinoIgualOrigenError, DatosInvalidosError } from '../../../shared/errores.js';
+import {
+  AccesoDenegadoError,
+  AreaDestinoIgualOrigenError,
+  DatosInvalidosError,
+  DerivacionCambioEstadoError,
+} from '../../../shared/errores.js';
 import type { EstadoDerivacion } from './estado-derivacion.js';
 import { FINALIDADES, type Finalidad } from './finalidad.js';
 
@@ -94,8 +99,43 @@ export class Derivacion {
       cerradaPorDerivacionId: null,
     });
   }
+
+  /**
+   * El personal del área de destino confirma la recepción (T096; FR-011). Devuelve la derivación
+   * RECIBIDA; esta no cambia. Otra área: 403. Ya no pendiente: 409 con el estado actual (H2-E4).
+   */
+  confirmarRecepcion(n: { areaId: string; usuarioId: string; en: Date }): Derivacion {
+    if (n.areaId !== this.areaDestinoId) {
+      throw new AccesoDenegadoError(
+        'Solo el personal del área de destino confirma la recepción.',
+        'NO_ES_AREA_DESTINO',
+      );
+    }
+    if (this.estado !== 'PENDIENTE_RECEPCION') throw new DerivacionCambioEstadoError(this.estado);
+    return new Derivacion({
+      ...this,
+      estado: 'RECIBIDA',
+      recibidaEn: n.en,
+      recibidaPor: n.usuarioId,
+    });
+  }
 }
 
 export type DatosDerivacion = {
-  -readonly [K in keyof Derivacion]: Derivacion[K];
+  -readonly [
+    K in keyof Derivacion as Derivacion[K] extends (...a: never[]) => unknown ? never : K
+  ]: Derivacion[K];
 };
+
+/**
+ * Lo que la bandeja muestra por defecto (FR-010, research D7 y D8): las pendientes de recepción y
+ * las de atención recibidas. Con FR-015 en false, las de conocimiento pendientes no cuentan como
+ * pendientes. El repositorio aplica la misma regla en SQL.
+ */
+export function pendienteEnBandeja(
+  d: Pick<Derivacion, 'estado' | 'finalidad'>,
+  conocimientoConfirma: boolean,
+): boolean {
+  if (d.estado === 'PENDIENTE_RECEPCION') return conocimientoConfirma || d.finalidad === 'ATENCION';
+  return d.estado === 'RECIBIDA' && d.finalidad === 'ATENCION';
+}

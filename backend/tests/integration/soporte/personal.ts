@@ -189,7 +189,33 @@ export const subirAdjuntoDerivacion = (
       .attach('archivo', contenido, nombre),
   );
 
-/** Para las historias 2 y 3: sus rutas todavía no existen. */
+/** Historia 2: bandeja del área, la derivación, el expediente y sus documentos. */
+export const bandejaArea = (s: SesionDePersonal, consulta: Record<string, string | number> = {}) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/bandeja`).query(consulta));
+
+export const verDerivacion = (s: SesionDePersonal, derivacionId: string) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/derivaciones/${derivacionId}`));
+
+export const expedienteParaArea = (s: SesionDePersonal, expedienteId: string) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/expedientes/${expedienteId}`));
+
+export const descargarDocumentoArea = (
+  s: SesionDePersonal,
+  expedienteId: string,
+  documentoId: string,
+) =>
+  comoBuffer(
+    conSesion(
+      s,
+      request(s.app).get(`${API_DERIVACION}/expedientes/${expedienteId}/documentos/${documentoId}`),
+    ),
+  );
+
+export const descargarDocumentoDerivacion = (s: SesionDePersonal, operacionId: string) =>
+  comoBuffer(
+    conSesion(s, request(s.app).get(`${API_DERIVACION}/operaciones/${operacionId}/documento`)),
+  );
+
 export const confirmarRecepcion = (s: SesionDePersonal, derivacionId: string) =>
   conSesion(
     s,

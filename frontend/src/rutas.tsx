@@ -1,5 +1,5 @@
 /**
- * Rutas de la aplicación (T068, T084, T100, T112, T126, T081).
+ * Rutas de la aplicación (T068, T084, T100, T112, T126, T081; 003: T107).
  * Las páginas de usuarios no tienen guarda de rol en la interfaz: si otro rol abre la dirección,
  * el servidor responde 403 y registra ACCESO_DENEGADO (FR-015, quickstart escenario 6), y la
  * página lo informa.
@@ -23,9 +23,14 @@ import RegistroPresencial from './paginas/recepcion/RegistroPresencial';
 import Catalogo from './paginas/tramites/Catalogo';
 import CargoPresentado from './paginas/tramites/CargoPresentado';
 import Presentar from './paginas/tramites/Presentar';
+import BandejaArea from './paginas/derivacion/BandejaArea';
+import DetalleDerivacion from './paginas/derivacion/DetalleDerivacion';
+import { ROLES_DERIVACION } from './sesion/roles-derivacion';
 import {
   RUTA_AREAS,
   RUTA_BANDEJA,
+  RUTA_BANDEJA_AREA,
+  RUTA_DERIVACIONES,
   RUTA_CAMBIO_CONTRASENA,
   RUTA_EXPEDIENTES,
   RUTA_INICIO_SESION,
@@ -59,6 +64,13 @@ export const enrutador = createBrowserRouter([
           { path: RUTA_REGISTRO_PRESENCIAL, element: <RegistroPresencial /> },
           { path: RUTA_BANDEJA, element: <Bandeja /> },
           { path: `${RUTA_EXPEDIENTES}/:id`, element: <DetalleExpediente /> },
+        ],
+      },
+      {
+        element: <RequiereRol roles={ROLES_DERIVACION} />,
+        children: [
+          { path: RUTA_BANDEJA_AREA, element: <BandejaArea /> },
+          { path: `${RUTA_DERIVACIONES}/:id`, element: <DetalleDerivacion /> },
         ],
       },
       {

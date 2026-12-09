@@ -16,7 +16,11 @@ import type {
   ItemBandeja,
   RepositorioExpedientes,
   ResumenExpediente,
+  ResumenParaBandeja,
 } from '../domain/expediente.repository.js';
+
+/** Una página de bandeja tiene como máximo 50 filas (research D7). */
+const MAXIMO_POR_LOTE = 50;
 
 interface FilaRegistrado {
   id: string;
@@ -310,14 +314,15 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       id: string;
       expediente_id: string;
       codigo: string;
+      clase: DocumentoGuardado['clase'];
       nombre_original: string;
       tipo_mime: DocumentoGuardado['tipoMime'];
       sha256: Buffer;
       ruta: string;
       derivado_en: Date | null;
     }>(
-      `SELECT d.id, d.expediente_id, e.codigo, d.nombre_original, d.tipo_mime, d.sha256, d.ruta,
-              e.derivado_en
+      `SELECT d.id, d.expediente_id, e.codigo, d.clase, d.nombre_original, d.tipo_mime, d.sha256,
+              d.ruta, e.derivado_en
          FROM recepcion.documento d JOIN recepcion.expediente e ON e.id = d.expediente_id
         WHERE d.id = $1 AND d.expediente_id = $2`,
       [documentoId, expedienteId],
@@ -328,6 +333,7 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
           id: r.id,
           expedienteId: r.expediente_id,
           expedienteCodigo: r.codigo,
+          clase: r.clase,
           nombreOriginal: r.nombre_original,
           tipoMime: r.tipo_mime,
           sha256: r.sha256,
@@ -360,6 +366,36 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       [id, en, usuarioId],
     );
     if (rowCount === 0) throw new ExpedienteYaDerivadoError();
+  }
+
+  async resumenesPorIds(ids: string[]): Promise<Map<string, ResumenParaBandeja>> {
+    if (ids.length === 0) return new Map();
+    if (ids.length > MAXIMO_POR_LOTE) {
+      throw new Error(`resumenesPorIds admite hasta ${MAXIMO_POR_LOTE} ids`);
+    }
+    const { rows } = await this.db.query<{
+      id: string;
+      tipo_tramite: string | null;
+      clase_documento: ResumenParaBandeja['claseDocumento'];
+      administrado: string;
+    }>(
+      `SELECT e.id, (e.condiciones ->> 'nombreTipo') AS tipo_tramite, e.clase_documento,
+              coalesce(a.razon_social, a.nombres || ' ' || a.apellidos) AS administrado
+         FROM recepcion.expediente e
+         JOIN recepcion.administrado a ON a.expediente_id = e.id
+        WHERE e.id = ANY($1::uuid[])`,
+      [ids],
+    );
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        {
+          administrado: r.administrado,
+          tipoTramite: r.tipo_tramite,
+          claseDocumento: r.clase_documento,
+        },
+      ]),
+    );
   }
 
   private async resumenDonde(

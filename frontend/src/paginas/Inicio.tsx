@@ -9,10 +9,12 @@ import { NOMBRES_DE_ROL } from '../api/sesion';
 import AvisoAlertas from '../componentes/AlertaIntegridad';
 import Cabecera from '../componentes/Cabecera';
 import { useSesion } from '../sesion/contexto';
+import { ROLES_DERIVACION } from '../sesion/roles-derivacion';
 import {
   RUTA_AREAS,
   RUTA_CAMBIO_CONTRASENA,
   RUTA_BANDEJA,
+  RUTA_BANDEJA_AREA,
   RUTA_REGISTRO_PRESENCIAL,
   RUTA_TIPOS_TRAMITE,
   RUTA_USUARIOS,
@@ -65,6 +67,11 @@ export default function Inicio() {
                 <Link to={RUTA_REGISTRO_PRESENCIAL}>Registrar un ingreso presencial</Link>
               </li>
             </>
+          )}
+          {ROLES_DERIVACION.includes(usuario.rol) && (
+            <li>
+              <Link to={RUTA_BANDEJA_AREA}>Bandeja del área</Link>
+            </li>
           )}
           <li>
             <Link to={RUTA_CAMBIO_CONTRASENA}>Cambiar mi contraseña</Link>

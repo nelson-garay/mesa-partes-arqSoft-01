@@ -52,4 +52,31 @@ export class ConsultarExpedienteUseCase {
       return { expediente: c, revisadoPor, envios, documentosDisponibles: disponibles };
     });
   }
+
+  /**
+   * El detalle para el personal de un área (003, contracts/api-publica-modulos.md ›
+   * `detalleParaPersonal`): sin la clave de consulta. Registra EXPEDIENTE_CONSULTADO con el
+   * `origen` y las derivaciones que da quien llama, en su transacción. No decide el acceso: lo
+   * decide Derivación (ADR-015).
+   */
+  paraPersonal(
+    id: string,
+    contexto: { origen: 'DERIVACION'; derivacionIds: string[] },
+  ): Promise<ExpedienteParaPersonal | null> {
+    return this.deps.uow.ejecutar(async () => {
+      const c = await this.deps.expedientes.obtenerCompleto(id);
+      if (!c) return null;
+      await this.deps.historial.registrar({
+        accion: 'EXPEDIENTE_CONSULTADO',
+        entidad: { tipo: 'EXPEDIENTE', id: c.id, etiqueta: c.codigo },
+        detalle: { canal: c.canal, ...contexto },
+      });
+      const resto: ExpedienteParaPersonal & { claveConsultaHash?: string } = { ...c };
+      delete resto.claveConsultaHash;
+      return resto;
+    });
+  }
 }
+
+/** Lo que ve el personal de un área: todo menos la huella de la clave de consulta. */
+export type ExpedienteParaPersonal = Omit<ExpedienteCompleto, 'claveConsultaHash'>;

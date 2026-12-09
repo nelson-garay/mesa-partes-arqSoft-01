@@ -14,6 +14,8 @@ import { crearUsuarioConRol, literal, psql } from './sistema.js';
 export const SECRETARIA = 'Secretaría Académica';
 export const DIRECCION = 'Dirección General';
 export const UNIDAD = 'Unidad Administrativa';
+/** Área de prueba con personal, ajena a lo derivado a Secretaría (H2-E5). UNIDAD queda sin personal. */
+export const AREA_CON_PERSONAL = 'Área E2E con personal';
 export const TIPO_DE_SECRETARIA = 'Certificado de estudios E2E';
 
 export const USUARIO_SECRETARIA = {
@@ -25,6 +27,12 @@ export const USUARIO_DIRECCION = {
   usuario: 'direccion.e2e',
   nombre: 'Dirección E2E',
   clave: 'frase larga de la direccion e2e',
+};
+/** Historia 2 (T094): personal de otra área (AREA_CON_PERSONAL), que no debe ver lo derivado a Secretaría. */
+export const USUARIO_UNIDAD = {
+  usuario: 'derivacion.unidad',
+  nombre: 'Unidad Administrativa E2E',
+  clave: 'frase larga de la unidad e2e',
 };
 
 function crearArea(nombre: string): void {
@@ -50,9 +58,10 @@ function crearPersonalDeArea(
 }
 
 export function prepararDerivacion(): void {
-  for (const area of [SECRETARIA, DIRECCION, UNIDAD]) crearArea(area);
+  for (const area of [SECRETARIA, DIRECCION, UNIDAD, AREA_CON_PERSONAL]) crearArea(area);
   crearPersonalDeArea(USUARIO_SECRETARIA, 'USUARIO_AREA', SECRETARIA);
   crearPersonalDeArea(USUARIO_DIRECCION, 'DIRECCION_GENERAL', DIRECCION);
+  crearPersonalDeArea(USUARIO_UNIDAD, 'USUARIO_AREA', AREA_CON_PERSONAL);
   psql(`
     WITH t AS (
       INSERT INTO administracion.tipo_tramite (nombre) VALUES (${literal(TIPO_DE_SECRETARIA)})

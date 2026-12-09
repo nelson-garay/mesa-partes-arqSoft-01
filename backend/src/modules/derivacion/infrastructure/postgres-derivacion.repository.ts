@@ -7,6 +7,7 @@ import { clienteActual } from '../../../shared/db/pool.js';
 import { Derivacion } from '../domain/derivacion.js';
 import type {
   DocumentoDerivacion,
+  FiltrosBandejaArea,
   Operacion,
   OperacionRegistrada,
   RepositorioDerivaciones,
@@ -38,6 +39,10 @@ interface FilaDerivacion {
   cerrada_por: string | null;
   cerrada_por_derivacion_id: string | null;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Los filtros de fecha se leen en la hora de Lima, como en la bandeja de 002. */
+const LIMA = 'America/Lima';
 
 const aDerivacion = (f: FilaDerivacion): Derivacion =>
   Derivacion.desde({
@@ -90,17 +95,6 @@ export class PostgresDerivacionRepository implements RepositorioDerivaciones {
       'SELECT * FROM derivacion.derivacion WHERE operacion_id = $1 ORDER BY creada_en, id',
       [o.id],
     );
-    const { rows: documentos } = await this.db.query<{
-      id: string;
-      nombre_original: string;
-      tipo_mime: string;
-      tamano_bytes: string;
-      sha256: Buffer;
-      ruta: string;
-      incorporado_en: Date;
-      incorporado_por: string;
-    }>('SELECT * FROM derivacion.documento_derivacion WHERE operacion_id = $1', [o.id]);
-    const d = documentos[0];
     return {
       operacion: {
         id: o.id,
@@ -110,20 +104,126 @@ export class PostgresDerivacionRepository implements RepositorioDerivaciones {
         creadaEn: o.creada_en,
       },
       derivaciones: filas.map(aDerivacion),
-      documento: d
-        ? {
-            id: d.id,
-            operacionId: o.id,
-            nombreOriginal: d.nombre_original,
-            tipoMime: d.tipo_mime,
-            // bigint llega como texto.
-            tamanoBytes: Number(d.tamano_bytes),
-            sha256: d.sha256,
-            ruta: d.ruta,
-            incorporadoEn: d.incorporado_en,
-            incorporadoPor: d.incorporado_por,
-          }
-        : null,
+      documento: await this.documentoDeOperacion(o.id),
+    };
+  }
+
+  async buscar(id: string): Promise<Derivacion | null> {
+    if (!UUID.test(id)) return null;
+    const { rows } = await this.db.query<FilaDerivacion>(
+      'SELECT * FROM derivacion.derivacion WHERE id = $1',
+      [id],
+    );
+    return rows[0] ? aDerivacion(rows[0]) : null;
+  }
+
+  async cambiarEstado(d: Derivacion, desde: EstadoDerivacion): Promise<boolean> {
+    // Actualización condicional (research D2): si otra persona ya la cambió, no toca nada.
+    const { rowCount } = await this.db.query(
+      `UPDATE derivacion.derivacion
+          SET estado = $3, recibida_en = $4, recibida_por = $5, cerrada_en = $6, cerrada_por = $7,
+              cerrada_por_derivacion_id = $8
+        WHERE id = $1 AND estado = $2`,
+      [
+        d.id,
+        desde,
+        d.estado,
+        d.recibidaEn,
+        d.recibidaPor,
+        d.cerradaEn,
+        d.cerradaPor,
+        d.cerradaPorDerivacionId,
+      ],
+    );
+    return rowCount === 1;
+  }
+
+  async bandeja(f: FiltrosBandejaArea): Promise<{ elementos: Derivacion[]; total: number }> {
+    const condiciones = ['area_destino_id = $1'];
+    const valores: unknown[] = [f.areaId];
+    const agregar = (sql: (n: string) => string, valor: unknown) => {
+      valores.push(valor);
+      condiciones.push(sql(`$${valores.length}`));
+    };
+    if (f.vista === 'PENDIENTES') {
+      // La lista de estados deja usar el índice parcial derivacion_bandeja_vigente (research D7).
+      condiciones.push(`estado IN ('PENDIENTE_RECEPCION', 'RECIBIDA')`);
+      condiciones.push(
+        f.conocimientoConfirma
+          ? `(estado = 'PENDIENTE_RECEPCION' OR finalidad = 'ATENCION')`
+          : `finalidad = 'ATENCION'`,
+      );
+    }
+    if (f.estado) agregar((n) => `estado = ${n}`, f.estado);
+    if (f.finalidad) agregar((n) => `finalidad = ${n}`, f.finalidad);
+    if (f.desde)
+      agregar((n) => `creada_en >= ((${n}::date)::timestamp AT TIME ZONE '${LIMA}')`, f.desde);
+    if (f.hasta) {
+      agregar((n) => `creada_en < ((${n}::date + 1)::timestamp AT TIME ZONE '${LIMA}')`, f.hasta);
+    }
+    if (f.codigo) {
+      agregar((n) => `position(${n} IN expediente_codigo) > 0`, f.codigo.trim().toUpperCase());
+    }
+    const donde = condiciones.join(' AND ');
+    const { rows: conteo } = await this.db.query<{ total: string }>(
+      `SELECT count(*) AS total FROM derivacion.derivacion WHERE ${donde}`,
+      valores,
+    );
+    const { rows } = await this.db.query<FilaDerivacion>(
+      `SELECT * FROM derivacion.derivacion WHERE ${donde}
+        ORDER BY creada_en, id
+        LIMIT $${valores.length + 1} OFFSET $${valores.length + 2}`,
+      [...valores, f.tamano, (f.pagina - 1) * f.tamano],
+    );
+    return { elementos: rows.map(aDerivacion), total: Number(conteo[0]?.total ?? 0) };
+  }
+
+  async vigentesDeArea(expedienteId: string, areaId: string): Promise<Derivacion[]> {
+    if (!UUID.test(expedienteId)) return [];
+    const { rows } = await this.db.query<FilaDerivacion>(
+      `SELECT * FROM derivacion.derivacion
+        WHERE expediente_id = $1 AND area_destino_id = $2
+          AND estado IN ('PENDIENTE_RECEPCION', 'RECIBIDA')
+        ORDER BY creada_en, id`,
+      [expedienteId, areaId],
+    );
+    return rows.map(aDerivacion);
+  }
+
+  async deOperacion(operacionId: string): Promise<Derivacion[]> {
+    if (!UUID.test(operacionId)) return [];
+    const { rows } = await this.db.query<FilaDerivacion>(
+      'SELECT * FROM derivacion.derivacion WHERE operacion_id = $1 ORDER BY creada_en, id',
+      [operacionId],
+    );
+    return rows.map(aDerivacion);
+  }
+
+  async documentoDeOperacion(operacionId: string): Promise<DocumentoDerivacion | null> {
+    if (!UUID.test(operacionId)) return null;
+    const { rows } = await this.db.query<{
+      id: string;
+      nombre_original: string;
+      tipo_mime: string;
+      tamano_bytes: string;
+      sha256: Buffer;
+      ruta: string;
+      incorporado_en: Date;
+      incorporado_por: string;
+    }>('SELECT * FROM derivacion.documento_derivacion WHERE operacion_id = $1', [operacionId]);
+    const d = rows[0];
+    if (!d) return null;
+    return {
+      id: d.id,
+      operacionId,
+      nombreOriginal: d.nombre_original,
+      tipoMime: d.tipo_mime,
+      // bigint llega como texto.
+      tamanoBytes: Number(d.tamano_bytes),
+      sha256: d.sha256,
+      ruta: d.ruta,
+      incorporadoEn: d.incorporado_en,
+      incorporadoPor: d.incorporado_por,
     };
   }
 

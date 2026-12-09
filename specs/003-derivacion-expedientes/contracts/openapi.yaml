@@ -147,7 +147,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Derivacion' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
-        '403': { $ref: '#/components/responses/Prohibido' }
+        '403':
+          description: |
+            Rol no permitido, o `AREA_NO_PARTICIPA`: el área del usuario no es origen ni destino de
+            la derivación (H2-E5). Se registra `ACCESO_DENEGADO` con ese motivo.
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
         '404': { $ref: '#/components/responses/NoEncontrado' }
 
   /derivacion/derivaciones/{derivacionId}/recepcion:
@@ -167,7 +171,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Derivacion' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
-        '403': { $ref: '#/components/responses/Prohibido' }
+        '403':
+          description: |
+            Rol no permitido, o `NO_ES_AREA_DESTINO`: solo el personal del área de destino confirma
+            (H2-E5). Se registra `ACCESO_DENEGADO` con ese motivo y la derivación no cambia.
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409':
           description: Ya no está pendiente (`codigo` = DERIVACION_CAMBIO_ESTADO, con `estadoActual`)
@@ -233,7 +241,7 @@ paths:
         - { name: hasta, in: query, schema: { type: string, format: date } }
         - { name: codigo, in: query, schema: { type: string, maxLength: 30 } }
         - { $ref: '#/components/parameters/Pagina' }
-        - { $ref: '#/components/parameters/TamanoPagina' }
+        - { $ref: '#/components/parameters/TamanoPaginaBandejaArea' }
       responses:
         '200':
           description: Página de la bandeja
@@ -297,7 +305,12 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DetalleParaArea' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
-        '403': { $ref: '#/components/responses/Prohibido' }
+        '403':
+          description: |
+            Rol no permitido, o `SIN_DERIVACION_VIGENTE`: el área del usuario no tiene una derivación
+            vigente sobre el expediente (FR-026). Se registra `ACCESO_DENEGADO` con ese motivo y no se
+            registra `EXPEDIENTE_CONSULTADO`.
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
         '404': { $ref: '#/components/responses/NoEncontrado' }
 
   /derivacion/expedientes/{expedienteId}/recorrido:
@@ -348,7 +361,13 @@ paths:
             application/pdf: { schema: { type: string, format: binary } }
             application/zip: { schema: { type: string, format: binary } }
         '401': { $ref: '#/components/responses/NoAutenticado' }
-        '403': { $ref: '#/components/responses/Prohibido' }
+        '403':
+          description: |
+            Rol no permitido; `SIN_DERIVACION_VIGENTE`: el área del usuario no tiene una derivación
+            vigente sobre el expediente (FR-026); o `VOUCHER_SOLO_ATENCION`: el documento es un voucher
+            y el área solo lo tiene para conocimiento (research D5). En los dos casos se registra
+            `ACCESO_DENEGADO` con ese motivo y no se lee el archivo.
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '500':
           description: DOCUMENTO_ALTERADO (no se envía ningún byte)
@@ -361,7 +380,9 @@ paths:
       description: |
         Lo descargan las áreas de destino de esa operación con su derivación vigente, el área de
         origen mientras tenga una derivación vigente sobre el expediente, y Mesa de Partes con las
-        reglas de research D6.
+        reglas de research D6. Para este documento las dos reglas coinciden: el expediente ya está
+        derivado, así que Mesa de Partes solo lo descarga con una devolución vigente, que es una
+        derivación vigente hacia su área.
       parameters:
         - { name: operacionId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -371,7 +392,13 @@ paths:
             application/pdf: { schema: { type: string, format: binary } }
             application/zip: { schema: { type: string, format: binary } }
         '401': { $ref: '#/components/responses/NoAutenticado' }
-        '403': { $ref: '#/components/responses/Prohibido' }
+        '403':
+          description: |
+            Rol no permitido; `AREA_NO_PARTICIPA`: el área del usuario no es origen ni destino de esa
+            operación; o `SIN_DERIVACION_VIGENTE`: participa, pero ya no tiene una derivación vigente
+            sobre el expediente (FR-026). Se registra `ACCESO_DENEGADO` con ese motivo y no se lee el
+            archivo.
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '500':
           description: DOCUMENTO_ALTERADO
@@ -500,6 +527,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    TamanoPaginaBandejaArea:
+      name: tamanoPagina
+      in: query
+      description: Como máximo 50, el lote de nombres que acepta Recepción (research D7)
+      schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
 
   responses:
     EntradaInvalida: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/EntradaInvalida' }

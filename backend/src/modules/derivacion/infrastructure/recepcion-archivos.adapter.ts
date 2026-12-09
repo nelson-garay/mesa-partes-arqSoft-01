@@ -20,4 +20,8 @@ export class RecepcionArchivosAdapter implements ArchivosDerivacion {
   descartar(ruta: string): Promise<void> {
     return this.archivos.descartar(ruta);
   }
+
+  leerVerificado(ruta: string, sha256: Buffer): Promise<Buffer> {
+    return this.archivos.leerVerificado(ruta, sha256);
+  }
 }

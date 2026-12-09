@@ -97,10 +97,20 @@ export interface ItemBandeja {
   derivado: boolean;
 }
 
+/** Lo que muestra la bandeja de un área por cada expediente (003, research D7). */
+export interface ResumenParaBandeja {
+  /** Nombre o razón social. */
+  administrado: string;
+  tipoTramite: string | null;
+  claseDocumento: ClaseDocumento | null;
+}
+
 export interface DocumentoGuardado {
   id: string;
   expedienteId: string;
   expedienteCodigo: string;
+  /** El área de conocimiento no descarga el voucher (003, research D5). */
+  clase: ClaseAdjunto;
   nombreOriginal: string;
   tipoMime: TipoMimeDocumento;
   sha256: Buffer;
@@ -134,4 +144,6 @@ export interface RepositorioExpedientes {
   obtenerResumenPorId(id: string): Promise<ResumenExpediente | null>;
   /** Una sola vez: si ya estaba derivado, ExpedienteYaDerivadoError. */
   marcarDerivado(id: string, usuarioId: string, en: Date): Promise<void>;
+  /** Una página de la bandeja de un área, en una sola consulta por clave primaria (D7). */
+  resumenesPorIds(ids: string[]): Promise<Map<string, ResumenParaBandeja>>;
 }

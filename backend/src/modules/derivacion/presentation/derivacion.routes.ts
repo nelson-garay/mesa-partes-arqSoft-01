@@ -7,7 +7,14 @@ import type { RequerirRol } from '../../../shared/http/autorizacion.middleware.j
 import { exigirIdempotencyKey } from '../../../shared/http/idempotencia.middleware.js';
 import { validar } from '../../../shared/http/validacion.middleware.js';
 import type { DerivacionController } from './derivacion.controller.js';
-import { esquemaDerivar, esquemaParametrosExpediente } from './derivacion.schema.js';
+import {
+  esquemaDerivar,
+  esquemaFiltrosBandejaArea,
+  esquemaParametrosDerivacion,
+  esquemaParametrosDocumento,
+  esquemaParametrosExpediente,
+  esquemaParametrosOperacion,
+} from './derivacion.schema.js';
 
 export function crearRutasDerivacion(deps: {
   controlador: DerivacionController;
@@ -33,5 +40,43 @@ export function crearRutasDerivacion(deps: {
     c.derivar,
   );
   router.post('/derivacion/adjuntos', personal, deps.subida, c.subirAdjunto);
+
+  // Historia 2 (T102): bandeja del área y recepción.
+  router.get(
+    '/derivacion/bandeja',
+    personal,
+    validar({ query: esquemaFiltrosBandejaArea }),
+    c.bandeja,
+  );
+  router.get(
+    '/derivacion/derivaciones/:derivacionId',
+    personal,
+    validar({ params: esquemaParametrosDerivacion }),
+    c.verDerivacion,
+  );
+  router.post(
+    '/derivacion/derivaciones/:derivacionId/recepcion',
+    personal,
+    validar({ params: esquemaParametrosDerivacion }),
+    c.confirmarRecepcion,
+  );
+  router.get(
+    '/derivacion/expedientes/:expedienteId',
+    personal,
+    validar({ params: esquemaParametrosExpediente }),
+    c.expediente,
+  );
+  router.get(
+    '/derivacion/expedientes/:expedienteId/documentos/:documentoId',
+    personal,
+    validar({ params: esquemaParametrosDocumento }),
+    c.descargarDocumento,
+  );
+  router.get(
+    '/derivacion/operaciones/:operacionId/documento',
+    personal,
+    validar({ params: esquemaParametrosOperacion }),
+    c.descargarDocumentoDerivacion,
+  );
   return router;
 }

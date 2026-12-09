@@ -1,6 +1,11 @@
 // T031: la entidad Derivacion crea solo derivaciones válidas (FR-004, FR-006, FR-007, RN-03).
 import { Derivacion } from '../../../src/modules/derivacion/domain/derivacion.js';
-import { AreaDestinoIgualOrigenError, DatosInvalidosError } from '../../../src/shared/errores.js';
+import {
+  AccesoDenegadoError,
+  AreaDestinoIgualOrigenError,
+  DatosInvalidosError,
+  DerivacionCambioEstadoError,
+} from '../../../src/shared/errores.js';
 
 const datos = {
   id: '0192f0c0-0000-7000-8000-0000000000b1',
@@ -67,4 +72,53 @@ describe('Derivacion.crear', () => {
       DatosInvalidosError,
     );
   });
+});
+
+// T087: confirmar la recepción (FR-011, H2-E3 a H2-E5).
+describe('Derivacion.confirmarRecepcion', () => {
+  const RECEPTOR = '0192f0c0-0000-7000-8000-0000000000a2';
+  const EN = new Date('2026-03-03T14:00:00Z');
+  const pendiente = () => Derivacion.crear(datos);
+  const confirmar = (d: Derivacion, areaId = datos.areaDestinoId) =>
+    d.confirmarRecepcion({ areaId, usuarioId: RECEPTOR, en: EN });
+
+  it('el personal del área de destino la deja RECIBIDA con quién y cuándo', () => {
+    const original = pendiente();
+    const recibida = confirmar(original);
+    expect(recibida).toMatchObject({
+      id: original.id,
+      estado: 'RECIBIDA',
+      recibidaEn: EN,
+      recibidaPor: RECEPTOR,
+      cerradaEn: null,
+      indicaciones: original.indicaciones,
+    });
+    // Los datos de la registrada no cambian: se obtiene otra instancia (FR-006).
+    expect(original.estado).toBe('PENDIENTE_RECEPCION');
+  });
+
+  it('otra área no puede confirmarla (H2-E5)', () => {
+    const error = (() => {
+      try {
+        confirmar(pendiente(), datos.responsable.areaId);
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(error).toBeInstanceOf(AccesoDenegadoError);
+    expect((error as AccesoDenegadoError).codigo).toBe('NO_ES_AREA_DESTINO');
+  });
+
+  it.each(['RECIBIDA', 'DEVUELTA', 'DERIVADA'] as const)(
+    'una derivación %s no se confirma otra vez y dice su estado (H2-E4)',
+    (estado) => {
+      const d = Derivacion.desde({ ...pendiente(), estado });
+      expect(() => confirmar(d)).toThrow(DerivacionCambioEstadoError);
+      try {
+        confirmar(d);
+      } catch (e) {
+        expect((e as DerivacionCambioEstadoError).estadoActual).toBe(estado);
+      }
+    },
+  );
 });

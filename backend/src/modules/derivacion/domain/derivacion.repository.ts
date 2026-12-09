@@ -1,5 +1,7 @@
-/** Persistencia de las derivaciones (T065). Nada se borra (Principio II). */
+/** Persistencia de las derivaciones (T065, T097). Nada se borra (Principio II). */
 import type { Derivacion } from './derivacion.js';
+import type { EstadoDerivacion } from './estado-derivacion.js';
+import type { Finalidad } from './finalidad.js';
 import type { DerivacionDelExpediente } from './situacion-expediente.js';
 
 export interface Operacion {
@@ -28,6 +30,23 @@ export interface OperacionRegistrada {
   documento: DocumentoDerivacion | null;
 }
 
+/** Bandeja de un área (FR-009, FR-010; research D7). */
+export interface FiltrosBandejaArea {
+  areaId: string;
+  /** PENDIENTES: la regla de `pendienteEnBandeja`. TODAS: cualquier estado. */
+  vista: 'PENDIENTES' | 'TODAS';
+  estado?: EstadoDerivacion;
+  finalidad?: Finalidad;
+  /** Fechas AAAA-MM-DD de la creación, en la hora de Lima. */
+  desde?: string;
+  hasta?: string;
+  codigo?: string;
+  pagina: number;
+  tamano: number;
+  /** FR-015 (research D8). */
+  conocimientoConfirma: boolean;
+}
+
 export interface RepositorioDerivaciones {
   /** Un solo cambio a la vez por expediente, hasta que termine la transacción (research D2). */
   bloquearExpediente(expedienteId: string): Promise<void>;
@@ -36,4 +55,17 @@ export interface RepositorioDerivaciones {
   crearOperacion(operacion: Operacion): Promise<void>;
   insertar(derivacion: Derivacion): Promise<void>;
   insertarDocumento(documento: DocumentoDerivacion): Promise<void>;
+  /** null si el id no existe o no tiene formato de uuid. */
+  buscar(id: string): Promise<Derivacion | null>;
+  /**
+   * Guarda el nuevo estado solo si la fila sigue en `desde` (research D2). false: otra persona
+   * actuó antes; no se cambió nada.
+   */
+  cambiarEstado(derivacion: Derivacion, desde: EstadoDerivacion): Promise<boolean>;
+  /** De la más antigua a la más reciente. */
+  bandeja(filtros: FiltrosBandejaArea): Promise<{ elementos: Derivacion[]; total: number }>;
+  /** Las derivaciones vigentes del área sobre el expediente (FR-026). */
+  vigentesDeArea(expedienteId: string, areaId: string): Promise<Derivacion[]>;
+  deOperacion(operacionId: string): Promise<Derivacion[]>;
+  documentoDeOperacion(operacionId: string): Promise<DocumentoDerivacion | null>;
 }

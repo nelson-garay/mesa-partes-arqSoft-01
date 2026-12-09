@@ -31,4 +31,6 @@ export interface ArchivosDerivacion {
   confirmar(temporalId: string, usuarioId: string): Promise<DocumentoConfirmado>;
   /** Quita el enlace si la transacción que lo confirmó se revirtió. */
   descartar(ruta: string): Promise<void>;
+  /** El contenido si su huella coincide; si no, DocumentoAlteradoError (Principio II). */
+  leerVerificado(ruta: string, sha256: Buffer): Promise<Buffer>;
 }

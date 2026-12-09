@@ -1,6 +1,6 @@
 /**
- * Raíz de composición del módulo Derivación (T075; contracts/api-publica-modulos.md). Por ahora la
- * derivación del ingreso (historia 1).
+ * Raíz de composición del módulo Derivación (T075, T102; contracts/api-publica-modulos.md): la
+ * derivación del ingreso (historia 1) y la bandeja del área con la recepción (historia 2).
  */
 import { Router, type RequestHandler } from 'express';
 import type pg from 'pg';
@@ -11,6 +11,12 @@ import { relojDelSistema, type Reloj } from '../../shared/reloj.js';
 import type { ConsultaAreas, ConsultaUsuarios } from '../administracion/index.js';
 import type { ModuloHistorial } from '../historial/index.js';
 import type { ModuloRecepcion } from '../recepcion/index.js';
+import { ConfirmarRecepcionUseCase } from './application/confirmar-recepcion.use-case.js';
+import { ConsultarBandejaUseCase } from './application/consultar-bandeja.use-case.js';
+import { ConsultarDerivacionUseCase } from './application/consultar-derivacion.use-case.js';
+import { ConsultarExpedienteAreaUseCase } from './application/consultar-expediente-area.use-case.js';
+import { DescargarDocumentoAreaUseCase } from './application/descargar-documento-area.use-case.js';
+import { DescargarDocumentoDerivacionUseCase } from './application/descargar-documento-derivacion.use-case.js';
 import { DerivarExpedienteUseCase } from './application/derivar-expediente.use-case.js';
 import { PrepararDerivacionUseCase } from './application/preparar-derivacion.use-case.js';
 import { SubirDocumentoDerivacionUseCase } from './application/subir-documento-derivacion.use-case.js';
@@ -30,7 +36,7 @@ export interface DependenciasDerivacion {
   pool: pg.Pool;
   uow: UnidadDeTrabajo;
   historial: Pick<ModuloHistorial, 'registrarEvento'>;
-  recepcion: Pick<ModuloRecepcion, 'expedientes' | 'archivos'>;
+  recepcion: Pick<ModuloRecepcion, 'expedientes' | 'documentos' | 'archivos'>;
   areas: Pick<ConsultaAreas, 'obtener' | 'listarActivas' | 'bloquearActivas'>;
   usuarios: Pick<ConsultaUsuarios, 'nombresDeUsuario' | 'activosPorArea'>;
   politica: ConfigDerivacion;
@@ -44,27 +50,36 @@ export interface DependenciasDerivacion {
 export function crearModuloDerivacion(deps: DependenciasDerivacion) {
   const reloj = deps.reloj ?? relojDelSistema;
   const repositorio = new PostgresDerivacionRepository(deps.pool);
-  const expedientes = new RecepcionExpedientesAdapter(deps.recepcion.expedientes);
+  const expedientes = new RecepcionExpedientesAdapter(
+    deps.recepcion.expedientes,
+    deps.recepcion.documentos,
+  );
   const archivos = new RecepcionArchivosAdapter(deps.recepcion.archivos);
   const areas = new AdministracionAreasAdapter(deps.areas);
   const personal = new AdministracionPersonalAdapter(deps.usuarios);
   const politica = new PoliticaDerivacion();
+  const historial = new HistorialAdapter(deps.historial);
+  const comunes = { repositorio, expedientes, areas, personal, historial, uow: deps.uow };
 
   const controlador = new DerivacionController({
     preparar: new PrepararDerivacionUseCase({ expedientes, areas, personal, politica }),
     derivar: new DerivarExpedienteUseCase({
-      repositorio,
-      expedientes,
-      areas,
-      personal,
+      ...comunes,
       archivos,
-      historial: new HistorialAdapter(deps.historial),
       politica,
       configuracion: deps.politica,
-      uow: deps.uow,
       reloj,
     }),
     subirDocumento: new SubirDocumentoDerivacionUseCase({ archivos }),
+    bandeja: new ConsultarBandejaUseCase({
+      ...comunes,
+      configuracion: { conocimientoConfirma: deps.politica.conocimientoConfirma },
+    }),
+    confirmarRecepcion: new ConfirmarRecepcionUseCase({ ...comunes, reloj }),
+    consultarDerivacion: new ConsultarDerivacionUseCase(comunes),
+    consultarExpediente: new ConsultarExpedienteAreaUseCase(comunes),
+    descargarDocumento: new DescargarDocumentoAreaUseCase(comunes),
+    descargarDocumentoDerivacion: new DescargarDocumentoDerivacionUseCase({ ...comunes, archivos }),
   });
 
   return {

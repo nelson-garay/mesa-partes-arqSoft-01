@@ -178,6 +178,7 @@ describe('DescargarDocumentoUseCase', () => {
     id: DOC,
     expedienteId: ID,
     expedienteCodigo: 'EXP-2026-000001',
+    clase: 'SOLICITUD' as const,
     nombreOriginal: 'solicitud.pdf',
     tipoMime: 'application/pdf' as const,
     sha256: sha(contenido),

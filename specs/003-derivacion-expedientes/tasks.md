@@ -202,35 +202,41 @@ conocimiento), su usuario los ve con etiqueta, abre uno, descarga y confirma; ot
 
 ### Pruebas de la historia 2 (escribir primero; deben fallar)
 
-- [ ] T087 [P] [US2] Unitarias de `confirmarRecepcion` (área destino, estados no válidos), en `backend/tests/unit/derivacion/derivacion.test.ts`
-- [ ] T088 [P] [US2] Unitarias de los casos de uso: confirmar (409 con `estadoActual`), bandeja (FR-015 en true y false), detalle y descargas con y sin derivación vigente; con `Acceso.voucher` en falso el detalle omite el voucher y `sinVoucher` y la descarga del voucher lanza `VOUCHER_SOLO_ATENCION` con `ACCESO_DENEGADO` (research D5), en `backend/tests/unit/derivacion/recepcion-y-bandeja.use-cases.test.ts`
-- [ ] T089 [P] [US2] Contrato de bandeja, derivación, recepción, detalle para el área (con y sin voucher), descarga de documento (incluido el 403 `VOUCHER_SOLO_ATENCION`) y del documento de derivación, en `backend/tests/contract/derivacion.contract.test.ts`
-- [ ] T090 [P] [US2] Integración de bandeja (H2-E1, FR-009, FR-010): orden, filtros, búsqueda, vista por defecto, nombre solo en las vigentes, `EXPLAIN` con los índices de D7, en `backend/tests/integration/derivacion/bandeja.test.ts`
-- [ ] T091 [P] [US2] Integración de recepción y acceso (H2-E2 a E5): consulta y descarga auditadas con `origen: DERIVACION`, otra área 403 con `ACCESO_DENEGADO`, administrador 403, huella alterada (el voucher tiene su propia prueba, T172), en `backend/tests/integration/derivacion/acceso.test.ts`
-- [ ] T092 [P] [US2] Concurrencia: dos usuarios confirman la misma derivación, en `backend/tests/integration/derivacion/concurrencia.test.ts`
-- [ ] T093 [P] [US2] Componentes: etiquetas de finalidad y estado, filtros, sin nombre en las cerradas, confirmar y aviso de 409, en `frontend/tests/bandeja-area.test.tsx`
-- [ ] T172 [P] [US2] Integración del voucher (FR-013, research D5): un área de **atención** ve el voucher y la constancia "recibido sin voucher" y descarga el voucher; un área de **conocimiento** no los ve, la descarga del voucher responde 403 `VOUCHER_SOLO_ATENCION` con `ACCESO_DENEGADO` y sin `DOCUMENTO_DESCARGADO`, y sus demás documentos sí se descargan, en `backend/tests/integration/derivacion/voucher.test.ts`
-- [ ] T173 [P] [US2] Componentes: el detalle para un área de conocimiento no muestra el voucher ni la constancia; para una de atención, sí, en `frontend/tests/detalle-derivacion.test.tsx`
-- [ ] T174 [P] [US2] Atomicidad (Principio I): un fallo forzado del historial al confirmar la recepción deja la derivación PENDIENTE_RECEPCION, sin `recibida_en`, en `backend/tests/integration/derivacion/atomicidad.test.ts`
-- [ ] T094 [US2] E2E de H2: bandeja, abrir, descargar y confirmar; otra área no lo ve, en `e2e/derivacion-bandeja.spec.ts`
+- [X] T087 [P] [US2] Unitarias de `confirmarRecepcion` (área destino, estados no válidos), en `backend/tests/unit/derivacion/derivacion.test.ts`
+- [X] T088 [P] [US2] Unitarias de los casos de uso: confirmar (409 con `estadoActual`), bandeja (FR-015 en true y false), detalle y descargas con y sin derivación vigente; con `Acceso.voucher` en falso el detalle omite el voucher y `sinVoucher` y la descarga del voucher lanza `VOUCHER_SOLO_ATENCION` con `ACCESO_DENEGADO` (research D5), en `backend/tests/unit/derivacion/recepcion-y-bandeja.use-cases.test.ts`
+- [X] T089 [P] [US2] Contrato de bandeja, derivación, recepción, detalle para el área (con y sin voucher), descarga de documento (incluido el 403 `VOUCHER_SOLO_ATENCION`) y del documento de derivación, en `backend/tests/contract/derivacion.contract.test.ts`
+- [X] T090 [P] [US2] Integración de bandeja (H2-E1, FR-009, FR-010): orden, filtros, búsqueda, vista por defecto, nombre solo en las vigentes, `EXPLAIN` con los índices de D7, en `backend/tests/integration/derivacion/bandeja.test.ts`
+- [X] T091 [P] [US2] Integración de recepción y acceso (H2-E2 a E5): consulta y descarga auditadas con `origen: DERIVACION`, otra área 403 con `ACCESO_DENEGADO`, administrador 403, huella alterada (el voucher tiene su propia prueba, T172), en `backend/tests/integration/derivacion/acceso.test.ts`
+- [X] T092 [P] [US2] Concurrencia: dos usuarios confirman la misma derivación, en `backend/tests/integration/derivacion/concurrencia.test.ts`
+- [X] T093 [P] [US2] Componentes: etiquetas de finalidad y estado, filtros, sin nombre en las cerradas, confirmar y aviso de 409, en `frontend/tests/bandeja-area.test.tsx`
+- [X] T172 [P] [US2] Integración del voucher (FR-013, research D5): un área de **atención** ve el voucher y la constancia "recibido sin voucher" y descarga el voucher; un área de **conocimiento** no los ve, la descarga del voucher responde 403 `VOUCHER_SOLO_ATENCION` con `ACCESO_DENEGADO` y sin `DOCUMENTO_DESCARGADO`, y sus demás documentos sí se descargan, en `backend/tests/integration/derivacion/voucher.test.ts`
+- [X] T173 [P] [US2] Componentes: el detalle para un área de conocimiento no muestra el voucher ni la constancia; para una de atención, sí, en `frontend/tests/detalle-derivacion.test.tsx`
+- [X] T174 [P] [US2] Atomicidad (Principio I): un fallo forzado del historial al confirmar la recepción deja la derivación PENDIENTE_RECEPCION, sin `recibida_en`, en `backend/tests/integration/derivacion/atomicidad.test.ts`
+- [X] T094 [US2] E2E de H2: bandeja, abrir, descargar y confirmar; otra área no lo ve, en `e2e/derivacion-bandeja.spec.ts`
 
 ### Implementación de la historia 2
 
-- [ ] T095 [US2] Agregar `expedientes.resumenesPorIds` (máximo 50), `expedientes.detalleParaPersonal` (sin `claveConsultaHash`), `documentos.descargar` y `archivos.leerVerificado` en `backend/src/modules/recepcion/recepcion.module.ts` (con la consulta por lote en `infrastructure/postgres-expediente.repository.ts`)
-- [ ] T096 [US2] Agregar `confirmarRecepcion` en `backend/src/modules/derivacion/domain/derivacion.ts`
-- [ ] T097 [US2] Agregar el `UPDATE` condicional `cambiarEstado`, la bandeja paginada y la búsqueda por id en `backend/src/modules/derivacion/infrastructure/postgres-derivacion.repository.ts`
-- [ ] T098 [P] [US2] Implementar `ConfirmarRecepcionUseCase` en `backend/src/modules/derivacion/application/confirmar-recepcion.use-case.ts`
-- [ ] T099 [P] [US2] Implementar `ConsultarBandejaUseCase` (nombres por lote, D7) en `backend/src/modules/derivacion/application/consultar-bandeja.use-case.ts`
-- [ ] T100 [P] [US2] Implementar `ConsultarDerivacionUseCase` y `ConsultarExpedienteAreaUseCase` (sin los documentos `VOUCHER` ni `sinVoucher` si `Acceso.voucher` es falso, research D5) en `backend/src/modules/derivacion/application/consultar-derivacion.use-case.ts` y `consultar-expediente-area.use-case.ts`
-- [ ] T101 [P] [US2] Implementar las dos descargas (un documento `VOUCHER` sin `Acceso.voucher` → 403 `VOUCHER_SOLO_ATENCION` y `ACCESO_DENEGADO` en su propia transacción, research D5) en `backend/src/modules/derivacion/application/descargar-documento-area.use-case.ts` y `descargar-documento-derivacion.use-case.ts`
-- [ ] T102 [US2] Agregar esquemas, controlador y rutas de la historia en `backend/src/modules/derivacion/presentation/` (`derivacion.schema.ts`, `derivacion.controller.ts`, `derivacion.routes.ts`)
-- [ ] T103 [US2] Agregar bandeja, confirmar, detalle y descargas en `frontend/src/api/derivacion.ts`
-- [ ] T104 [P] [US2] Crear la etiqueta de finalidad en `frontend/src/componentes/EtiquetaFinalidad.tsx`
-- [ ] T105 [US2] Crear la bandeja del área en `frontend/src/paginas/derivacion/BandejaArea.tsx`
-- [ ] T106 [US2] Crear el detalle de la derivación y del expediente para el área (el voucher solo aparece si la API lo entrega) en `frontend/src/paginas/derivacion/DetalleDerivacion.tsx`
-- [ ] T107 [US2] Agregar las rutas por rol en `frontend/src/rutas.tsx` y los accesos en `frontend/src/paginas/Inicio.tsx`
+- [X] T095 [US2] Agregar `expedientes.resumenesPorIds` (máximo 50), `expedientes.detalleParaPersonal` (sin `claveConsultaHash`), `documentos.descargar` y `archivos.leerVerificado` en `backend/src/modules/recepcion/recepcion.module.ts` (con la consulta por lote en `infrastructure/postgres-expediente.repository.ts`)
+- [X] T096 [US2] Agregar `confirmarRecepcion` en `backend/src/modules/derivacion/domain/derivacion.ts`
+- [X] T097 [US2] Agregar el `UPDATE` condicional `cambiarEstado`, la bandeja paginada y la búsqueda por id en `backend/src/modules/derivacion/infrastructure/postgres-derivacion.repository.ts`
+- [X] T098 [P] [US2] Implementar `ConfirmarRecepcionUseCase` en `backend/src/modules/derivacion/application/confirmar-recepcion.use-case.ts`
+- [X] T099 [P] [US2] Implementar `ConsultarBandejaUseCase` (nombres por lote, D7) en `backend/src/modules/derivacion/application/consultar-bandeja.use-case.ts`
+- [X] T100 [P] [US2] Implementar `ConsultarDerivacionUseCase` y `ConsultarExpedienteAreaUseCase` (sin los documentos `VOUCHER` ni `sinVoucher` si `Acceso.voucher` es falso, research D5) en `backend/src/modules/derivacion/application/consultar-derivacion.use-case.ts` y `consultar-expediente-area.use-case.ts`
+- [X] T101 [P] [US2] Implementar las dos descargas (un documento `VOUCHER` sin `Acceso.voucher` → 403 `VOUCHER_SOLO_ATENCION` y `ACCESO_DENEGADO` en su propia transacción, research D5) en `backend/src/modules/derivacion/application/descargar-documento-area.use-case.ts` y `descargar-documento-derivacion.use-case.ts`
+- [X] T102 [US2] Agregar esquemas, controlador y rutas de la historia en `backend/src/modules/derivacion/presentation/` (`derivacion.schema.ts`, `derivacion.controller.ts`, `derivacion.routes.ts`)
+- [X] T103 [US2] Agregar bandeja, confirmar, detalle y descargas en `frontend/src/api/derivacion.ts`
+- [X] T104 [P] [US2] Crear la etiqueta de finalidad en `frontend/src/componentes/EtiquetaFinalidad.tsx`
+- [X] T105 [US2] Crear la bandeja del área en `frontend/src/paginas/derivacion/BandejaArea.tsx`
+- [X] T106 [US2] Crear el detalle de la derivación y del expediente para el área (el voucher solo aparece si la API lo entrega) en `frontend/src/paginas/derivacion/DetalleDerivacion.tsx`
+- [X] T107 [US2] Agregar las rutas por rol en `frontend/src/rutas.tsx` y los accesos en `frontend/src/paginas/Inicio.tsx`
 
 **Punto de control**: QS-9 a QS-11, QS-24 y QS-25, con la US1 sin regresiones.
+
+**Cierre de la historia 2 (2026-12-08)**: T087 a T107 y T172 a T174 hechas. Verificadas las
+unitarias, los componentes, `typecheck`, `lint`, `prettier --check` y `depcruise`. **Sin ejecutar**:
+integración, contrato y E2E. Las desviaciones (API de Recepción, códigos 403 nuevos, página máxima
+de 50, regla del documento de derivación) están en el
+[informe](../../docs/05-evidencias/reportes/003-tdd-historia-2.md).
 
 ---
 
