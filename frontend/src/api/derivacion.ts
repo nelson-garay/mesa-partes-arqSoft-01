@@ -40,7 +40,7 @@ export interface SolicitudDerivacion {
 export interface ResultadoDerivacion {
   operacionId: string;
   derivaciones: Array<{ id: string; areaDestino: { id: string; nombre: string } }>;
-  /** La derivación que quedó DERIVADA en la misma operación, si se cerró alguna (FR-018). */
+  /** La derivación que quedó DERIVADA o DEVUELTA en la misma operación (FR-018, FR-021). */
   cerrada?: { id: string; estado: string } | null;
 }
 
@@ -224,6 +224,21 @@ export const apiDerivacion = {
       await solicitar<ResultadoDerivacion>(
         'POST',
         `/derivacion/expedientes/${expedienteId}/derivaciones`,
+        { cuerpo, cabeceras: { 'Idempotency-Key': claveIdempotencia } },
+      )
+    ).datos;
+  },
+
+  /** Devuelve una derivación vigente con un motivo obligatorio (T144; FR-019 a FR-022). */
+  async devolver(
+    derivacionId: string,
+    claveIdempotencia: string,
+    cuerpo: { motivo: string },
+  ): Promise<ResultadoDerivacion> {
+    return (
+      await solicitar<ResultadoDerivacion>(
+        'POST',
+        `/derivacion/derivaciones/${derivacionId}/devolucion`,
         { cuerpo, cabeceras: { 'Idempotency-Key': claveIdempotencia } },
       )
     ).datos;

@@ -106,6 +106,12 @@ test.describe.serial('gestión de áreas', () => {
     await ingresar(page);
     await page.goto('/administracion/usuarios');
     await page.getByRole('link', { name: USUARIO }).click();
+    // Espera a que el usuario esté cargado: al llegar, el formulario restablece el select a su área
+    // actual y pisaría la selección. La <dd> con el área actual solo existe tras esa carga (las
+    // <option> tienen rol option, no definition).
+    const areaActual = page.getByRole('definition').filter({ hasText: AREA });
+    await expect(areaActual).toHaveCount(1);
+    await expect(areaActual).toBeVisible();
     await page.getByLabel('Área').selectOption({ label: ADMIN.area });
     await page.getByRole('button', { name: 'Cambiar asignación' }).click();
     await expect(page.getByRole('status')).toHaveText('La nueva asignación rige desde ahora.');

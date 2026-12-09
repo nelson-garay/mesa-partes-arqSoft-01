@@ -1,4 +1,4 @@
-// Datos de las end-to-end de la 003 (T046): tres áreas, su personal, un tipo de trámite cuya área
+// Datos de las end-to-end de la 003 (T046): las áreas, su personal, un tipo de trámite cuya área
 // destino es Secretaría Académica y el registro de expedientes. Se siembran en la preparación
 // global (preparar.ts), antes de que algún test cargue el catálogo público (caché de 5 minutos).
 import { expect, request, type Browser, type Page } from '@playwright/test';
@@ -17,6 +17,11 @@ export const DIRECCION = 'Dirección General';
 export const UNIDAD = 'Unidad Administrativa';
 /** Área de prueba con personal, ajena a lo derivado a Secretaría (H2-E5). UNIDAD queda sin personal. */
 export const AREA_CON_PERSONAL = 'Área E2E con personal';
+/**
+ * Historia 4 (T137): área sin personal que recibe lo que Mesa de Partes vuelve a derivar tras una
+ * devolución. Propia de esa prueba, para no sumar derivaciones a las demás áreas de US1 a US3.
+ */
+export const AREA_PARA_DEVOLUCIONES = 'Oficina E2E de devoluciones';
 export const TIPO_DE_SECRETARIA = 'Certificado de estudios E2E';
 
 export const USUARIO_SECRETARIA = {
@@ -59,7 +64,9 @@ function crearPersonalDeArea(
 }
 
 export function prepararDerivacion(): void {
-  for (const area of [SECRETARIA, DIRECCION, UNIDAD, AREA_CON_PERSONAL]) crearArea(area);
+  for (const area of [SECRETARIA, DIRECCION, UNIDAD, AREA_CON_PERSONAL, AREA_PARA_DEVOLUCIONES]) {
+    crearArea(area);
+  }
   crearPersonalDeArea(USUARIO_SECRETARIA, 'USUARIO_AREA', SECRETARIA);
   crearPersonalDeArea(USUARIO_DIRECCION, 'DIRECCION_GENERAL', DIRECCION);
   crearPersonalDeArea(USUARIO_UNIDAD, 'USUARIO_AREA', AREA_CON_PERSONAL);

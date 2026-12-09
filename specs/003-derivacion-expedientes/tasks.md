@@ -291,26 +291,26 @@ QS-19 y QS-23). Usa las historias 1 y 2.
 
 ### Pruebas de la historia 4 (escribir primero; deben fallar)
 
-- [ ] T130 [P] [US4] Unitarias de `devolver`: vigente, motivo obligatorio, inversa con la misma finalidad y `devuelveId`, Mesa de Partes no devuelve, en `backend/tests/unit/derivacion/derivacion.test.ts`
-- [ ] T131 [P] [US4] Unitarias de `DevolverDerivacionUseCase` (origen inactivo → `AREA_INACTIVA`, idempotencia) y de volver a derivar una devolución recibida (cierra como DERIVADA con cualquier finalidad; sugiere otra vez el área), en `backend/tests/unit/derivacion/devolver-derivacion.use-case.test.ts`
-- [ ] T132 [P] [US4] Contrato de la devolución (201, 200, 400, 403, 409, 428), en `backend/tests/contract/derivacion.contract.test.ts`
-- [ ] T133 [P] [US4] Integración (H4-E1 a E6): una sola operación, sin límite, el expediente no cambia, acceso del que devuelve cortado y del que recibe restablecido, Mesa de Partes descarga con devolución vigente, en `backend/tests/integration/derivacion/devolucion.test.ts`
-- [ ] T134 [P] [US4] Concurrencia (confirmar contra devolver; dos devoluciones; desactivar el área de origen contra devolver hacia ella: nunca queda una devolución pendiente hacia un área desactivada) en `backend/tests/integration/derivacion/concurrencia.test.ts`
-- [ ] T135 [P] [US4] Atomicidad: un fallo del historial al devolver no deja cierre ni derivación nueva, en `backend/tests/integration/derivacion/atomicidad.test.ts`
-- [ ] T136 [P] [US4] Componentes: `DialogoDevolver` con motivo obligatorio y sin "Devolver" para Mesa de Partes, en `frontend/tests/devolver.test.tsx`
-- [ ] T137 [US4] E2E de H4: devolver, recibir en Mesa de Partes, descargar y volver a derivar, en `e2e/derivacion-devolucion.spec.ts`
+- [X] T130 [P] [US4] Unitarias de `devolver`: vigente, motivo obligatorio, inversa con la misma finalidad y `devuelveId`, Mesa de Partes no devuelve, en `backend/tests/unit/derivacion/derivacion.test.ts`
+- [X] T131 [P] [US4] Unitarias de `DevolverDerivacionUseCase` (origen inactivo → `AREA_INACTIVA`, idempotencia) y de volver a derivar una devolución recibida (cierra como DERIVADA con cualquier finalidad; sugiere otra vez el área), en `backend/tests/unit/derivacion/devolver-derivacion.use-case.test.ts`
+- [X] T132 [P] [US4] Contrato de la devolución (201, 200, 400, 403, 409, 428), en `backend/tests/contract/derivacion.contract.test.ts`
+- [X] T133 [P] [US4] Integración (H4-E1 a E6): una sola operación, sin límite, el expediente no cambia, acceso del que devuelve cortado y del que recibe restablecido, Mesa de Partes descarga con devolución vigente, en `backend/tests/integration/derivacion/devolucion.test.ts`
+- [X] T134 [P] [US4] Concurrencia (confirmar contra devolver; dos devoluciones; desactivar el área de origen contra devolver hacia ella: nunca queda una devolución pendiente hacia un área desactivada) en `backend/tests/integration/derivacion/concurrencia.test.ts`
+- [X] T135 [P] [US4] Atomicidad: un fallo del historial al devolver no deja cierre ni derivación nueva, en `backend/tests/integration/derivacion/atomicidad.test.ts`
+- [X] T136 [P] [US4] Componentes: `DialogoDevolver` con motivo obligatorio y sin "Devolver" para Mesa de Partes, en `frontend/tests/devolver.test.tsx`
+- [X] T137 [US4] E2E de H4: devolver, recibir en Mesa de Partes, descargar y volver a derivar, en `e2e/derivacion-devolucion.spec.ts`
 
 ### Implementación de la historia 4
 
-- [ ] T138 [US4] Agregar `devolver` en `backend/src/modules/derivacion/domain/derivacion.ts`
-- [ ] T139 [US4] Agregar `MESA_PARTES_NO_DEVUELVE` y la derivación desde una devolución (FR-001.3, FR-018) en `backend/src/modules/derivacion/domain/politica-derivacion.ts`
-- [ ] T140 [US4] Implementar `DevolverDerivacionUseCase` en una sola unidad de trabajo, comprobando el área de origen con `bloquearActivas`, en `backend/src/modules/derivacion/application/devolver-derivacion.use-case.ts`
-- [ ] T141 [US4] Volver a derivar una devolución y su preparación en `backend/src/modules/derivacion/application/derivar-expediente.use-case.ts` y `preparar-derivacion.use-case.ts`
-- [ ] T142 [US4] Agregar las devoluciones recibidas a la vista por defecto de Mesa de Partes (FR-010) en `backend/src/modules/derivacion/infrastructure/postgres-derivacion.repository.ts`
-- [ ] T143 [US4] Agregar esquema, controlador y ruta de la devolución en `backend/src/modules/derivacion/presentation/` (`derivacion.schema.ts`, `derivacion.controller.ts`, `derivacion.routes.ts`)
-- [ ] T144 [US4] Agregar devolver en `frontend/src/api/derivacion.ts`
-- [ ] T145 [P] [US4] Crear `frontend/src/componentes/DialogoDevolver.tsx`
-- [ ] T146 [US4] Botón "Devolver" (oculto para Mesa de Partes) y etiqueta "Devolución" en `frontend/src/paginas/derivacion/DetalleDerivacion.tsx` y `BandejaArea.tsx`
+- [X] T138 [US4] Agregar `devolver` en `backend/src/modules/derivacion/domain/derivacion.ts`
+- [X] T139 [US4] Agregar `MESA_PARTES_NO_DEVUELVE` y la derivación desde una devolución (FR-001.3, FR-018) en `backend/src/modules/derivacion/domain/politica-derivacion.ts`
+- [X] T140 [US4] Implementar `DevolverDerivacionUseCase` en una sola unidad de trabajo, comprobando el área de origen con `bloquearActivas`, en `backend/src/modules/derivacion/application/devolver-derivacion.use-case.ts`
+- [X] T141 [US4] Volver a derivar una devolución y su preparación en `backend/src/modules/derivacion/application/derivar-expediente.use-case.ts` y `preparar-derivacion.use-case.ts`
+- [X] T142 [US4] Agregar las devoluciones recibidas a la vista por defecto de Mesa de Partes (FR-010) en `backend/src/modules/derivacion/infrastructure/postgres-derivacion.repository.ts`
+- [X] T143 [US4] Agregar esquema, controlador y ruta de la devolución en `backend/src/modules/derivacion/presentation/` (`derivacion.schema.ts`, `derivacion.controller.ts`, `derivacion.routes.ts`)
+- [X] T144 [US4] Agregar devolver en `frontend/src/api/derivacion.ts`
+- [X] T145 [P] [US4] Crear `frontend/src/componentes/DialogoDevolver.tsx`
+- [X] T146 [US4] Botón "Devolver" (oculto para Mesa de Partes) y etiqueta "Devolución" en `frontend/src/paginas/derivacion/DetalleDerivacion.tsx` y `BandejaArea.tsx`
 
 **Punto de control**: QS-15 a QS-19 y QS-23, sin regresiones.
 

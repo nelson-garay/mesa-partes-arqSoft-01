@@ -5,6 +5,7 @@ import {
   AreaDestinoIgualOrigenError,
   DatosInvalidosError,
   DerivacionCambioEstadoError,
+  MesaPartesNoDevuelveError,
   RecepcionNoConfirmadaError,
 } from '../../../src/shared/errores.js';
 
@@ -190,4 +191,137 @@ describe('Derivacion.cerrarPorDerivacion', () => {
       }
     },
   );
+});
+
+// T130: devolver (FR-019 a FR-022, research D3 y D10).
+describe('Derivacion.devolver', () => {
+  const NUEVA = '0192f0c0-0000-7000-8000-0000000000b7';
+  const OPERACION = '0192f0c0-0000-7000-8000-0000000000b6';
+  const EN = new Date('2026-03-05T10:00:00Z');
+  const DEL_AREA = {
+    id: '0192f0c0-0000-7000-8000-0000000000a2',
+    rol: 'USUARIO_AREA',
+    areaId: datos.areaDestinoId,
+  };
+  const pendiente = () => Derivacion.crear(datos);
+  const recibida = () =>
+    Derivacion.desde({
+      ...pendiente(),
+      estado: 'RECIBIDA',
+      recibidaEn: new Date('2026-03-03T14:00:00Z'),
+      recibidaPor: DEL_AREA.id,
+    });
+  const devolver = (d: Derivacion, usuario = DEL_AREA, motivo = 'No nos corresponde.') =>
+    d.devolver({ usuario, motivo, derivacionNuevaId: NUEVA, operacionId: OPERACION, en: EN });
+
+  it.each([
+    ['pendiente', pendiente],
+    ['recibida', recibida],
+  ])('una derivación %s queda DEVUELTA, sin tocar sus demás datos', (_n, crear) => {
+    const original = crear();
+    const { cerrada } = devolver(original);
+    expect(cerrada).toMatchObject({
+      id: original.id,
+      estado: 'DEVUELTA',
+      cerradaEn: EN,
+      cerradaPor: DEL_AREA.id,
+      cerradaPorDerivacionId: NUEVA,
+      indicaciones: original.indicaciones,
+      recibidaEn: original.recibidaEn,
+      recibidaPor: original.recibidaPor,
+    });
+    expect(original.estado).not.toBe('DEVUELTA');
+  });
+
+  it('crea la inversa: del destino al origen, con la misma finalidad, el motivo y devuelveId', () => {
+    const original = recibida();
+    const { devolucion } = devolver(original, DEL_AREA, '  Equivocado.  ');
+    expect(devolucion).toMatchObject({
+      id: NUEVA,
+      operacionId: OPERACION,
+      expedienteId: original.expedienteId,
+      expedienteCodigo: original.expedienteCodigo,
+      areaOrigenId: original.areaDestinoId,
+      areaDestinoId: original.areaOrigenId,
+      responsableId: DEL_AREA.id,
+      responsableRol: DEL_AREA.rol,
+      finalidad: original.finalidad,
+      esDevolucion: true,
+      devuelveId: original.id,
+      derivaDesdeId: null,
+      areaSugeridaId: null,
+      indicaciones: 'Equivocado.',
+      estado: 'PENDIENTE_RECEPCION',
+      recibidaEn: null,
+      cerradaEn: null,
+      creadaEn: EN,
+    });
+  });
+
+  it('conserva la finalidad de conocimiento', () => {
+    const d = Derivacion.crear({ ...datos, finalidad: 'CONOCIMIENTO' });
+    expect(devolver(d).devolucion.finalidad).toBe('CONOCIMIENTO');
+  });
+
+  it.each(['', '   ', 'x'.repeat(2001)])('el motivo es obligatorio y de hasta 2000: %#', (m) => {
+    expect(() => devolver(pendiente(), DEL_AREA, m)).toThrow(DatosInvalidosError);
+  });
+
+  it('admite un motivo de 2000 caracteres', () => {
+    const { devolucion } = devolver(pendiente(), DEL_AREA, 'x'.repeat(2000));
+    expect(devolucion.indicaciones).toHaveLength(2000);
+  });
+
+  it('otra área no devuelve (403 NO_ES_AREA_DESTINO)', () => {
+    const otra = { ...DEL_AREA, areaId: datos.responsable.areaId, rol: 'USUARIO_AREA' };
+    let error: unknown;
+    try {
+      devolver(pendiente(), otra);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(AccesoDenegadoError);
+    expect((error as AccesoDenegadoError).codigo).toBe('NO_ES_AREA_DESTINO');
+  });
+
+  it('Mesa de Partes no devuelve, ni siquiera siendo el área de destino (D10)', () => {
+    const operador = {
+      id: datos.responsable.id,
+      rol: 'OPERADOR_MESA_PARTES',
+      areaId: datos.areaDestinoId,
+    };
+    expect(() => devolver(recibida(), operador)).toThrow(MesaPartesNoDevuelveError);
+  });
+
+  it.each(['DEVUELTA', 'DERIVADA'] as const)(
+    'una derivación %s ya no se devuelve y dice su estado',
+    (estado) => {
+      const d = Derivacion.desde({ ...recibida(), estado });
+      expect(() => devolver(d)).toThrow(DerivacionCambioEstadoError);
+      try {
+        devolver(d);
+      } catch (e) {
+        expect((e as DerivacionCambioEstadoError).estadoActual).toBe(estado);
+      }
+    },
+  );
+
+  it('se puede devolver una devolución (sin límite, FR-022)', () => {
+    const primera = devolver(recibida());
+    const recibidaOtra = Derivacion.desde({
+      ...primera.devolucion,
+      estado: 'RECIBIDA',
+      recibidaEn: EN,
+      recibidaPor: datos.responsable.id,
+    });
+    const segunda = recibidaOtra.devolver({
+      usuario: { id: 'u', rol: 'USUARIO_AREA', areaId: primera.devolucion.areaDestinoId },
+      motivo: 'Otra vez.',
+      derivacionNuevaId: '0192f0c0-0000-7000-8000-0000000000b5',
+      operacionId: OPERACION,
+      en: EN,
+    });
+    expect(segunda.devolucion.devuelveId).toBe(primera.devolucion.id);
+    expect(segunda.devolucion.areaDestinoId).toBe(primera.devolucion.areaOrigenId);
+  });
 });

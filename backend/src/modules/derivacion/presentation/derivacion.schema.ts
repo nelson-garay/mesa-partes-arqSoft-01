@@ -73,3 +73,18 @@ export const esquemaFiltrosEnviados = z.object({
 });
 
 export type FiltrosEnviadosEntrada = z.infer<typeof esquemaFiltrosEnviados>;
+
+// ------------------------------------------------------------------ Historia 4 (T143)
+
+/** FR-020: el motivo es siempre obligatorio; se guarda como `indicaciones` de la devolución. */
+export const esquemaDevolver = z
+  .object({
+    motivo: z
+      .string()
+      .trim()
+      .min(1, 'Escriba el motivo de la devolución.')
+      .max(LARGO_MAXIMO_INDICACIONES),
+  })
+  .strict();
+
+export type DevolverEntrada = z.infer<typeof esquemaDevolver>;

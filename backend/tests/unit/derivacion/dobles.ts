@@ -97,7 +97,9 @@ export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
       const elementos = derivaciones
         .filter((d) => d.areaDestinoId === f.areaId)
         .filter((d) =>
-          f.vista === 'PENDIENTES' ? pendienteEnBandeja(d, f.conocimientoConfirma) : true,
+          f.vista === 'PENDIENTES'
+            ? pendienteEnBandeja(d, f.conocimientoConfirma, f.incluirDevolucionesRecibidas)
+            : true,
         )
         .sort((a, b) => a.creadaEn.getTime() - b.creadaEn.getTime());
       return { elementos, total: elementos.length };

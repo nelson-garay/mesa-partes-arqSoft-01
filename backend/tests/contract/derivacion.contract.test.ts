@@ -1,20 +1,24 @@
 // T039 — Contrato de la derivación del ingreso contra openapi/openapi.yaml: preparación, derivar
 // (201, 200 con la misma Idempotency-Key, 400, 403, 409, 428) y el documento de derivación.
 // T110 — Historia 3: derivar con desdeDerivacionId, enviados y recorrido (completo y parcial).
+// T132 — Historia 4: la devolución (201, 200, 400, 403, 404, 409, 428).
 // T089 — Historia 2: bandeja, derivación, recepción, detalle para el área y descargas.
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { iniciarBaseDePruebas, type BaseDePruebas } from '../integration/soporte/base-de-datos.js';
-import { iniciarAplicacionDePruebas } from '../integration/soporte/aplicacion.js';
+import { CSRF, iniciarAplicacionDePruebas } from '../integration/soporte/aplicacion.js';
 import { crearTipoDePrueba, type TipoDePrueba } from '../integration/soporte/catalogo.js';
 import {
   administradoPresencial,
+  API_DERIVACION,
   bandejaArea,
   confirmarRecepcion,
+  conSesion,
   crearArea,
   derivar,
   derivarDesde,
   descargarDocumentoArea,
+  devolver,
   descargarDocumentoDerivacion,
   enviadosArea,
   expedienteParaArea,
@@ -449,5 +453,126 @@ describe('Historia 3: derivar desde un área, enviados y recorrido', () => {
     const no = await recorridoExpediente(operador, randomUUID());
     expect(no.status).toBe(404);
     cumple(no);
+  });
+});
+
+describe('Historia 4: devolver una derivación', () => {
+  let secretaria: SesionDePersonal;
+
+  /** Un ingreso derivado a `destino` (atención), con la recepción confirmada si se pide. */
+  async function derivado(recibida: boolean) {
+    const expedienteId = await ingreso();
+    const res = await derivar(operador, expedienteId, { areaId: destino });
+    expect(res.status).toBe(201);
+    const derivacionId = res.body.derivaciones[0].id as string;
+    if (recibida) expect((await confirmarRecepcion(secretaria, derivacionId)).status).toBe(200);
+    return { expedienteId, derivacionId };
+  }
+
+  beforeAll(async () => {
+    secretaria = await sesionDe(base, sistema.app, 'USUARIO_AREA', destino);
+  });
+
+  test('POST /derivacion/derivaciones/{id}/devolucion: 201 con la cerrada y 200 con la misma Idempotency-Key', async () => {
+    const { derivacionId } = await derivado(true);
+    const clave = randomUUID();
+    const creada = await devolver(secretaria, derivacionId, 'No corresponde.', clave);
+    expect(creada.status).toBe(201);
+    expect(creada.body.derivaciones).toHaveLength(1);
+    expect(creada.body.derivaciones[0]).toMatchObject({
+      esDevolucion: true,
+      devuelveId: derivacionId,
+      estado: 'PENDIENTE_RECEPCION',
+    });
+    expect(creada.body.cerrada).toMatchObject({ id: derivacionId, estado: 'DEVUELTA' });
+    cumple(creada);
+    const repetida = await devolver(secretaria, derivacionId, 'No corresponde.', clave);
+    expect(repetida.status).toBe(200);
+    expect(repetida.body.operacionId).toBe(creada.body.operacionId);
+    cumple(repetida);
+  });
+
+  test('POST …/devolucion: 400, 401, 403, 404 y 428', async () => {
+    const { derivacionId } = await derivado(false);
+    const sinMotivo = await devolver(secretaria, derivacionId, '   ');
+    expect(sinMotivo.status).toBe(400);
+    cumple(sinMotivo);
+    const noUuid = await devolver(secretaria, 'no-es-uuid');
+    expect(noUuid.status).toBe(400);
+    cumple(noUuid);
+
+    const sinClave = await conSesion(
+      secretaria,
+      request(secretaria.app)
+        .post(`${API_DERIVACION}/derivaciones/${derivacionId}/devolucion`)
+        .set(CSRF),
+    ).send({ motivo: 'x' });
+    expect(sinClave.status).toBe(428);
+    cumple(sinClave);
+
+    const sin = await request(sistema.app)
+      .post(`${API_DERIVACION}/derivaciones/${derivacionId}/devolucion`)
+      .set(CSRF)
+      .set('Idempotency-Key', randomUUID())
+      .send({ motivo: 'x' });
+    expect(sin.status).toBe(401);
+    cumple(sin);
+
+    const admin = await sesionDe(base, sistema.app, 'ADMINISTRADOR_SISTEMA');
+    const rolProhibido = await devolver(admin, derivacionId);
+    expect(rolProhibido.status).toBe(403);
+    cumple(rolProhibido);
+    const otraArea = await sesionDe(base, sistema.app, 'USUARIO_AREA', await crearArea(base));
+    const ajena = await devolver(otraArea, derivacionId);
+    expect(ajena.status).toBe(403);
+    expect(ajena.body.codigo).toBe('NO_ES_AREA_DESTINO');
+    cumple(ajena);
+
+    const no = await devolver(secretaria, randomUUID());
+    expect(no.status).toBe(404);
+    cumple(no);
+  });
+
+  test('POST …/devolucion: 409 DERIVACION_CAMBIO_ESTADO, MESA_PARTES_NO_DEVUELVE y AREA_INACTIVA', async () => {
+    const { derivacionId } = await derivado(true);
+    const devuelta = await devolver(secretaria, derivacionId);
+    expect(devuelta.status).toBe(201);
+    const otra = await devolver(secretaria, derivacionId);
+    expect(otra.status).toBe(409);
+    expect(otra.body).toMatchObject({
+      codigo: 'DERIVACION_CAMBIO_ESTADO',
+      estadoActual: 'DEVUELTA',
+    });
+    cumple(otra);
+
+    // La devolución llega a Mesa de Partes, que no devuelve.
+    const mesa = await devolver(operador, devuelta.body.derivaciones[0].id as string);
+    expect(mesa.status).toBe(409);
+    expect(mesa.body.codigo).toBe('MESA_PARTES_NO_DEVUELVE');
+    cumple(mesa);
+
+    // El área de origen se desactiva: no se le devuelve.
+    const { derivacionId: otraId } = await derivado(false);
+    const [origen] = (
+      await base.superusuario.query<{ area_origen_id: string }>(
+        'SELECT area_origen_id FROM derivacion.derivacion WHERE id = $1',
+        [otraId],
+      )
+    ).rows;
+    await base.superusuario.query(
+      `UPDATE administracion.area SET estado = 'DESACTIVADA' WHERE id = $1`,
+      [origen!.area_origen_id],
+    );
+    try {
+      const inactiva = await devolver(secretaria, otraId);
+      expect(inactiva.status).toBe(409);
+      expect(inactiva.body.codigo).toBe('AREA_INACTIVA');
+      cumple(inactiva);
+    } finally {
+      await base.superusuario.query(
+        `UPDATE administracion.area SET estado = 'ACTIVA' WHERE id = $1`,
+        [origen!.area_origen_id],
+      );
+    }
   });
 });

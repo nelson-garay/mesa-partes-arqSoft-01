@@ -45,6 +45,11 @@ export interface FiltrosBandejaArea {
   tamano: number;
   /** FR-015 (research D8). */
   conocimientoConfirma: boolean;
+  /**
+   * FR-010: en Mesa de Partes, la vista por defecto incluye también las devoluciones recibidas
+   * que aún no volvió a derivar.
+   */
+  incluirDevolucionesRecibidas: boolean;
 }
 
 /** Lo enviado por un área (FR-031; research D7). */

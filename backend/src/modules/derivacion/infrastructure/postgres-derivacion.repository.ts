@@ -150,11 +150,13 @@ export class PostgresDerivacionRepository implements RepositorioDerivaciones {
     if (f.vista === 'PENDIENTES') {
       // La lista de estados deja usar el índice parcial derivacion_bandeja_vigente (research D7).
       condiciones.push(`estado IN ('PENDIENTE_RECEPCION', 'RECIBIDA')`);
-      condiciones.push(
-        f.conocimientoConfirma
-          ? `(estado = 'PENDIENTE_RECEPCION' OR finalidad = 'ATENCION')`
-          : `finalidad = 'ATENCION'`,
-      );
+      // Mesa de Partes ve además las devoluciones recibidas, de cualquier finalidad (FR-010).
+      const alternativas = [
+        ...(f.conocimientoConfirma ? [`estado = 'PENDIENTE_RECEPCION'`] : []),
+        `finalidad = 'ATENCION'`,
+        ...(f.incluirDevolucionesRecibidas ? [`(estado = 'RECIBIDA' AND es_devolucion)`] : []),
+      ];
+      condiciones.push(`(${alternativas.join(' OR ')})`);
     }
     if (f.estado) agregar((n) => `estado = ${n}`, f.estado);
     if (f.finalidad) agregar((n) => `finalidad = ${n}`, f.finalidad);

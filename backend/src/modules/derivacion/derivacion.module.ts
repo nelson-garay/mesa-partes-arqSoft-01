@@ -1,7 +1,7 @@
 /**
  * Raíz de composición del módulo Derivación (T075, T102; contracts/api-publica-modulos.md): la
  * derivación del ingreso (historia 1), la bandeja del área con la recepción (historia 2) y derivar
- * desde un área con lo enviado y el recorrido (historia 3).
+ * desde un área con lo enviado y el recorrido (historia 3) y devolver (historia 4).
  */
 import { Router, type RequestHandler } from 'express';
 import type pg from 'pg';
@@ -18,6 +18,7 @@ import { ConsultarDerivacionUseCase } from './application/consultar-derivacion.u
 import { ConsultarEnviadosUseCase } from './application/consultar-enviados.use-case.js';
 import { ConsultarExpedienteAreaUseCase } from './application/consultar-expediente-area.use-case.js';
 import { ConsultarRecorridoUseCase } from './application/consultar-recorrido.use-case.js';
+import { DevolverDerivacionUseCase } from './application/devolver-derivacion.use-case.js';
 import { DescargarDocumentoAreaUseCase } from './application/descargar-documento-area.use-case.js';
 import { DescargarDocumentoDerivacionUseCase } from './application/descargar-documento-derivacion.use-case.js';
 import { DerivarExpedienteUseCase } from './application/derivar-expediente.use-case.js';
@@ -88,6 +89,7 @@ export function crearModuloDerivacion(deps: DependenciasDerivacion) {
       configuracion: { conocimientoConfirma: deps.politica.conocimientoConfirma },
     }),
     confirmarRecepcion: new ConfirmarRecepcionUseCase({ ...comunes, reloj }),
+    devolver: new DevolverDerivacionUseCase({ ...comunes, reloj }),
     consultarDerivacion: new ConsultarDerivacionUseCase(comunes),
     consultarExpediente: new ConsultarExpedienteAreaUseCase(comunes),
     enviados: new ConsultarEnviadosUseCase(comunes),

@@ -2,7 +2,8 @@
  * Quién puede derivar y con qué destinos (T064, T118; FR-001, FR-007, FR-016, FR-017, FR-018,
  * FR-023, H1-E6, H3-E1 a H3-E3). La derivación de ingreso es de Mesa de Partes; la de un área,
  * del personal del área que recibió el expediente (Dirección General incluida, sin permiso
- * aparte). Derivar una devolución recibida llega con la historia 4. RN-04 (no derivar un
+ * aparte). Mesa de Partes también vuelve a derivar una devolución recibida (T139; FR-001.3,
+ * FR-018, historia 4). RN-04 (no derivar un
  * expediente archivado) llega con la 005.
  */
 import {
@@ -41,6 +42,8 @@ export interface DerivacionDeOrigen {
   areaDestinoId: string;
   finalidad: Finalidad;
   estado: EstadoDerivacion;
+  /** Mesa de Partes solo deriva desde una devolución. */
+  esDevolucion?: boolean;
 }
 
 const ROLES_DE_AREA = ['USUARIO_AREA', 'DIRECCION_GENERAL'];
@@ -96,21 +99,42 @@ export class PoliticaDerivacion {
   }
 
   /**
+   * Para preparar el diálogo de Mesa de Partes sobre un expediente ya derivado (H4-E3): puede
+   * volver a derivar una devolución recibida; con una pendiente pide confirmarla; sin devolución
+   * vigente, el expediente sigue ya derivado (H1-E6).
+   */
+  motivoNoPuedeDerivarDevolucion(
+    vigentes: ReadonlyArray<Pick<DerivacionDeOrigen, 'id' | 'estado' | 'esDevolucion'>>,
+  ): { motivo: MotivoNoPuedeDerivar | null; desdeId: string | null } {
+    const devoluciones = vigentes.filter((d) => d.esDevolucion);
+    if (devoluciones.length === 0) return { motivo: 'EXPEDIENTE_YA_DERIVADO', desdeId: null };
+    const recibida = devoluciones.find((d) => d.estado === 'RECIBIDA');
+    return recibida
+      ? { motivo: null, desdeId: recibida.id }
+      : { motivo: 'RECEPCION_NO_CONFIRMADA', desdeId: null };
+  }
+
+  /**
    * Valida derivar desde una derivación del área (H3-E1 a H3-E4). La ajena o la de un rol sin
-   * permiso es 403 sin revelar su estado; la de otro estado es 409 (D2).
+   * permiso es 403 sin revelar su estado; la de otro estado es 409 (D2). El Operador de Mesa de
+   * Partes solo deriva desde una devolución dirigida a su área (H4-E3).
    */
   exigirDerivarDesdeArea(
     usuario: { rol: string; areaId: string },
     desde: DerivacionDeOrigen,
     areasDestino: readonly string[],
   ): void {
-    if (!ROLES_DE_AREA.includes(usuario.rol) || desde.areaDestinoId !== usuario.areaId) {
+    const desdeDevolucionDeMesa = this.esMesaPartesConDevolucion(usuario, desde);
+    if (
+      !(ROLES_DE_AREA.includes(usuario.rol) || desdeDevolucionDeMesa) ||
+      desde.areaDestinoId !== usuario.areaId
+    ) {
       throw sinPermisoDerivar();
     }
     if (desde.estado === 'DEVUELTA' || desde.estado === 'DERIVADA') {
       throw new DerivacionCambioEstadoError(desde.estado);
     }
-    if (!this.habilita(desde.finalidad)) throw sinPermisoDerivar();
+    if (!desdeDevolucionDeMesa && !this.habilita(desde.finalidad)) throw sinPermisoDerivar();
     if (desde.estado === 'PENDIENTE_RECEPCION') throw new RecepcionNoConfirmadaError();
     // La historia 5 admitirá varios destinos en los documentos de comunicación (FR-024).
     if (areasDestino.length > 1) throw new DerivacionMultipleNoPermitidaError();
@@ -120,8 +144,14 @@ export class PoliticaDerivacion {
   /**
    * FR-018: derivar para atención lo que se recibió para atención cierra la derivación del área.
    * Derivar solo para conocimiento no la cierra, ni tampoco derivar desde una de conocimiento.
+   * Mesa de Partes, al volver a derivar una devolución, la cierra con cualquier finalidad.
    */
-  cierraAlDerivar(desde: { finalidad: Finalidad }, destino: Finalidad): boolean {
+  cierraAlDerivar(
+    desde: { finalidad: Finalidad; esDevolucion?: boolean },
+    destino: Finalidad,
+    rol?: string,
+  ): boolean {
+    if (rol === 'OPERADOR_MESA_PARTES' && desde.esDevolucion) return true;
     return desde.finalidad === 'ATENCION' && destino === 'ATENCION';
   }
 
@@ -135,6 +165,13 @@ export class PoliticaDerivacion {
     if (situacion.atencionesVigentes().some((d) => d.id !== cierraId)) {
       throw new AtencionYaVigenteError();
     }
+  }
+
+  private esMesaPartesConDevolucion(
+    usuario: { rol: string },
+    desde: { esDevolucion?: boolean },
+  ): boolean {
+    return usuario.rol === 'OPERADOR_MESA_PARTES' && desde.esDevolucion === true;
   }
 
   private habilita(finalidad: Finalidad): boolean {

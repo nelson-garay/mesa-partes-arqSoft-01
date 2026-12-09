@@ -1033,10 +1033,13 @@ paths:
       tags: [Derivación]
       summary: Datos para derivar un expediente (FR-001, FR-002, FR-003, FR-017, FR-023, FR-024)
       description: |
-        Indica si el usuario puede derivar, desde qué derivación, el área sugerida (solo en el
-        ingreso de un tipo del catálogo con el área activa), las áreas activas con su personal
-        activo (para el aviso de "área sin personal") y si se admiten varios destinos. No registra
-        un evento: no muestra datos del administrado.
+        Indica si el usuario puede derivar, desde qué derivación, el área sugerida (en el ingreso
+        de un tipo del catálogo con el área activa, y otra vez cuando Mesa de Partes vuelve a derivar
+        una devolución recibida), las áreas activas con su personal activo (para el aviso de "área
+        sin personal") y si se admiten varios destinos. Para el Operador de Mesa de Partes sobre un
+        expediente ya derivado, `desdeDerivacionId` es la devolución recibida; con una devolución
+        pendiente `motivoNoPuede` es RECEPCION_NO_CONFIRMADA, y sin devolución vigente,
+        EXPEDIENTE_YA_DERIVADO. No registra un evento: no muestra datos del administrado.
       parameters:
         - { $ref: '#/components/parameters/ExpedienteId' }
       responses:
@@ -1231,8 +1234,9 @@ paths:
       description: |
         Por defecto (`vista=PENDIENTES`) muestra las pendientes de recepción y las de atención
         recibidas, de la más antigua a la más reciente. Con `DERIVACION_CONOCIMIENTO_CONFIRMA=false`,
-        las de conocimiento pendientes no cuentan como pendientes (research D8). Las cerradas
-        llegan sin `administrado`.
+        las de conocimiento pendientes no cuentan como pendientes (research D8). En Mesa de Partes
+        se agregan las devoluciones recibidas que aún no volvió a derivar, de cualquier finalidad
+        (FR-010). Las cerradas llegan sin `administrado`.
       parameters:
         - { name: vista, in: query, schema: { type: string, enum: [PENDIENTES, TODAS], default: PENDIENTES } }
         - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoDerivacion' } }

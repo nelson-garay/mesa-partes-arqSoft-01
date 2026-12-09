@@ -4,7 +4,8 @@
  * expediente: datos del administrado, condiciones y documentos. El voucher y la constancia
  * "recibido sin voucher" solo aparecen si la API los entrega (área de atención). Sin derivación
  * vigente solo queda el registro de la actuación. Desde la historia 3, el área que recibió para
- * atención puede derivar ("Derivar", según la preparación) y se muestra el recorrido (FR-027).
+ * atención puede derivar ("Derivar", según la preparación) y se muestra el recorrido (FR-027). Desde
+ * la historia 4, el área de destino (no Mesa de Partes) puede devolver con un motivo ("Devolver").
  */
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -19,6 +20,7 @@ import {
 import { NOMBRES_DE_CLASE_DOCUMENTO } from '../../api/publico';
 import Cabecera from '../../componentes/Cabecera';
 import DialogoDerivar from '../../componentes/DialogoDerivar';
+import DialogoDevolver from '../../componentes/DialogoDevolver';
 import EtiquetaFinalidad from '../../componentes/EtiquetaFinalidad';
 import MensajeError from '../../componentes/MensajeError';
 import Recorrido from '../../componentes/Recorrido';
@@ -50,6 +52,7 @@ export default function DetalleDerivacion() {
   const [recorrido, setRecorrido] = useState<RecorridoExpediente | null>(null);
   const [preparado, setPreparado] = useState<{ id: string; puede: boolean } | null>(null);
   const [derivando, setDerivando] = useState(false);
+  const [devolviendo, setDevolviendo] = useState(false);
   const [recargas, setRecargas] = useState(0);
   const area = sesion?.usuario.area.id;
 
@@ -146,6 +149,11 @@ export default function DetalleDerivacion() {
 
   const d = derivacion;
   const esDestino = d !== null && sesion?.usuario.area.id === d.areaDestino.id;
+  // Mesa de Partes no devuelve: solo vuelve a derivar (research D10).
+  const puedeDevolver =
+    esDestino &&
+    sesion?.usuario.rol !== 'OPERADOR_MESA_PARTES' &&
+    (d.estado === 'PENDIENTE_RECEPCION' || d.estado === 'RECIBIDA');
 
   return (
     <div className="pagina">
@@ -222,9 +230,19 @@ export default function DetalleDerivacion() {
                 Confirmar recepción
               </button>
             )}
-            {puedeDerivar && !derivando && (
+            {puedeDerivar && !derivando && !devolviendo && (
               <button type="button" disabled={ocupado} onClick={() => setDerivando(true)}>
                 Derivar
+              </button>
+            )}{' '}
+            {puedeDevolver && !devolviendo && !derivando && (
+              <button
+                type="button"
+                className="secundario"
+                disabled={ocupado}
+                onClick={() => setDevolviendo(true)}
+              >
+                Devolver
               </button>
             )}
           </section>
@@ -241,6 +259,24 @@ export default function DetalleDerivacion() {
               setExpediente(null);
               setSinAcceso(false);
               setRecorrido(null);
+              setRecargas((n) => n + 1);
+            }}
+          />
+        )}
+
+        {d && devolviendo && (
+          <DialogoDevolver
+            derivacionId={d.id}
+            codigo={d.expedienteCodigo}
+            alCerrar={() => setDevolviendo(false)}
+            alDevolver={(nombreArea) => {
+              setDevolviendo(false);
+              setExito(`El expediente ${d.expedienteCodigo} se devolvió a ${nombreArea}.`);
+              // La derivación quedó cerrada: se vuelve a leer lo que el área aún puede ver.
+              setExpediente(null);
+              setSinAcceso(false);
+              setRecorrido(null);
+              setPreparado(null);
               setRecargas((n) => n + 1);
             }}
           />

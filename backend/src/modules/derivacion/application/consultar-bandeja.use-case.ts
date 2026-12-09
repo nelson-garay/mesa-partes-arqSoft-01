@@ -15,7 +15,10 @@ import type { UsuarioEnSesion } from './acceso-area.js';
 import type { DerivacionVista } from './derivar-expediente.command.js';
 import { vistaDeDerivaciones } from './vista-derivacion.js';
 
-export type FiltrosBandeja = Omit<FiltrosBandejaArea, 'areaId' | 'conocimientoConfirma'>;
+export type FiltrosBandeja = Omit<
+  FiltrosBandejaArea,
+  'areaId' | 'conocimientoConfirma' | 'incluirDevolucionesRecibidas'
+>;
 
 export type ItemBandejaArea = DerivacionVista & {
   tipoTramite: string | null;
@@ -42,6 +45,7 @@ export class ConsultarBandejaUseCase {
       ...c.filtros,
       areaId: c.usuario.areaId,
       conocimientoConfirma: this.deps.configuracion.conocimientoConfirma,
+      incluirDevolucionesRecibidas: c.usuario.rol === 'OPERADOR_MESA_PARTES',
     });
     if (elementos.length === 0) return { elementos: [], total };
 

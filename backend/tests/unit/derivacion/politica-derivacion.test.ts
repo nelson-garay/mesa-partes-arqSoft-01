@@ -293,3 +293,112 @@ describe('PoliticaDerivacion desde un área', () => {
     });
   });
 });
+
+// T139: Mesa de Partes vuelve a derivar una devolución recibida (FR-001.3, FR-018).
+describe('PoliticaDerivacion con una devolución en Mesa de Partes', () => {
+  const devolucion = (extra: Record<string, unknown> = {}) => ({
+    id: 'devolucion',
+    areaDestinoId: MESA,
+    finalidad: 'ATENCION' as const,
+    estado: 'RECIBIDA' as const,
+    esDevolucion: true,
+    ...extra,
+  });
+  const codigoDe = (accion: () => void) => {
+    try {
+      accion();
+    } catch (e) {
+      return (e as { codigo?: string }).codigo ?? (e as Error).constructor.name;
+    }
+    return null;
+  };
+
+  it('el operador deriva la devolución recibida, de cualquier finalidad', () => {
+    for (const finalidad of ['ATENCION', 'CONOCIMIENTO'] as const) {
+      expect(
+        codigoDe(() =>
+          politica.exigirDerivarDesdeArea(operador, devolucion({ finalidad }), [SECRETARIA]),
+        ),
+      ).toBeNull();
+    }
+  });
+
+  it('pendiente de recepción pide confirmarla; cerrada es 409 con el estado', () => {
+    expect(
+      codigoDe(() =>
+        politica.exigirDerivarDesdeArea(operador, devolucion({ estado: 'PENDIENTE_RECEPCION' }), [
+          SECRETARIA,
+        ]),
+      ),
+    ).toBe('RECEPCION_NO_CONFIRMADA');
+    expect(
+      codigoDe(() =>
+        politica.exigirDerivarDesdeArea(operador, devolucion({ estado: 'DERIVADA' }), [SECRETARIA]),
+      ),
+    ).toBe('DERIVACION_CAMBIO_ESTADO');
+  });
+
+  it('el operador no deriva desde una derivación que no es devolución, ni desde otra área', () => {
+    expect(
+      codigoDe(() =>
+        politica.exigirDerivarDesdeArea(operador, devolucion({ esDevolucion: false }), [
+          SECRETARIA,
+        ]),
+      ),
+    ).toBe('SIN_PERMISO_DERIVAR');
+    expect(
+      codigoDe(() =>
+        politica.exigirDerivarDesdeArea(operador, devolucion({ areaDestinoId: UNIDAD }), [
+          SECRETARIA,
+        ]),
+      ),
+    ).toBe('SIN_PERMISO_DERIVAR');
+  });
+
+  it('el destino no puede ser Mesa de Partes (RN-03)', () => {
+    expect(codigoDe(() => politica.exigirDerivarDesdeArea(operador, devolucion(), [MESA]))).toBe(
+      'AREA_DESTINO_IGUAL_ORIGEN',
+    );
+  });
+
+  it('cierra la devolución como DERIVADA con cualquier finalidad, solo en Mesa de Partes', () => {
+    const d = { finalidad: 'CONOCIMIENTO' as const, esDevolucion: true };
+    expect(politica.cierraAlDerivar(d, 'ATENCION', 'OPERADOR_MESA_PARTES')).toBe(true);
+    expect(politica.cierraAlDerivar(d, 'CONOCIMIENTO', 'OPERADOR_MESA_PARTES')).toBe(true);
+    // Un área común sigue la regla de FR-018.
+    expect(politica.cierraAlDerivar(d, 'ATENCION', 'USUARIO_AREA')).toBe(false);
+    expect(
+      politica.cierraAlDerivar({ ...d, finalidad: 'ATENCION' }, 'CONOCIMIENTO', 'USUARIO_AREA'),
+    ).toBe(false);
+    // Una derivación común no es una devolución.
+    expect(
+      politica.cierraAlDerivar(
+        { finalidad: 'CONOCIMIENTO', esDevolucion: false },
+        'ATENCION',
+        'OPERADOR_MESA_PARTES',
+      ),
+    ).toBe(false);
+  });
+
+  describe('motivoNoPuedeDerivarDevolucion (para preparar el diálogo)', () => {
+    it('sin devoluciones vigentes: el expediente ya está derivado', () => {
+      expect(politica.motivoNoPuedeDerivarDevolucion([])).toEqual({
+        motivo: 'EXPEDIENTE_YA_DERIVADO',
+        desdeId: null,
+      });
+    });
+    it('con una recibida, la elige', () => {
+      expect(
+        politica.motivoNoPuedeDerivarDevolucion([
+          devolucion({ id: 'a', estado: 'PENDIENTE_RECEPCION' }),
+          devolucion({ id: 'b' }),
+        ]),
+      ).toEqual({ motivo: null, desdeId: 'b' });
+    });
+    it('con solo pendientes pide confirmar', () => {
+      expect(
+        politica.motivoNoPuedeDerivarDevolucion([devolucion({ estado: 'PENDIENTE_RECEPCION' })]),
+      ).toEqual({ motivo: 'RECEPCION_NO_CONFIRMADA', desdeId: null });
+    });
+  });
+});

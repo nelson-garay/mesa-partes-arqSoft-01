@@ -7,6 +7,7 @@ import {
   AreaDestinoIgualOrigenError,
   DatosInvalidosError,
   DerivacionCambioEstadoError,
+  MesaPartesNoDevuelveError,
   RecepcionNoConfirmadaError,
 } from '../../../shared/errores.js';
 import type { EstadoDerivacion } from './estado-derivacion.js';
@@ -150,6 +151,70 @@ export class Derivacion {
       cerradaPorDerivacionId: n.derivacionNuevaId,
     });
   }
+
+  /**
+   * El área de destino devuelve la derivación a quien se la envió (T138; FR-019 a FR-022, D3).
+   * Devuelve la original cerrada como DEVUELTA y la derivación inversa nueva, marcada como
+   * devolución, con el motivo y la misma finalidad. Ninguna de las dos modifica a `this`. Se
+   * puede devolver pendiente o recibida, y una devolución también se puede devolver (sin límite).
+   * Otra área: 403. Mesa de Partes no devuelve (D10): 409. Ya cerrada: 409 con el estado actual.
+   */
+  devolver(n: {
+    usuario: Responsable;
+    motivo: string;
+    derivacionNuevaId: string;
+    operacionId: string;
+    en: Date;
+  }): { cerrada: Derivacion; devolucion: Derivacion } {
+    if (n.usuario.areaId !== this.areaDestinoId) {
+      throw new AccesoDenegadoError(
+        'Solo el personal del área de destino devuelve la derivación.',
+        'NO_ES_AREA_DESTINO',
+      );
+    }
+    if (n.usuario.rol === 'OPERADOR_MESA_PARTES') throw new MesaPartesNoDevuelveError();
+    if (this.estado !== 'PENDIENTE_RECEPCION' && this.estado !== 'RECIBIDA') {
+      throw new DerivacionCambioEstadoError(this.estado);
+    }
+    const motivo = n.motivo.trim();
+    if (motivo.length < 1 || motivo.length > LARGO_MAXIMO_INDICACIONES) {
+      throw new DatosInvalidosError(
+        'motivo',
+        `Escriba el motivo de la devolución (de 1 a ${LARGO_MAXIMO_INDICACIONES} caracteres).`,
+      );
+    }
+    const cerrada = new Derivacion({
+      ...this,
+      estado: 'DEVUELTA',
+      cerradaEn: n.en,
+      cerradaPor: n.usuario.id,
+      cerradaPorDerivacionId: n.derivacionNuevaId,
+    });
+    const devolucion = new Derivacion({
+      id: n.derivacionNuevaId,
+      operacionId: n.operacionId,
+      expedienteId: this.expedienteId,
+      expedienteCodigo: this.expedienteCodigo,
+      areaOrigenId: this.areaDestinoId,
+      areaDestinoId: this.areaOrigenId,
+      areaSugeridaId: null,
+      responsableId: n.usuario.id,
+      responsableRol: n.usuario.rol,
+      creadaEn: n.en,
+      indicaciones: motivo,
+      finalidad: this.finalidad,
+      esDevolucion: true,
+      devuelveId: this.id,
+      derivaDesdeId: null,
+      estado: 'PENDIENTE_RECEPCION',
+      recibidaEn: null,
+      recibidaPor: null,
+      cerradaEn: null,
+      cerradaPor: null,
+      cerradaPorDerivacionId: null,
+    });
+    return { cerrada, devolucion };
+  }
 }
 
 export type DatosDerivacion = {
@@ -161,12 +226,15 @@ export type DatosDerivacion = {
 /**
  * Lo que la bandeja muestra por defecto (FR-010, research D7 y D8): las pendientes de recepción y
  * las de atención recibidas. Con FR-015 en false, las de conocimiento pendientes no cuentan como
- * pendientes. El repositorio aplica la misma regla en SQL.
+ * pendientes. En Mesa de Partes (`devolucionesRecibidas`), además, las devoluciones recibidas que
+ * aún no volvió a derivar, de cualquier finalidad. El repositorio aplica la misma regla en SQL.
  */
 export function pendienteEnBandeja(
-  d: Pick<Derivacion, 'estado' | 'finalidad'>,
+  d: Pick<Derivacion, 'estado' | 'finalidad'> & { esDevolucion?: boolean },
   conocimientoConfirma: boolean,
+  devolucionesRecibidas = false,
 ): boolean {
   if (d.estado === 'PENDIENTE_RECEPCION') return conocimientoConfirma || d.finalidad === 'ATENCION';
-  return d.estado === 'RECIBIDA' && d.finalidad === 'ATENCION';
+  if (d.estado !== 'RECIBIDA') return false;
+  return d.finalidad === 'ATENCION' || (devolucionesRecibidas && d.esDevolucion === true);
 }

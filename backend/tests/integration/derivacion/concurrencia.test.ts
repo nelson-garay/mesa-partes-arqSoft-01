@@ -2,6 +2,7 @@
 // ingreso, y desactivar un área compite con derivar hacia ella.
 // T092 — Dos confirmaciones de la misma derivación a la vez.
 // T113 — Dos derivaciones para atención a la vez desde la misma derivación recibida.
+// T134 — Devolver contra confirmar, dos devoluciones y desactivar el área de origen contra devolver.
 import request from 'supertest';
 import { CSRF } from '../soporte/aplicacion.js';
 import {
@@ -10,8 +11,10 @@ import {
   crearArea,
   derivar,
   derivarDesde,
+  devolver,
   sesionDe,
 } from '../soporte/personal.js';
+import { insertarDerivacion } from '../soporte/derivaciones.js';
 import { iniciarEscenario, type Escenario } from './soporte.js';
 
 let e: Escenario;
@@ -169,4 +172,123 @@ test('derivar desde el área y confirmar la recepción de la nueva a la vez no d
   ]);
   expect(recibida.status).toBe(200);
   expect(repetida.status).toBe(409);
+});
+
+// T134 — Confirmar la recepción y devolver la misma derivación a la vez (D2): se aplican una tras
+// otra. Si la devolución gana, la confirmación responde 409 con el estado actual; si gana la
+// confirmación, la devolución parte de RECIBIDA. Nunca quedan dos derivaciones inversas.
+test('confirmar y devolver a la vez: nunca queda un estado cruzado ni dos inversas', async () => {
+  const area = await crearArea(e.base);
+  const primera = await sesionDe(e.base, e.sistema.app, 'USUARIO_AREA', area);
+  const segunda = await sesionDe(e.base, e.sistema.app, 'USUARIO_AREA', area);
+  for (let intento = 0; intento < 5; intento += 1) {
+    const id = await e.ingreso();
+    const { derivacionId } = await e.derivarA(id, area);
+    const [confirmacion, devolucion] = await Promise.all([
+      confirmarRecepcion(primera, derivacionId),
+      devolver(segunda, derivacionId),
+    ]);
+    expect(devolucion.status).toBe(201);
+    expect([200, 409]).toContain(confirmacion.status);
+    if (confirmacion.status === 409) {
+      expect(confirmacion.body).toMatchObject({
+        codigo: 'DERIVACION_CAMBIO_ESTADO',
+        estadoActual: 'DEVUELTA',
+      });
+    }
+    const [original] = await e.filas(
+      'SELECT estado, recibida_por FROM derivacion.derivacion WHERE id = $1',
+      [derivacionId],
+    );
+    expect(original!.estado).toBe('DEVUELTA');
+    // Si la recepción se confirmó antes, quedó registrada; si no, no hay recepción ni evento.
+    expect(original!.recibida_por !== null).toBe(confirmacion.status === 200);
+    expect(
+      await e.filas(
+        `SELECT 1 FROM historial.evento WHERE accion = 'DERIVACION_RECIBIDA' AND entidad_id = $1`,
+        [id],
+      ),
+    ).toHaveLength(confirmacion.status === 200 ? 1 : 0);
+    expect(
+      await e.filas(
+        'SELECT 1 FROM derivacion.derivacion WHERE devuelve_id = $1 AND es_devolucion',
+        [derivacionId],
+      ),
+    ).toHaveLength(1);
+  }
+});
+
+test('dos devoluciones a la vez: una gana, la otra 409 con el estado actual y sin registros de más', async () => {
+  const area = await crearArea(e.base);
+  const primera = await sesionDe(e.base, e.sistema.app, 'USUARIO_AREA', area);
+  const segunda = await sesionDe(e.base, e.sistema.app, 'USUARIO_AREA', area);
+  for (let intento = 0; intento < 5; intento += 1) {
+    const id = await e.ingreso();
+    const { derivacionId } = await e.derivarA(id, area);
+    const respuestas = await Promise.all([
+      devolver(primera, derivacionId, 'Una.'),
+      devolver(segunda, derivacionId, 'Otra.'),
+    ]);
+    expect(respuestas.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(respuestas.find((r) => r.status === 409)!.body).toMatchObject({
+      codigo: 'DERIVACION_CAMBIO_ESTADO',
+      estadoActual: 'DEVUELTA',
+    });
+    expect(
+      await e.filas('SELECT 1 FROM derivacion.derivacion WHERE expediente_id = $1', [id]),
+    ).toHaveLength(2);
+    expect(
+      await e.filas(
+        `SELECT 1 FROM historial.evento WHERE accion = 'DERIVACION_DEVUELTA' AND entidad_id = $1`,
+        [id],
+      ),
+    ).toHaveLength(1);
+  }
+});
+
+// T134 — Desactivar el área de origen y devolver hacia ella a la vez (D16): una se impone, y nunca
+// queda una devolución pendiente hacia un área desactivada.
+test('desactivar el área de origen y devolver hacia ella: nunca queda una devolución pendiente hacia un área desactivada', async () => {
+  const admin = await sesionDe(e.base, e.sistema.app, 'ADMINISTRADOR_SISTEMA');
+  const destino = await crearArea(e.base);
+  const receptor = await sesionDe(e.base, e.sistema.app, 'USUARIO_AREA', destino);
+  for (let intento = 0; intento < 5; intento += 1) {
+    // Un área sin personal ni tipos que ya derivó todo lo suyo: se puede desactivar.
+    const origen = await crearArea(e.base);
+    const id = await e.ingreso();
+    const [expediente] = await e.filas('SELECT codigo FROM recepcion.expediente WHERE id = $1', [
+      id,
+    ]);
+    const derivacionId = await insertarDerivacion(e.base.superusuario, {
+      expediente_id: id,
+      expediente_codigo: expediente!.codigo,
+      area_origen_id: origen,
+      area_destino_id: destino,
+    });
+    const [devolucion, desactivacion] = await Promise.all([
+      devolver(receptor, derivacionId),
+      conSesion(
+        admin,
+        request(e.sistema.app)
+          .put(`/api/v1/areas/${origen}/estado`)
+          .set(CSRF)
+          .set('If-Match', '"1"'),
+      ).send({ estado: 'DESACTIVADA' }),
+    ]);
+    // Exactamente una de las dos se impone.
+    expect([
+      [201, 409],
+      [409, 200],
+    ]).toContainEqual([devolucion.status, desactivacion.status]);
+    if (devolucion.status === 409) expect(devolucion.body.codigo).toBe('AREA_INACTIVA');
+    if (desactivacion.status === 409) expect(desactivacion.body.codigo).toBe('AREA_EN_USO');
+    const [fila] = await e.filas(
+      `SELECT a.estado,
+              (SELECT count(*)::int FROM derivacion.derivacion d
+                WHERE d.area_destino_id = a.id AND d.estado = 'PENDIENTE_RECEPCION') AS pendientes
+         FROM administracion.area a WHERE a.id = $1`,
+      [origen],
+    );
+    expect(fila!.estado === 'DESACTIVADA' && (fila!.pendientes as number) > 0).toBe(false);
+  }
 });

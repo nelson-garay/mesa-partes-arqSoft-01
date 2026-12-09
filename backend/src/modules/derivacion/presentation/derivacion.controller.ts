@@ -1,7 +1,7 @@
 /**
- * DerivacionController (T073, T102, T124): preparación, derivar (con Idempotency-Key), subida del
- * documento y, desde la historia 2, la bandeja del área, la recepción, el expediente visto desde
- * el área y las descargas. Las rutas pasan antes por la autenticación y por `requerirRol`.
+ * DerivacionController (T073, T102, T124, T143): preparación, derivar y devolver (con Idempotency-Key),
+ * subida del documento y, desde la historia 2, la bandeja del área, la recepción, el expediente
+ * visto desde el área y las descargas. Las rutas pasan antes por la autenticación y por `requerirRol`.
  */
 import type { Request, Response } from 'express';
 import { NoAutenticadoError } from '../../../shared/errores.js';
@@ -20,6 +20,7 @@ import type {
   ExpedienteVistoPorArea,
 } from '../application/consultar-expediente-area.use-case.js';
 import type { ConsultarRecorridoUseCase } from '../application/consultar-recorrido.use-case.js';
+import type { DevolverDerivacionUseCase } from '../application/devolver-derivacion.use-case.js';
 import type { DescargarDocumentoAreaUseCase } from '../application/descargar-documento-area.use-case.js';
 import type { DescargarDocumentoDerivacionUseCase } from '../application/descargar-documento-derivacion.use-case.js';
 import type { DerivacionVista } from '../application/derivar-expediente.command.js';
@@ -29,6 +30,7 @@ import type { SubirDocumentoDerivacionUseCase } from '../application/subir-docum
 import type { ArchivoDescargado } from '../domain/consulta-expedientes.port.js';
 import type {
   DerivarEntrada,
+  DevolverEntrada,
   FiltrosBandejaAreaEntrada,
   FiltrosEnviadosEntrada,
 } from './derivacion.schema.js';
@@ -143,6 +145,7 @@ export class DerivacionController {
       subirDocumento: SubirDocumentoDerivacionUseCase;
       bandeja: ConsultarBandejaUseCase;
       confirmarRecepcion: ConfirmarRecepcionUseCase;
+      devolver: DevolverDerivacionUseCase;
       consultarDerivacion: ConsultarDerivacionUseCase;
       consultarExpediente: ConsultarExpedienteAreaUseCase;
       enviados: ConsultarEnviadosUseCase;
@@ -248,6 +251,20 @@ export class DerivacionController {
       usuario: usuarioDe(req),
     });
     res.status(200).json(aJson(d));
+  };
+
+  devolver = async (req: Request, res: Response): Promise<void> => {
+    const r = await this.d.devolver.ejecutar({
+      derivacionId: derivacionDe(res),
+      usuario: usuarioDe(req),
+      claveIdempotencia: res.locals.claveIdempotencia as string,
+      motivo: (req.body as DevolverEntrada).motivo,
+    });
+    res.status(r.repetida ? 200 : 201).json({
+      operacionId: r.operacionId,
+      derivaciones: r.derivaciones.map(aJson),
+      cerrada: aJson(r.cerrada),
+    });
   };
 
   expediente = async (req: Request, res: Response): Promise<void> => {

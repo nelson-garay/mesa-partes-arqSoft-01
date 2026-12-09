@@ -1,6 +1,6 @@
 /**
- * PrepararDerivacionUseCase (T069, T120; FR-001 a FR-003, historias 1 y 3): lo que necesita el
- * diálogo de derivar. Para Mesa de Partes es el ingreso; para un área, la derivación suya desde la
+ * PrepararDerivacionUseCase (T069, T120, T141; FR-001 a FR-003, historias 1, 3 y 4): lo que necesita el
+ * diálogo de derivar. Para Mesa de Partes es el ingreso, o la devolución recibida si el expediente ya se derivó; para un área, la derivación suya desde la
  * que se deriva (`desdeDerivacionId`) o el motivo por el que no puede. Solo lee: no registra eventos ni cambia nada. `personalActivo` alimenta el aviso de área
  * sin personal (propuesta, pendiente de validación).
  */
@@ -10,7 +10,7 @@ import type { ConsultaExpedientes } from '../domain/consulta-expedientes.port.js
 import type { ConsultaPersonal } from '../domain/consulta-personal.port.js';
 import type { RepositorioDerivaciones } from '../domain/derivacion.repository.js';
 import { FINALIDADES } from '../domain/finalidad.js';
-import type { PoliticaDerivacion } from '../domain/politica-derivacion.js';
+import type { MotivoNoPuedeDerivar, PoliticaDerivacion } from '../domain/politica-derivacion.js';
 import type { ResumenExpediente } from '../domain/resumen-expediente.js';
 
 export class PrepararDerivacionUseCase {
@@ -31,12 +31,7 @@ export class PrepararDerivacionUseCase {
     }
     // El operador prepara el ingreso; cualquier otro rol, la derivación desde su área.
     const delIngreso = usuario.rol === 'OPERADOR_MESA_PARTES';
-    const { motivo, desdeId } = delIngreso
-      ? { motivo: this.deps.politica.motivoNoPuedeDerivar(usuario, e), desdeId: null }
-      : this.deps.politica.motivoNoPuedeDerivarDesdeArea(
-          usuario,
-          await this.deps.repositorio.vigentesDeArea(e.id, usuario.areaId),
-        );
+    const { motivo, desdeId } = await this.motivo(e, usuario, delIngreso);
     const activas = (await this.deps.areas.listarActivas()).filter((a) => a.id !== usuario.areaId);
     const personal = await this.deps.personal.activosPorArea(activas.map((a) => a.id));
     return {
@@ -53,6 +48,22 @@ export class PrepararDerivacionUseCase {
       finalidadesPermitidas: [...FINALIDADES],
       areasActivas: activas.map((a) => ({ ...a, personalActivo: personal.get(a.id) ?? 0 })),
     };
+  }
+
+  private async motivo(
+    e: ResumenExpediente,
+    usuario: { rol: string; areaId: string },
+    delIngreso: boolean,
+  ): Promise<{ motivo: MotivoNoPuedeDerivar | null; desdeId: string | null }> {
+    const { politica, repositorio } = this.deps;
+    // Un ingreso ya derivado solo se vuelve a derivar desde una devolución recibida (H4-E3).
+    if (delIngreso && !e.derivadoEn) {
+      return { motivo: politica.motivoNoPuedeDerivar(usuario, e), desdeId: null };
+    }
+    const vigentes = await repositorio.vigentesDeArea(e.id, usuario.areaId);
+    return delIngreso
+      ? politica.motivoNoPuedeDerivarDevolucion(vigentes)
+      : politica.motivoNoPuedeDerivarDesdeArea(usuario, vigentes);
   }
 
   private async sugerencia(e: ResumenExpediente) {

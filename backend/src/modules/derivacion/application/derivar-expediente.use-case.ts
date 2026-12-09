@@ -1,10 +1,11 @@
 /**
- * DerivarExpedienteUseCase (T071, T119; historias 1 y 3). Una sola unidad de trabajo (research D3):
- * bloquea el expediente, valida, y
+ * DerivarExpedienteUseCase (T071, T119, T141; historias 1, 3 y 4). Una sola unidad de trabajo
+ * (research D3): bloquea el expediente, valida, y
  * - en el ingreso, marca el ingreso como revisado (FR-032), crea la derivación y lo marca como
  *   derivado;
  * - desde un área, crea la derivación y cierra la propia como DERIVADA con una actualización
- *   condicional (FR-018, research D2).
+ *   condicional (FR-018, research D2). Mesa de Partes hace lo mismo con una devolución recibida y
+ *   la cierra con cualquier finalidad (historia 4).
  * Incorpora el documento y registra los eventos. Si algo falla no queda nada, tampoco el enlace
  * del documento.
  */
@@ -88,7 +89,9 @@ export class DerivarExpedienteUseCase {
       if (!desde || desde.expedienteId !== expediente.id) throw sinPermisoDerivar();
       politica.exigirDerivarDesdeArea(c.usuario, desde, idsDestino);
       const situacion = new SituacionExpediente(await repositorio.deExpediente(expediente.id));
-      const cierraId = c.destinos.some((d) => politica.cierraAlDerivar(desde!, d.finalidad))
+      const cierraId = c.destinos.some((d) =>
+        politica.cierraAlDerivar(desde!, d.finalidad, c.usuario.rol),
+      )
         ? desde.id
         : null;
       for (const destino of c.destinos) {
@@ -198,7 +201,9 @@ export class DerivarExpedienteUseCase {
     en: Date,
   ): Promise<Derivacion | null> {
     const { politica, repositorio } = this.deps;
-    const nueva = derivaciones.find((d) => politica.cierraAlDerivar(desde, d.finalidad));
+    const nueva = derivaciones.find((d) =>
+      politica.cierraAlDerivar(desde, d.finalidad, c.usuario.rol),
+    );
     if (!nueva) return null;
     const cerrada = desde.cerrarPorDerivacion({
       areaId: c.usuario.areaId,

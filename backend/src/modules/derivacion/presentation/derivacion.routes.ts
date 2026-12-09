@@ -9,6 +9,7 @@ import { validar } from '../../../shared/http/validacion.middleware.js';
 import type { DerivacionController } from './derivacion.controller.js';
 import {
   esquemaDerivar,
+  esquemaDevolver,
   esquemaFiltrosBandejaArea,
   esquemaFiltrosEnviados,
   esquemaParametrosDerivacion,
@@ -67,6 +68,14 @@ export function crearRutasDerivacion(deps: {
     personal,
     validar({ params: esquemaParametrosDerivacion }),
     c.confirmarRecepcion,
+  );
+  // Historia 4 (T143): devolver con motivo.
+  router.post(
+    '/derivacion/derivaciones/:derivacionId/devolucion',
+    personal,
+    exigirIdempotencyKey,
+    validar({ params: esquemaParametrosDerivacion, body: esquemaDevolver }),
+    c.devolver,
   );
   router.get(
     '/derivacion/expedientes/:expedienteId/recorrido',
