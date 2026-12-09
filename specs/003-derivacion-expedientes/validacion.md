@@ -1,0 +1,159 @@
+# Validación final de la funcionalidad 003 (T162, T163)
+
+**Fecha**: 2026-12-09 · **Estado global**: **EN CURSO.** Están en verde las comprobaciones que se
+ejecutan sin Docker (tipos, lint, formato, dependencias, unitarias y componentes) y el k6 de
+SC-008 en el entorno de desarrollo. **No se han recibido** los resultados de las pruebas de
+integración, de contrato ni E2E de la 003, ni el recorrido manual de los 25 escenarios, ni SC-001
+ni SC-002. Todo eso figura como **PENDIENTE** con su motivo. No se da por validada la
+funcionalidad hasta cerrarlo.
+
+> Cómo leer este documento. "Cobertura" sale de **leer el código de las pruebas** y contrastarlo
+> con la spec; no de haberlas ejecutado. Una prueba de integración, de contrato o E2E que no ha
+> corrido no demuestra nada todavía: por eso, aunque la prueba exista, la columna de resultado
+> dice **sin ejecutar** hasta que el desarrollador entregue la corrida (T165). Abreviaturas: unit.
+> (unitaria), int. (integración), cont. (contrato), comp. (componentes del frontend), e2e.
+
+## Suites
+
+| Suite | Resultado | Cuándo / quién |
+|---|---|---|
+| Backend: `lint` | Sin errores | 2026-12-09, local (Claude) |
+| Backend: `prettier --check` | Todo con el formato del proyecto | 2026-12-09, local (Claude) |
+| Backend: `typecheck` | Sin errores | 2026-12-09, local (Claude) |
+| Backend: `depcruise` | Sin violaciones (264 módulos, 1096 dependencias); incluye `sin-ciclos` y `modulos-por-index` | 2026-12-09, local (Claude) |
+| Backend: unitarias | **614/614** (47 archivos) | 2026-12-09, local (Claude) |
+| Frontend: `lint`, `prettier --check` y `typecheck` | Sin errores | 2026-12-09, local (Claude) |
+| Frontend: componentes | **153/153** (13 archivos) | 2026-12-09, local (Claude) |
+| E2E: `prettier --check` y `typecheck` (sin `lint`, que `e2e/` no tiene) | Sin errores | 2026-12-09, local (Claude) |
+| Backend: integración (PostgreSQL, Redis y Mailpit reales) | **Sin ejecutar** por Claude (necesita Docker). **Resultado no recibido**: **PENDIENTE** (T165) | — |
+| Backend: contrato (contra `openapi.yaml`) | **Sin ejecutar**; resultado no recibido: **PENDIENTE** (T165) | — |
+| End-to-end (Playwright, 001, 002 y 003) | **Sin ejecutar**; resultado no recibido: **PENDIENTE** (T165). Revisar también la CI | — |
+| Rendimiento (k6), SC-008 de la 003 | **Cumplido en el entorno de desarrollo, preliminar** (ver [resultados-rendimiento.md](resultados-rendimiento.md)). **PENDIENTE** repetir en el servidor del instituto | medido por el desarrollador; registrado el 2026-12-09 |
+| Rendimiento (k6) de la 001 y la 002 con el flujo nuevo | **PENDIENTE** de repetir (T166): la 003 cambió rutas de la 002 | — |
+| `npm audit` | Frontend: 0. E2E: 0. Backend: 2 moderadas (`minimatch`, ver más abajo), **0 altas**, también con `--omit=dev --audit-level=high`, el umbral de la CI | 2026-12-09, local (Claude) |
+| `gitleaks` | No ejecutado en esta pasada | — |
+| CI en verde con la 003 | **PENDIENTE** de comprobar | — |
+| Seguridad | Revisión con puntos pendientes: [checklists/seguridad.md](checklists/seguridad.md) | 2026-12-09 |
+
+**`npm audit` del backend.** Las dos moderadas son `minimatch` (aviso GHSA-c859-jr93-m5j4) y,
+detrás de él, `glob` (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g). El informe
+completo las alcanza por herramientas de pruebas (`jest`, `testcontainers`) y por la herramienta
+de migraciones; con `--omit=dev` queda solo `minimatch`. Ninguna es de la 003 ni una dependencia
+nueva de esta funcionalidad. El arreglo propuesto por `npm` (`audit fix --force`) cambia
+`testcontainers` a una versión anterior con ruptura: **no se aplicó**; se anota para decidir.
+
+## Requisitos funcionales (FR) y resultados medibles (SC)
+
+Estado: **Cubierto** (hay prueba que ejercita la regla), **Parcial** (se ejercita una parte o solo
+por el diseño), **Pendiente** (depende del instituto, de otra funcionalidad o de una medición
+manual). En todos los casos con prueba de integración, contrato o E2E la corrida está **sin
+ejecutar** (T165).
+
+| FR | Estado | Pruebas que lo cubren | Pendiente |
+|---|---|---|---|
+| FR-001 (quién deriva) | Cubierto | int. `derivar-area`: "H3-E3: quien no recibió el expediente, incluida Dirección, no deriva y queda registrado", "Dirección confirma lo que recibió y puede derivarlo a su vez"; `acceso`: "el administrador del sistema recibe 403 (QS-24)"; unit. `politica-derivacion`, `derivar-expediente.use-case` | — |
+| FR-002 (área sugerida) | Cubierto | int. `derivar-ingreso`: "la preparación sugiere el área congelada y avisa que falta revisar"; unit. `preparar-derivacion.use-case`; e2e `derivacion-ingreso` | — |
+| FR-003 (sin sugerencia fuera del catálogo) | Cubierto | e2e `derivacion-ingreso`: "fuera del catálogo no hay sugerencia (H1-E4)"; comp. `derivar.test.tsx` | — |
+| FR-004 (datos de cada derivación) | Cubierto | int. `derivar-ingreso`: "registra todos los datos…"; `migracion` (indicaciones de 1 a 2000, finalidad, estados, coherencias); unit. `derivacion`, `dominio-base` | — |
+| FR-005 (documento de la derivación) | Cubierto | int. `documento-derivacion` (solo lectura, huella, ligado a la operación, atomicidad, adjunto ajeno 409); cont. `POST /derivacion/adjuntos`; unit. `derivar-expediente.use-case` | — |
+| FR-006 (inmutabilidad) | Cubierto | int. `migracion`: "la aplicación no cambia ninguna columna fuera de las de estado, ni borra", "tampoco el dueño: los disparadores lo impiden"; unit. `derivacion` (las operaciones devuelven instancias nuevas) | Comprobación manual del quickstart §3 (PENDIENTE) |
+| FR-007 (destino activo y distinto) | Cubierto | int. `derivar-ingreso`: "un área desactivada no se sugiere ni se acepta", "no se deriva al área de origen"; `derivar-area`: "H3-E4 y H3-E5"; `migracion`: "el destino es distinto del origen"; `concurrencia`: "desactivar un área y derivar hacia ella" | — |
+| FR-008 (no altera lo presentado) | Parcial | Disparadores de la tabla de derivaciones y marca `derivado_en` fijada una vez (int. `migracion`, `derivar-ingreso`: "después ya no se puede derivar como ingreso"); la 002 no recibe ninguna ruta de modificación | No se identificó una prueba que compare los datos del expediente antes y después de derivar. Se propone añadirla (ver el informe de análisis, hallazgo de severidad Baja) |
+| FR-009 (bandeja por área) | Cubierto | int. `bandeja`: "cada área ve solo lo suyo, en orden y con su etiqueta", "las consultas de la bandeja usan los índices de D7"; comp. `bandeja-area.test.tsx`; e2e `derivacion-bandeja` | — |
+| FR-010 (vista por defecto: lo pendiente) | Cubierto | int. `bandeja`: "…la vista por defecto es lo pendiente", "filtros por estado, finalidad y fecha…"; `devolucion`: "FR-010: una devolución recibida de conocimiento sigue en la bandeja…" | — |
+| FR-011 (confirmar la recepción) | Cubierto | int. `acceso`: "confirmar la recepción guarda quién y cuándo, con su evento"; `concurrencia`: "dos confirmaciones simultáneas"; e2e `derivacion-bandeja` (QS-9 a QS-11); unit. `recepcion-y-bandeja.use-cases` | — |
+| FR-012 (Mesa de Partes: por derivar y devoluciones) | Cubierto | comp. `bandeja.test.tsx` ("Por derivar"); e2e `derivacion-ingreso`; int. `devolucion`: "H4-E3 y D6: Mesa de Partes ve la devolución…" | — |
+| FR-013 (atención entra al flujo de atender) | Parcial | int. `acceso`: "abrir y descargar con una derivación vigente queda auditado con origen DERIVACION"; unit. `consulta-acceso` | "Atender y responder" es la 005; aquí solo se comprueba que atención y conocimiento se distinguen |
+| FR-014 (conocimiento se registra y se muestra) | Cubierto | int. `derivar-area`: "H3-E6: derivar solo para conocimiento no cierra la derivación del área"; `voucher`; unit. `politica-derivacion` | — |
+| FR-015 (conocimiento confirma) | **Pendiente (instituto)** | Se implementa el valor inicial `true`: unit. `politica-derivacion`, `consulta-acceso` | Ver [003-pendientes-instituto.md](../../docs/05-evidencias/reportes/003-pendientes-instituto.md) |
+| FR-016 (conocimiento deriva) | **Pendiente (instituto)** | Valor inicial `false`: unit. `politica-derivacion`; int. `derivar-area` | Ídem |
+| FR-017 (varias áreas de atención) | **Pendiente (instituto)** y **no implementado** (US5) | Solo el valor inicial `false`: unit. `politica-derivacion` (más de un destino se rechaza siempre) | Ídem; las rutas de derivación múltiple no existen todavía |
+| FR-018 (derivar desde un área cierra la propia) | Cubierto | int. `derivar-area`: "H3-E1: deriva a otra área para atención en una sola operación y la propia queda DERIVADA"; `atomicidad`; `concurrencia` (3 casos) | — |
+| FR-019 (devolver) | Cubierto | int. `devolucion` (H4-E3, H4-E6, "otra área no devuelve", "una derivación ya devuelta o derivada responde 409"); unit. `devolver-derivacion.use-case` | — |
+| FR-020 (motivo obligatorio) | Cubierto | int. `devolucion`: "H4-E2: sin motivo, o con uno en blanco, no se acepta y no queda nada"; cont. historia 4 | — |
+| FR-021 (una sola operación) | Cubierto | int. `atomicidad`: "un fallo del historial al devolver no deja cierre, derivación nueva ni operación"; `concurrencia`: "confirmar y devolver a la vez", "dos devoluciones a la vez" | — |
+| FR-022 (sin límite de devoluciones) | Cubierto | int. `devolucion`: "H4-E4: no hay límite de devoluciones y el historial las conserva todas" | — |
+| FR-023 (comunicación a varias áreas) | **No implementado (US5)** | — | T147 a T153 |
+| FR-024 (qué es un documento de comunicación) | **No implementado (US5)** y pendiente del instituto | La variable `DERIVACION_CLASES_COMUNICACION` se lee pero nada la usa todavía | T147 a T153; instituto |
+| FR-025 (firma digital sin cambiar el modelo) | Parcial | El puerto `solicitud-firma.port.ts` está declarado en el dominio; la derivación no guarda nada que impida añadir la firma | Se implementa en la 006; no hay prueba hasta entonces |
+| FR-026 (acceso por derivación vigente) | Cubierto | int. `acceso`: "otra área no ve, no confirma ni descarga, y cada intento queda registrado"; `consulta-acceso`; `derivar-area`: "H3-E7"; `enviados-recorrido`: "FR-026: un área sin derivación vigente recibe solo su actuación"; `voucher`; e2e `derivacion-acceso` | — |
+| FR-027 (recorrido) | Cubierto | int. `enviados-recorrido`: "FR-027: Mesa de Partes y las áreas vigentes ven el recorrido completo, con cada actor"; comp. `detalle-derivacion.test.tsx` | — |
+| FR-028 (evento por cada actuación) | Cubierto | int. `acceso`, `derivar-ingreso`, `derivar-area`, `devolucion`, `atomicidad` (el evento y el dato van juntos o no van) | — |
+| FR-029 (una observación no modifica derivaciones) | Parcial | Los disparadores impiden cualquier cambio fuera del estado (int. `migracion`: "tampoco el dueño…") | La observación es la 004; la presentación de "observado" queda pendiente de ella |
+| FR-030 (exigir documentos completos) | **Pendiente (instituto)** | Con `true` el backend no arranca: unit. `shared/config-derivacion.test.ts` (en verde) | Ver pendientes del instituto |
+| FR-031 (enviados) | Cubierto | int. `enviados-recorrido`: "H3-E8…", "enviados va de la más reciente a la más antigua…"; comp. `enviados.test.tsx` | — |
+| FR-032 (derivar un ingreso lo marca revisado) | Cubierto | int. `derivar-ingreso`: "registra todos los datos, revisa, marca derivado y deja los dos eventos" | — |
+| FR-033 (verificación periódica incluye los documentos de la derivación) | Cubierto | int. `recepcion/verificar-documentos-derivacion`, `recepcion/limpiar-temporales`; `acceso`: "un documento alterado responde 500 DOCUMENTO_ALTERADO sin entregar nada" | — |
+
+| SC | Estado | Cómo se comprueba | Pendiente |
+|---|---|---|---|
+| SC-001 (30 s por derivación) | **PENDIENTE (manual)** | 10 derivaciones cronometradas (T167) | Medición del desarrollador |
+| SC-002 (90 % al primer intento) | **PENDIENTE (manual)** | Prueba con personal de nivel básico (T167) | Participantes y resultados |
+| SC-003 (saber dónde está y quién actuó) | Cubierto | int. `enviados-recorrido`; e2e `derivacion-acceso` | Corrida sin ejecutar |
+| SC-004 (constancia de recepción) | Cubierto | int. `acceso`: "confirmar la recepción guarda quién y cuándo"; `migracion`: "coherencia entre el estado y las columnas de recepción y cierre" | Corrida sin ejecutar |
+| SC-005 (evento por derivación, recepción y devolución) | Cubierto | int. `atomicidad`, `derivar-area`, `devolucion`; quickstart §3 | Corrida sin ejecutar; consulta manual de §3 |
+| SC-006 (0 accesos indebidos) | Cubierto | int. `acceso`, `voucher`, `consulta-acceso`; e2e `derivacion-acceso` | Corrida sin ejecutar |
+| SC-007 (0 duplicados o contradicciones) | Cubierto | int. `concurrencia` (8 casos), `derivar-ingreso`/`devolucion` (idempotencia) | Corrida sin ejecutar |
+| SC-008 (30 usuarios, p95 ≤ 2 s, sin errores) | **Cumplido, preliminar** | k6 `perf/derivacion.k6.js`: p95 de las cuatro operaciones juntas 138 ms; 0 errores de 31 206 peticiones | **PENDIENTE** repetir en el servidor del instituto |
+
+## Los 25 escenarios del quickstart (T163)
+
+La columna "Comprobación manual" está **sin recorrer** en todos: el recorrido de punta a punta
+(T165) lo hace el desarrollador con Docker. Las pruebas citadas **no se han ejecutado** todavía.
+
+| # | Escenario | Cobertura | Prueba automática | Comprobación manual |
+|---|---|---|---|---|
+| 1 | Bandeja de Recepción "Por derivar" | Completa | comp. `bandeja.test.tsx`; e2e `derivacion-ingreso` | **PENDIENTE** |
+| 2 | Preselección del área y aviso de revisado | Completa | int. `derivar-ingreso`: "la preparación sugiere el área congelada…"; e2e `derivacion-ingreso` | **PENDIENTE** |
+| 3 | Derivar E1 y sus eventos (cronometrar) | Completa | int. `derivar-ingreso`: "registra todos los datos, revisa, marca derivado y deja los dos eventos"; e2e `derivacion-ingreso` | **PENDIENTE** (cronometrado: SC-001) |
+| 4 | Fuera del catálogo: sin sugerencia | Completa | e2e `derivacion-ingreso`: "fuera del catálogo…(H1-E4)"; comp. `derivar.test.tsx` | **PENDIENTE** |
+| 5 | Cambiar el área sugerida | Completa | int. `derivar-ingreso` (se guarda `areaSugeridaId` y `areaDestinoId`); unit. `derivar-expediente.use-case` | **PENDIENTE** |
+| 6 | Sin indicaciones o sin finalidad: 400 | Completa | cont. `POST …/derivaciones`: "400, 403, 409 y 428"; int. `migracion`: "indicaciones de 1 a 2000…"; comp. `derivar.test.tsx` | **PENDIENTE** |
+| 7 | Doble derivación: 409 `EXPEDIENTE_YA_DERIVADO` | Completa | int. `concurrencia`: "dos operadores a la vez sobre el mismo ingreso"; `derivar-ingreso`: "después ya no se puede derivar como ingreso" | **PENDIENTE** (dos pestañas) |
+| 8 | "Área sin personal": aviso y deja derivar | Parcial | comp. `derivar.test.tsx` (aviso); int. `concurrencia` y `derivar-ingreso` (el área activa se acepta). La regla es una **propuesta** pendiente del instituto | **PENDIENTE** |
+| 9 | Bandeja de Secretaría: etiqueta y exclusión de otra área | Completa | int. `bandeja`; e2e `derivacion-bandeja` (QS-9 a QS-11 y "otra área no lo ve") | **PENDIENTE** |
+| 10 | Abrir y descargar: eventos con `origen: DERIVACION` | Completa | int. `acceso`: "abrir y descargar con una derivación vigente queda auditado…" | **PENDIENTE** |
+| 11 | Confirmar la recepción y la carrera de dos personas | Completa | int. `acceso`; `concurrencia`: "dos confirmaciones simultáneas"; e2e `derivacion-bandeja` | **PENDIENTE** |
+| 12 | Derivar desde el área a Dirección en una operación | Completa | int. `derivar-area`: "H3-E1…"; `atomicidad`; `concurrencia` | **PENDIENTE** |
+| 13 | Quien derivó pierde los documentos; "Enviados" | Completa | int. `derivar-area`: "H3-E7…"; `enviados-recorrido`: "H3-E8…"; e2e `derivacion-acceso`: "un área que ya derivó recibe 403 y ve solo el registro de su actuación (QS-13)" | **PENDIENTE** |
+| 14 | Dirección no deriva lo que no recibió | Completa | int. `derivar-area`: "H3-E3…" | **PENDIENTE** |
+| 15 | Confirmar y devolver con motivo; el área anterior recupera el acceso | Completa | int. `devolucion`: "H4-E6…"; e2e `derivacion-devolucion` (QS-15 a QS-19) | **PENDIENTE** |
+| 16 | Devolver sin motivo: 400 | Completa | int. `devolucion`: "H4-E2…" | **PENDIENTE** |
+| 17 | Devoluciones sin límite | Completa | int. `devolucion`: "H4-E4…" | **PENDIENTE** |
+| 18 | Devolver sin confirmar; Mesa de Partes confirma, descarga y vuelve a derivar | Completa | int. `devolucion`: "H4-E3 y D6…"; unit. `devolver-derivacion.use-case`; e2e `derivacion-devolucion` | **PENDIENTE** |
+| 19 | Mesa de Partes no devuelve: 409 `MESA_PARTES_NO_DEVUELVE` | Completa | int. `devolucion`: "D10: Mesa de Partes no devuelve…"; e2e `derivacion-devolucion` | **PENDIENTE** |
+| 20 | Derivar un oficio a tres áreas con un PDF | **No implementado (US5)** | — | **PENDIENTE** hasta implementar T147 a T153 |
+| 21 | Varios destinos: 409 `DERIVACION_MULTIPLE_NO_PERMITIDA` / `ATENCION_YA_VIGENTE` | **Parcial (la historia 5 no está implementada)** | La primera mitad (varios destinos en un expediente que no admite derivación múltiple) ya responde 409 `DERIVACION_MULTIPLE_NO_PERMITIDA`, **porque hoy cualquier operación con más de un destino se rechaza**: unit. `politica-derivacion`: "más de un destino se rechaza siempre" y `derivar-expediente.use-case`: "varios destinos todavía no se admiten" (en verde). La segunda mitad (dos destinos para atención en un oficio, `ATENCION_YA_VIGENTE`, y el cambio con `DERIVACION_ATENCION_SIMULTANEA=true`) no se puede ejercer sin la historia 5 | **PENDIENTE** (primera mitad) y hasta implementar T147 a T153 (segunda) |
+| 22 | Mesa de Partes sobre un expediente derivado: sin descarga | Completa | e2e `derivacion-acceso`: "tras derivar ve datos y lista, y no puede descargar (QS-22)"; int. de la 002 afectada (`recepcion/bandeja-virtual`) | **PENDIENTE** |
+| 23 | Desactivar un área con y sin derivaciones | Parcial | int. `concurrencia`: "desactivar un área y derivar hacia ella…", "desactivar el área de origen y devolver hacia ella…"; `devolucion`: "D16: no se devuelve a un área desactivada"; `administracion/areas`. El alcance de D16 (qué impide desactivar) está pendiente del instituto | **PENDIENTE** (a, b y c del quickstart) |
+| 24 | Administrador: 403 + `ACCESO_DENEGADO` | Completa | int. `acceso`: "el administrador del sistema recibe 403 en las rutas del área (FR-001, QS-24)" | **PENDIENTE** |
+| 25 | Voucher solo para atención | Completa | int. `voucher` (3 pruebas); k6 con la etiqueta `esperado:403` (1349 respuestas 403 esperadas, sin contar como error) | **PENDIENTE** |
+
+### Escenarios sin cobertura
+
+- **20, y la segunda mitad del 21**: la historia 5 (derivación múltiple, T147 a T153) está **sin implementar** y es
+  recortable (nota de las tareas). Se anota aquí como pide T163. No hay prueba ni código.
+  Dependen además de FR-017 y FR-024, pendientes del instituto.
+
+## Regresión de la 002 (quickstart §4)
+
+Los 23 escenarios de la guía de la 002 se repiten sin cambios, con dos salvedades: el 14
+(descargar desde la bandeja) vale solo para expedientes **no derivados**; con uno derivado se
+aplica el escenario 22 de esta guía; el 15 sigue valiendo.
+
+| Aspecto | Resultado |
+|---|---|
+| Pruebas de la 002 afectadas por la 003 (`bandeja-virtual`, `registro-presencial`, contrato de la 002 con sus cambios) | Existen y se adaptaron en las historias anteriores. **Sin ejecutar** en integración y contrato (T165) |
+| Verificación periódica con los documentos de la derivación (FR-033) | int. `recepcion/verificar-documentos-derivacion`; **sin ejecutar** |
+| Unitarias de la 002 | Dentro de las 614 unitarias del backend: en verde |
+| Frontend de la 002 | Dentro de las 153 pruebas de componentes: en verde |
+| Recorrido manual de los 23 escenarios de la 002 | **PENDIENTE** (T165) |
+
+## Lo que queda pendiente de esta validación
+
+- [ ] **T165** Integración, contrato y E2E con Docker (o revisar la CI) y el recorrido de los 25
+      escenarios. Entregar los resultados para completar las tablas de arriba.
+- [ ] **T166** k6 de la 003 y de la 002 en el servidor del instituto, y hardware del equipo.
+- [ ] **T167** SC-001 (10 derivaciones cronometradas) y SC-002 (prueba con personal básico).
+- [ ] Decisión sobre el arreglo de `npm audit` del backend (2 moderadas).
+- [ ] Implementar la historia 5 o dejarla fuera con aprobación (escenarios 20 y 21, FR-023, FR-024).

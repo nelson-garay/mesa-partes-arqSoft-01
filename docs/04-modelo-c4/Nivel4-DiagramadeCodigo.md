@@ -40,22 +40,27 @@ Mostrar **cómo está organizado el código** de un componente del nivel 3: sus 
 | Clase | Tipo | Capa | Responsabilidad |
 |---|---|---|---|
 | `DerivacionController` | Controlador | Presentación | Recibe `POST /api/v1/derivacion/expedientes/{expedienteId}/derivaciones` (y las demás rutas `/derivacion/*`) y responde |
-| `DerivarExpedienteUseCase` | Caso de uso | Aplicación | Bloquea el expediente, consulta el expediente y las áreas, aplica la política, crea una derivación por destino, cierra la del área si corresponde y registra en el historial, todo en una transacción |
+| `DerivarExpedienteUseCase` | Caso de uso | Aplicación | Bloquea el expediente, consulta el expediente y las áreas, aplica la política, crea una derivación por destino (hoy un solo destino: la derivación múltiple es la historia 5, pendiente), cierra la del área si corresponde y registra en el historial, todo en una transacción |
 | `DevolverDerivacionUseCase` · `ConfirmarRecepcionUseCase` | Caso de uso | Aplicación | Devolver (cerrar la original y crear la inversa) y confirmar la recepción, con `UPDATE` condicional |
 | `DerivarExpedienteCommand` | DTO | Aplicación | Datos de entrada del caso de uso |
 | `Derivacion` | Entidad | Dominio | Valida RN-01 a RN-13 que le corresponden y controla las transiciones de estado |
 | `EstadoDerivacion` | Enumeración | Dominio | PENDIENTE_RECEPCION, RECIBIDA, DEVUELTA, DERIVADA (nombres visibles **[PENDIENTE]**) |
 | `Finalidad` | Enumeración | Dominio | ATENCION, CONOCIMIENTO |
 | `PoliticaDerivacion` | Servicio de dominio | Dominio | Quién deriva, cuántos destinos y si ya hay una atención vigente, con las reglas configurables FR-015 a FR-017 y FR-024 |
-| `ResumenExpediente` | DTO | Dominio | Datos del expediente que entrega Recepción (id, código, área sugerida, clase, canal, revisado, derivado) |
+| `ResumenExpediente` | DTO | Dominio | Datos del expediente que entrega Recepción (id, código, canal, área destino del tipo —la sugerida—, clase del documento, fecha de revisión y de derivación) |
 | `RepositorioDerivaciones` | Interfaz | Dominio | Contrato para bloquear el expediente, guardar, cambiar el estado de forma condicional y buscar derivaciones |
-| `ConsultaAcceso` | Interfaz | Dominio | Regla de acceso por expediente (ADR-015); la usa también Recepción mediante un puerto inyectado |
-| `ConsultaExpedientes` | Interfaz | Dominio | Contrato para obtener el resumen de un expediente y marcarlo como revisado y derivado |
-| `ConsultaAreas` | Interfaz | Dominio | Contrato para listar las áreas activas y su personal activo |
+| `ConsultaAcceso` | Interfaz | Dominio | Regla de acceso por expediente (ADR-015): `accesoDeArea` (datos, documentos y voucher), `tieneDerivacionVigente` y `contarPendientesDeAccion`; la usan también Recepción y Administración mediante puertos inyectados |
+| `ConsultaExpedientes` | Interfaz | Dominio | Contrato para obtener el resumen y el detalle de un expediente, descargar sus documentos y marcarlo como revisado y derivado |
+| `ConsultaAreas` | Interfaz | Dominio | Contrato para obtener y listar las áreas activas y bloquearlas mientras se deriva o devuelve |
+| `ConsultaPersonal` | Interfaz | Dominio | Contrato para obtener nombres de usuario y el personal activo de un área |
+| `ArchivosDerivacion` | Interfaz | Dominio | Contrato para el documento de derivación: subir temporal, confirmar, descartar y leer verificando la huella (ADR-012) |
 | `RegistroHistorial` | Interfaz | Dominio | Contrato para registrar una actuación |
 | `PostgresDerivacionRepository` | Repositorio | Infraestructura | Implementa `RepositorioDerivaciones` con PostgreSQL |
 | `RecepcionExpedientesAdapter` | Adaptador | Infraestructura | Implementa `ConsultaExpedientes` con la API pública de Recepción |
-| `AdministracionAreasAdapter` | Adaptador | Infraestructura | Implementa `ConsultaAreas` con la API pública de Administración |
+| `AdministracionAreasAdapter` · `AdministracionPersonalAdapter` | Adaptador | Infraestructura | Implementan `ConsultaAreas` y `ConsultaPersonal` con la API pública de Administración |
+| `RecepcionArchivosAdapter` | Adaptador | Infraestructura | Implementa `ArchivosDerivacion` con la API pública de Recepción |
+| `PostgresConsultaAcceso` (`crearConsultaAcceso`) | Consulta de solo lectura | Infraestructura | Implementa `ConsultaAcceso` sobre el índice de derivaciones vigentes |
+| `PostgresConsultaDocumentos` (`crearConsultaDocumentos`) | Consulta de solo lectura | Infraestructura | Entrega a Recepción la ruta y la huella de los documentos de derivación para su verificación periódica (FR-033) |
 | `HistorialAdapter` | Adaptador | Infraestructura | Implementa `RegistroHistorial` con la API pública de Historial |
 
 ### 2.3 Notación UML utilizada

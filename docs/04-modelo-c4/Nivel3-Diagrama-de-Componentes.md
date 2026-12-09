@@ -33,7 +33,7 @@ Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: l
 |---|---|---|---|
 | **API REST** | Punto de entrada HTTP del contenedor | Rutas `/api/v1`, autenticación, autorización por rol y área, validación de la entrada, manejo de errores | `src/shared/http/` |
 | **Recepción** | Ingreso de expedientes | Registro virtual y presencial, código único, cargo con clave de consulta, archivo de documentos de ingreso | `src/modules/recepcion/` |
-| **Derivación** | Recorrido interno del expediente | Derivar a una o varias áreas para atención o conocimiento, confirmar la recepción en la bandeja del área, devolver con motivo, vista de enviados y recorrido; fuente única de la regla de acceso por expediente (ADR-015) | `src/modules/derivacion/` |
+| **Derivación** | Recorrido interno del expediente | Derivar a un área para atención o conocimiento (a varias áreas a la vez: historia 5, pendiente), confirmar la recepción en la bandeja del área, devolver con motivo, vista de enviados y recorrido; fuente única de la regla de acceso por expediente (ADR-015) | `src/modules/derivacion/` |
 | **Observaciones** | Observación y subsanación | Registrar el motivo, recibir la subsanación conservando el código y las versiones de documentos | `src/modules/observaciones/` |
 | **Respuestas y Consulta** | Atención y seguimiento | Registrar respuestas de las áreas; consulta del administrado con número de expediente y clave | `src/modules/respuestas/` |
 | **Firma** | Firma digital | Preparar la firma con Firma Perú y guardar el documento firmado | `src/modules/firma/` |

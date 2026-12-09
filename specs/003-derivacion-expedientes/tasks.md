@@ -387,15 +387,15 @@ ya editó en los otros. Las fichas de áreas y de tipos de trámite tienen el mi
 ### Documentación, seguridad y validación
 
 - [ ] T158 [P] Explicar las `DERIVACION_*` (valores iniciales, pendientes y que `EXIGE_DOCUMENTOS_COMPLETOS=true` impide arrancar), las bandejas y la restricción de descarga de Mesa de Partes, en `README.md`
-- [ ] T159 [P] Contrastar el diseño con el código y corregir diferencias en `docs/03-diseño-de-software/diseño-interno-de-modulos.md`
-- [ ] T160 [P] Contrastar componentes, relaciones y clases con el código en `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md`, `Nivel4-DiagramadeCodigo.md` y `docs/02-arquitectura-software/componentes-arquitectonicos.md`
-- [ ] T161 [P] Revisión de seguridad con evidencia por punto: acceso por expediente en cada ruta, denegaciones auditadas, CSRF, roles, inmutabilidad, documento de derivación, eventos y registros sin datos personales, `npm audit`; lo no comprobado queda `[ ]` con su motivo, en `specs/003-derivacion-expedientes/checklists/seguridad.md`
-- [ ] T187 [P] Reunir todo lo **[PENDIENTE]** de la 003 para el instituto (FR-015, FR-016, FR-017, FR-030, D8, D11, D16, aviso de área sin personal, RN-04, plazos, docentes) con la decisión que se necesita, el valor inicial y qué se rompe si cambia, en `docs/05-evidencias/reportes/003-pendientes-instituto.md`
-- [ ] T188 Pasada final de análisis (`/speckit-analyze`) sobre spec, plan y tasks, con T175 a T189 incluidas, en `docs/05-evidencias/reportes/003-analyze-pasada-3.md`
-- [ ] T162 Ejecutar `typecheck`, `lint`, `prettier --check`, `depcruise`, unitarias y componentes en `backend/`, `frontend/` y `e2e/`, y anotar los resultados en `specs/003-derivacion-expedientes/validacion.md`
-- [ ] T163 Registrar en `specs/003-derivacion-expedientes/validacion.md` cada escenario QS-1 a QS-25 y la regresión de la 002 (quickstart §4): cómo se comprobó (prueba que lo cubre o paso manual), resultado y lo pendiente
-- [ ] T164 [P] Actualizar los criterios 2, 4, 5, 6 y 13 y el registro cronológico, solo con resultados realmente obtenidos, en `docs/05-evidencias/README.md`
-- [ ] T189 Informe de cierre del pulido (qué se verificó, qué quedó sin ejecutar por falta de Docker o k6, desviaciones), como los de las fases anteriores, en `docs/05-evidencias/reportes/003-tdd-pulido.md`
+- [X] T159 [P] Contrastar el diseño con el código y corregir diferencias en `docs/03-diseño-de-software/diseño-interno-de-modulos.md`
+- [X] T160 [P] Contrastar componentes, relaciones y clases con el código en `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md`, `Nivel4-DiagramadeCodigo.md` y `docs/02-arquitectura-software/componentes-arquitectonicos.md`
+- [X] T161 [P] Revisión de seguridad con evidencia por punto: acceso por expediente en cada ruta, denegaciones auditadas, CSRF, roles, inmutabilidad, documento de derivación, eventos y registros sin datos personales, `npm audit`; lo no comprobado queda `[ ]` con su motivo, en `specs/003-derivacion-expedientes/checklists/seguridad.md`
+- [X] T187 [P] Reunir todo lo **[PENDIENTE]** de la 003 para el instituto (FR-015, FR-016, FR-017, FR-030, D8, D11, D16, aviso de área sin personal, RN-04, plazos, docentes) con la decisión que se necesita, el valor inicial y qué se rompe si cambia, en `docs/05-evidencias/reportes/003-pendientes-instituto.md`
+- [X] T188 Pasada final de análisis (`/speckit-analyze`) sobre spec, plan y tasks, con T175 a T189 incluidas, en `docs/05-evidencias/reportes/003-analyze-pasada-3.md`
+- [X] T162 Ejecutar `typecheck`, `lint`, `prettier --check`, `depcruise`, unitarias y componentes en `backend/`, `frontend/` y `e2e/`, y anotar los resultados en `specs/003-derivacion-expedientes/validacion.md`
+- [X] T163 Registrar en `specs/003-derivacion-expedientes/validacion.md` cada escenario QS-1 a QS-25 y la regresión de la 002 (quickstart §4): cómo se comprobó (prueba que lo cubre o paso manual), resultado y lo pendiente
+- [X] T164 [P] Actualizar los criterios 2, 4, 5, 6 y 13 y el registro cronológico, solo con resultados realmente obtenidos, en `docs/05-evidencias/README.md`
+- [X] T189 Informe de cierre del pulido (qué se verificó, qué quedó sin ejecutar por falta de Docker o k6, desviaciones), como los de las fases anteriores, en `docs/05-evidencias/reportes/003-tdd-pulido.md`
 
 ### Tareas manuales (las hace el responsable)
 
