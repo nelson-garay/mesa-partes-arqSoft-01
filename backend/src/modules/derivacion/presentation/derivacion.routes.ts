@@ -10,6 +10,7 @@ import type { DerivacionController } from './derivacion.controller.js';
 import {
   esquemaDerivar,
   esquemaFiltrosBandejaArea,
+  esquemaFiltrosEnviados,
   esquemaParametrosDerivacion,
   esquemaParametrosDocumento,
   esquemaParametrosExpediente,
@@ -48,6 +49,13 @@ export function crearRutasDerivacion(deps: {
     validar({ query: esquemaFiltrosBandejaArea }),
     c.bandeja,
   );
+  // Historia 3 (T124): lo que derivó el área y el recorrido del expediente.
+  router.get(
+    '/derivacion/enviados',
+    personal,
+    validar({ query: esquemaFiltrosEnviados }),
+    c.enviados,
+  );
   router.get(
     '/derivacion/derivaciones/:derivacionId',
     personal,
@@ -59,6 +67,12 @@ export function crearRutasDerivacion(deps: {
     personal,
     validar({ params: esquemaParametrosDerivacion }),
     c.confirmarRecepcion,
+  );
+  router.get(
+    '/derivacion/expedientes/:expedienteId/recorrido',
+    personal,
+    validar({ params: esquemaParametrosExpediente }),
+    c.recorrido,
   );
   router.get(
     '/derivacion/expedientes/:expedienteId',

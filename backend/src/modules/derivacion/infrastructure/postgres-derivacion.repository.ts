@@ -7,7 +7,9 @@ import { clienteActual } from '../../../shared/db/pool.js';
 import { Derivacion } from '../domain/derivacion.js';
 import type {
   DocumentoDerivacion,
+  EnviadoRegistrado,
   FiltrosBandejaArea,
+  FiltrosEnviados,
   Operacion,
   OperacionRegistrada,
   RepositorioDerivaciones,
@@ -176,6 +178,57 @@ export class PostgresDerivacionRepository implements RepositorioDerivaciones {
       [...valores, f.tamano, (f.pagina - 1) * f.tamano],
     );
     return { elementos: rows.map(aDerivacion), total: Number(conteo[0]?.total ?? 0) };
+  }
+
+  async enviados(f: FiltrosEnviados): Promise<{ elementos: EnviadoRegistrado[]; total: number }> {
+    // Usa el índice derivacion_enviados (area_origen_id, creada_en DESC).
+    const condiciones = ['d.area_origen_id = $1'];
+    const valores: unknown[] = [f.areaId];
+    const agregar = (sql: (n: string) => string, valor: unknown) => {
+      valores.push(valor);
+      condiciones.push(sql(`$${valores.length}`));
+    };
+    if (f.estado) agregar((n) => `d.estado = ${n}`, f.estado);
+    if (f.desde) {
+      agregar((n) => `d.creada_en >= ((${n}::date)::timestamp AT TIME ZONE '${LIMA}')`, f.desde);
+    }
+    if (f.hasta) {
+      agregar((n) => `d.creada_en < ((${n}::date + 1)::timestamp AT TIME ZONE '${LIMA}')`, f.hasta);
+    }
+    if (f.codigo) {
+      agregar((n) => `position(${n} IN d.expediente_codigo) > 0`, f.codigo.trim().toUpperCase());
+    }
+    const donde = condiciones.join(' AND ');
+    const { rows: conteo } = await this.db.query<{ total: string }>(
+      `SELECT count(*) AS total FROM derivacion.derivacion d WHERE ${donde}`,
+      valores,
+    );
+    // El motivo de una devolución está en la derivación que la cerró (cerrada_por_derivacion_id).
+    const { rows } = await this.db.query<FilaDerivacion & { motivo_devolucion: string | null }>(
+      `SELECT d.*, CASE WHEN d.estado = 'DEVUELTA' THEN c.indicaciones END AS motivo_devolucion
+         FROM derivacion.derivacion d
+         LEFT JOIN derivacion.derivacion c ON c.id = d.cerrada_por_derivacion_id
+        WHERE ${donde}
+        ORDER BY d.creada_en DESC, d.id DESC
+        LIMIT $${valores.length + 1} OFFSET $${valores.length + 2}`,
+      [...valores, f.tamano, (f.pagina - 1) * f.tamano],
+    );
+    return {
+      elementos: rows.map((r) => ({
+        derivacion: aDerivacion(r),
+        motivoDevolucion: r.motivo_devolucion,
+      })),
+      total: Number(conteo[0]?.total ?? 0),
+    };
+  }
+
+  async recorridoDe(expedienteId: string): Promise<Derivacion[]> {
+    if (!UUID.test(expedienteId)) return [];
+    const { rows } = await this.db.query<FilaDerivacion>(
+      `SELECT * FROM derivacion.derivacion WHERE expediente_id = $1 ORDER BY creada_en, id`,
+      [expedienteId],
+    );
+    return rows.map(aDerivacion);
   }
 
   async vigentesDeArea(expedienteId: string, areaId: string): Promise<Derivacion[]> {

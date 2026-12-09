@@ -1,5 +1,6 @@
 // T039 — Contrato de la derivación del ingreso contra openapi/openapi.yaml: preparación, derivar
 // (201, 200 con la misma Idempotency-Key, 400, 403, 409, 428) y el documento de derivación.
+// T110 — Historia 3: derivar con desdeDerivacionId, enviados y recorrido (completo y parcial).
 // T089 — Historia 2: bandeja, derivación, recepción, detalle para el área y descargas.
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -12,10 +13,13 @@ import {
   confirmarRecepcion,
   crearArea,
   derivar,
+  derivarDesde,
   descargarDocumentoArea,
   descargarDocumentoDerivacion,
+  enviadosArea,
   expedienteParaArea,
   prepararDerivacion,
+  recorridoExpediente,
   registrarPresencial,
   sesionDe,
   subirAdjuntoDerivacion,
@@ -294,5 +298,156 @@ describe('POST /derivacion/adjuntos', () => {
     const mal = await subirAdjuntoDerivacion(operador, Buffer.from('texto'), 'nota.txt');
     expect(mal.status).toBe(422);
     cumple(mal);
+  });
+});
+
+describe('Historia 3: derivar desde un área, enviados y recorrido', () => {
+  let secretaria: SesionDePersonal;
+  let direccion: SesionDePersonal;
+  let areaDireccion: string;
+
+  /** Un ingreso derivado a `destino` (atención) y con la recepción confirmada. */
+  async function recibido() {
+    const expedienteId = await ingreso();
+    const res = await derivar(operador, expedienteId, { areaId: destino });
+    expect(res.status).toBe(201);
+    const derivacionId = res.body.derivaciones[0].id as string;
+    expect((await confirmarRecepcion(secretaria, derivacionId)).status).toBe(200);
+    return { expedienteId, derivacionId };
+  }
+
+  beforeAll(async () => {
+    secretaria = await sesionDe(base, sistema.app, 'USUARIO_AREA', destino);
+    areaDireccion = await crearArea(base);
+    direccion = await sesionDe(base, sistema.app, 'DIRECCION_GENERAL', areaDireccion);
+  });
+
+  test('POST con desdeDerivacionId: 201 con la cerrada, 200 repetida, 403, 409 y 400', async () => {
+    const { expedienteId, derivacionId } = await recibido();
+    const clave = randomUUID();
+    const ok = await derivarDesde(
+      secretaria,
+      expedienteId,
+      derivacionId,
+      { areaId: areaDireccion },
+      {},
+      clave,
+    );
+    expect(ok.status).toBe(201);
+    expect(ok.body.derivaciones[0]).toMatchObject({
+      derivaDesdeId: derivacionId,
+      estado: 'PENDIENTE_RECEPCION',
+    });
+    expect(ok.body.cerrada).toMatchObject({ id: derivacionId, estado: 'DERIVADA' });
+    cumple(ok);
+    const repetida = await derivarDesde(
+      secretaria,
+      expedienteId,
+      derivacionId,
+      { areaId: areaDireccion },
+      {},
+      clave,
+    );
+    expect(repetida.status).toBe(200);
+    cumple(repetida);
+
+    // Pendiente de recepción: 409 RECEPCION_NO_CONFIRMADA.
+    const pendiente = await derivarDesde(direccion, expedienteId, ok.body.derivaciones[0].id, {
+      areaId: destino,
+    });
+    expect(pendiente.status).toBe(409);
+    expect(pendiente.body.codigo).toBe('RECEPCION_NO_CONFIRMADA');
+    cumple(pendiente);
+    // La que ya derivó: 409 con el estado actual.
+    const yaDerivada = await derivarDesde(secretaria, expedienteId, derivacionId, {
+      areaId: areaDireccion,
+    });
+    expect(yaDerivada.status).toBe(409);
+    expect(yaDerivada.body).toMatchObject({
+      codigo: 'DERIVACION_CAMBIO_ESTADO',
+      estadoActual: 'DERIVADA',
+    });
+    cumple(yaDerivada);
+    // Quien no tiene la derivación: 403.
+    const otraArea = await sesionDe(base, sistema.app, 'USUARIO_AREA', await crearArea(base));
+    const prohibido = await derivarDesde(otraArea, expedienteId, derivacionId, {
+      areaId: areaDireccion,
+    });
+    expect(prohibido.status).toBe(403);
+    expect(prohibido.body.codigo).toBe('SIN_PERMISO_DERIVAR');
+    cumple(prohibido);
+    // desdeDerivacionId que no es un uuid: 400.
+    const mal = await derivarDesde(secretaria, expedienteId, 'no-es-uuid', { areaId: destino });
+    expect(mal.status).toBe(400);
+    cumple(mal);
+  });
+
+  test('GET /derivacion/enviados: 200 (con y sin filtros), 400, 401 y 403', async () => {
+    const { expedienteId, derivacionId } = await recibido();
+    expect(
+      (await derivarDesde(secretaria, expedienteId, derivacionId, { areaId: areaDireccion }))
+        .status,
+    ).toBe(201);
+    const ok = await enviadosArea(secretaria);
+    expect(ok.status).toBe(200);
+    expect(ok.body.elementos.length).toBeGreaterThan(0);
+    expect(ok.body.elementos[0]).not.toHaveProperty('administrado');
+    cumple(ok);
+    const filtrada = await enviadosArea(secretaria, {
+      estado: 'PENDIENTE_RECEPCION',
+      desde: '2020-01-01',
+      hasta: '2999-01-01',
+      codigo: 'EXP',
+      pagina: 1,
+      tamanoPagina: 50,
+    });
+    expect(filtrada.status).toBe(200);
+    cumple(filtrada);
+    const mal = await enviadosArea(secretaria, { estado: 'NO_EXISTE' });
+    expect(mal.status).toBe(400);
+    cumple(mal);
+    const sin = await request(sistema.app).get('/api/v1/derivacion/enviados');
+    expect(sin.status).toBe(401);
+    cumple(sin);
+    const admin = await sesionDe(base, sistema.app, 'ADMINISTRADOR_SISTEMA');
+    const prohibido = await enviadosArea(admin);
+    expect(prohibido.status).toBe(403);
+    cumple(prohibido);
+  });
+
+  test('GET /derivacion/expedientes/{id}/recorrido: completo, parcial, 401, 403 y 404', async () => {
+    const { expedienteId, derivacionId } = await recibido();
+    expect(
+      (await derivarDesde(secretaria, expedienteId, derivacionId, { areaId: areaDireccion }))
+        .status,
+    ).toBe(201);
+    const completo = await recorridoExpediente(operador, expedienteId);
+    expect(completo.status).toBe(200);
+    expect(completo.body).toMatchObject({ completo: true });
+    expect(completo.body.derivaciones).toHaveLength(2);
+    cumple(completo);
+    // Secretaría ya no tiene una vigente: solo ve su actuación.
+    const parcial = await recorridoExpediente(secretaria, expedienteId);
+    expect(parcial.status).toBe(200);
+    expect(parcial.body.completo).toBe(false);
+    expect(parcial.body.derivaciones).toHaveLength(2);
+    cumple(parcial);
+    const ajena = await sesionDe(base, sistema.app, 'USUARIO_AREA', await crearArea(base));
+    const vacio = await recorridoExpediente(ajena, expedienteId);
+    expect(vacio.status).toBe(200);
+    expect(vacio.body).toMatchObject({ completo: false, derivaciones: [] });
+    cumple(vacio);
+    const sin = await request(sistema.app).get(
+      `/api/v1/derivacion/expedientes/${expedienteId}/recorrido`,
+    );
+    expect(sin.status).toBe(401);
+    cumple(sin);
+    const admin = await sesionDe(base, sistema.app, 'ADMINISTRADOR_SISTEMA');
+    const prohibido = await recorridoExpediente(admin, expedienteId);
+    expect(prohibido.status).toBe(403);
+    cumple(prohibido);
+    const no = await recorridoExpediente(operador, randomUUID());
+    expect(no.status).toBe(404);
+    cumple(no);
   });
 });

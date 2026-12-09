@@ -1278,8 +1278,9 @@ paths:
                 type: object
                 required: [elementos, total]
                 properties:
-                  elementos: { type: array, items: { $ref: '#/components/schemas/Derivacion' } }
+                  elementos: { type: array, items: { $ref: '#/components/schemas/ItemEnviado' } }
                   total: { type: integer }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/Prohibido' }
 
@@ -1335,6 +1336,7 @@ paths:
                   codigo: { type: string }
                   completo: { type: boolean, description: false si solo trae la actuación del área }
                   derivaciones: { type: array, items: { $ref: '#/components/schemas/Derivacion' } }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/Prohibido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
@@ -2068,6 +2070,19 @@ components:
                 tamanoBytes: { type: integer }
                 huella: { type: string, description: SHA-256 en hexadecimal }
             - { type: 'null' }
+
+    ItemEnviado:
+      description: |
+        Una derivación enviada por el área, con su estado actual (FR-031). Sin datos del administrado
+        ni documento de derivación (`documento` siempre null).
+      allOf:
+        - { $ref: '#/components/schemas/Derivacion' }
+        - type: object
+          required: [tipoTramite, claseDocumento, motivoDevolucion]
+          properties:
+            tipoTramite: { type: [string, 'null'], description: nombre del tipo o null si es fuera del catálogo }
+            claseDocumento: { type: [string, 'null'], description: clase del documento, o null si no aplica (como en la bandeja) }
+            motivoDevolucion: { type: [string, 'null'], description: el motivo escrito en la devolución; null si el estado no es DEVUELTA }
 
     ItemBandejaArea:
       allOf:

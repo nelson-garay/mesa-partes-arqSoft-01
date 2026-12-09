@@ -3,17 +3,25 @@
  * la derivación (indicaciones, finalidad, estado) y, si el área tiene una derivación vigente, el
  * expediente: datos del administrado, condiciones y documentos. El voucher y la constancia
  * "recibido sin voucher" solo aparecen si la API los entrega (área de atención). Sin derivación
- * vigente solo queda el registro de la actuación.
+ * vigente solo queda el registro de la actuación. Desde la historia 3, el área que recibió para
+ * atención puede derivar ("Derivar", según la preparación) y se muestra el recorrido (FR-027).
  */
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { guardarArchivo } from '../../api/archivos';
 import { ErrorApi } from '../../api/cliente';
-import { apiDerivacion, type DerivacionVista, type DetalleParaArea } from '../../api/derivacion';
+import {
+  apiDerivacion,
+  type DerivacionVista,
+  type DetalleParaArea,
+  type RecorridoExpediente,
+} from '../../api/derivacion';
 import { NOMBRES_DE_CLASE_DOCUMENTO } from '../../api/publico';
 import Cabecera from '../../componentes/Cabecera';
+import DialogoDerivar from '../../componentes/DialogoDerivar';
 import EtiquetaFinalidad from '../../componentes/EtiquetaFinalidad';
 import MensajeError from '../../componentes/MensajeError';
+import Recorrido from '../../componentes/Recorrido';
 import { NOMBRES_DE_ESTADO, textoCambioDeEstado } from '../../etiquetas-derivacion';
 import { RUTA_BANDEJA_AREA } from '../../sesion/Guardas';
 import { useSesion } from '../../sesion/contexto';
@@ -39,6 +47,11 @@ export default function DetalleDerivacion() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [recorrido, setRecorrido] = useState<RecorridoExpediente | null>(null);
+  const [preparado, setPreparado] = useState<{ id: string; puede: boolean } | null>(null);
+  const [derivando, setDerivando] = useState(false);
+  const [recargas, setRecargas] = useState(0);
+  const area = sesion?.usuario.area.id;
 
   useEffect(() => {
     let vigente = true;
@@ -54,13 +67,38 @@ export default function DetalleDerivacion() {
         if (e instanceof ErrorApi && e.status === 403) setSinAcceso(true);
         else setError(e);
       }
+      // El recorrido no oculta el registro si falla.
+      apiDerivacion.recorrido(d.expedienteId).then(
+        (r) => vigente && setRecorrido(r),
+        () => undefined,
+      );
     })().catch((e: unknown) => {
       if (vigente) setError(e);
     });
     return () => {
       vigente = false;
     };
-  }, [id]);
+  }, [id, recargas]);
+
+  // "Derivar" solo se ofrece al área que recibió: la preparación dice si puede (FR-001).
+  const derivable =
+    derivacion !== null && derivacion.areaDestino.id === area && derivacion.estado === 'RECIBIDA'
+      ? derivacion
+      : null;
+  const derivableId = derivable?.id ?? null;
+  const derivableExpedienteId = derivable?.expedienteId ?? null;
+  useEffect(() => {
+    if (!derivableId || !derivableExpedienteId) return;
+    let vigente = true;
+    apiDerivacion.preparacion(derivableExpedienteId).then(
+      (p) => vigente && setPreparado({ id: derivableId, puede: p.puedeDerivar }),
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [derivableId, derivableExpedienteId]);
+  const puedeDerivar = derivableId !== null && preparado?.id === derivableId && preparado.puede;
 
   async function accion(fn: () => Promise<void>) {
     setAviso(null);
@@ -87,6 +125,8 @@ export default function DetalleDerivacion() {
       try {
         setDerivacion(await apiDerivacion.confirmarRecepcion(d.id));
         setExito(`Se confirmó la recepción de ${d.expedienteCodigo}.`);
+        // El recorrido muestra la recepción recién confirmada.
+        setRecorrido(await apiDerivacion.recorrido(d.expedienteId).catch(() => null));
       } catch (e) {
         // Otra persona ya actuó: se muestra el estado actual.
         if (textoCambioDeEstado(e)) setDerivacion(await apiDerivacion.derivacion(d.id));
@@ -182,13 +222,41 @@ export default function DetalleDerivacion() {
                 Confirmar recepción
               </button>
             )}
+            {puedeDerivar && !derivando && (
+              <button type="button" disabled={ocupado} onClick={() => setDerivando(true)}>
+                Derivar
+              </button>
+            )}
           </section>
+        )}
+
+        {d && derivando && (
+          <DialogoDerivar
+            expedienteId={d.expedienteId}
+            alCerrar={() => setDerivando(false)}
+            alDerivar={(nombreArea) => {
+              setDerivando(false);
+              setExito(`El expediente ${d.expedienteCodigo} se derivó a ${nombreArea}.`);
+              // Su derivación quedó cerrada: se vuelve a leer lo que el área aún puede ver.
+              setExpediente(null);
+              setSinAcceso(false);
+              setRecorrido(null);
+              setRecargas((n) => n + 1);
+            }}
+          />
         )}
 
         {sinAcceso && (
           <p className="aviso" role="note">
             {SIN_ACCESO}
           </p>
+        )}
+
+        {recorrido && (
+          <section aria-label="Recorrido">
+            <h2>Recorrido</h2>
+            <Recorrido recorrido={recorrido} />
+          </section>
         )}
 
         {expediente && (

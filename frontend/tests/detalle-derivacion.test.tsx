@@ -6,7 +6,12 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { ErrorApi } from '../src/api/cliente';
-import { apiDerivacion, type DerivacionVista, type DetalleParaArea } from '../src/api/derivacion';
+import {
+  apiDerivacion,
+  type DerivacionVista,
+  type DetalleParaArea,
+  type Preparacion,
+} from '../src/api/derivacion';
 import type { SesionActual } from '../src/api/sesion';
 import DetalleDerivacion from '../src/paginas/derivacion/DetalleDerivacion';
 import { ContextoSesion, type ValorSesion } from '../src/sesion/contexto';
@@ -95,12 +100,38 @@ const espias = {
   confirmar: jest.spyOn(apiDerivacion, 'confirmarRecepcion'),
   descargar: jest.spyOn(apiDerivacion, 'descargarDocumento'),
   descargarDerivacion: jest.spyOn(apiDerivacion, 'descargarDocumentoDerivacion'),
+  // Historia 3: el recorrido y la preparación para decidir si se ofrece "Derivar".
+  recorrido: jest.spyOn(apiDerivacion, 'recorrido'),
+  preparacion: jest.spyOn(apiDerivacion, 'preparacion'),
 };
+
+const preparacion = (extra: Partial<Preparacion> = {}): Preparacion => ({
+  expedienteId: EXP,
+  codigo: 'EXP-2026-000001',
+  puedeDerivar: true,
+  motivoNoPuede: null,
+  desdeDerivacionId: D1,
+  esIngreso: false,
+  revisionPendiente: false,
+  areaSugerida: null,
+  avisoSugerencia: null,
+  admiteVariosDestinos: false,
+  finalidadesPermitidas: ['ATENCION', 'CONOCIMIENTO'],
+  areasActivas: [{ id: MESA, nombre: 'Mesa de Partes', personalActivo: 1 }],
+  ...extra,
+});
 
 beforeEach(() => {
   for (const espia of Object.values(espias)) espia.mockReset();
   espias.derivacion.mockResolvedValue(derivacion());
   espias.expediente.mockResolvedValue(expediente());
+  espias.recorrido.mockResolvedValue({
+    codigo: 'EXP-2026-000001',
+    completo: true,
+    // Vacío: lo que muestre el recorrido se prueba aparte (enviados.test.tsx).
+    derivaciones: [],
+  });
+  espias.preparacion.mockResolvedValue(preparacion());
   URL.createObjectURL = jest.fn(() => 'blob:prueba');
   URL.revokeObjectURL = jest.fn();
   HTMLAnchorElement.prototype.click = jest.fn();
@@ -195,4 +226,73 @@ test('el documento de derivación se descarga', async () => {
   montar();
   await userEvent.click(await screen.findByRole('button', { name: 'Descargar proveido.pdf' }));
   await waitFor(() => expect(espias.descargarDerivacion).toHaveBeenCalledWith(OPERACION));
+});
+
+// T128 (historia 3): "Derivar" para el área que recibió para atención, y el recorrido.
+test('con la atención recibida ofrece "Derivar" y abre el diálogo', async () => {
+  espias.derivacion.mockResolvedValue(
+    derivacion({
+      estado: 'RECIBIDA',
+      recibida: { en: '2026-03-03T14:00:00.000Z', por: 'secretaria.uno' },
+    }),
+  );
+  montar();
+  await userEvent.click(await screen.findByRole('button', { name: 'Derivar' }));
+  expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  expect(espias.preparacion).toHaveBeenCalledWith(EXP);
+});
+
+test('pendiente de recepción no ofrece "Derivar": primero se confirma', async () => {
+  montar();
+  expect(await screen.findByRole('button', { name: 'Confirmar recepción' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Derivar' })).not.toBeInTheDocument();
+});
+
+test('si la preparación dice que no puede, no ofrece "Derivar"', async () => {
+  espias.derivacion.mockResolvedValue(
+    derivacion({ estado: 'RECIBIDA', finalidad: 'CONOCIMIENTO' }),
+  );
+  espias.preparacion.mockResolvedValue(
+    preparacion({
+      puedeDerivar: false,
+      motivoNoPuede: 'SIN_PERMISO_DERIVAR',
+      desdeDerivacionId: null,
+    }),
+  );
+  montar();
+  expect(await screen.findByText('Ana Quispe')).toBeInTheDocument();
+  await waitFor(() => expect(espias.preparacion).toHaveBeenCalled());
+  expect(screen.queryByRole('button', { name: 'Derivar' })).not.toBeInTheDocument();
+});
+
+test('una derivación ya derivada no ofrece "Derivar" y muestra solo su actuación en el recorrido', async () => {
+  espias.derivacion.mockResolvedValue(
+    derivacion({
+      estado: 'DERIVADA',
+      cerrada: { en: '2026-03-03T14:00:00.000Z', por: 'secretaria.uno', porDerivacionId: D1 },
+    }),
+  );
+  espias.expediente.mockRejectedValue(
+    new ErrorApi(403, { status: 403, codigo: 'SIN_DERIVACION_VIGENTE', detail: 'Sin acceso.' }),
+  );
+  espias.recorrido.mockResolvedValue({
+    codigo: 'EXP-2026-000001',
+    completo: false,
+    derivaciones: [derivacion({ estado: 'DERIVADA' })],
+  });
+  montar();
+  expect(await screen.findByText(/solo se muestra la actuación de su área/i)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Derivar' })).not.toBeInTheDocument();
+  expect(espias.preparacion).not.toHaveBeenCalled();
+});
+
+test('muestra el recorrido del expediente', async () => {
+  espias.recorrido.mockResolvedValue({
+    codigo: 'EXP-2026-000001',
+    completo: true,
+    derivaciones: [derivacion({ indicaciones: 'Primera indicación.' })],
+  });
+  montar();
+  expect(await screen.findByRole('heading', { name: 'Recorrido' })).toBeInTheDocument();
+  expect(await screen.findByText('Primera indicación.')).toBeInTheDocument();
 });

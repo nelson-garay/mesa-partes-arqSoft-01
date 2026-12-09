@@ -31,6 +31,8 @@ export interface Preparacion {
 }
 
 export interface SolicitudDerivacion {
+  /** La derivación del área desde la que se deriva (historia 3); ausente en el ingreso. */
+  desdeDerivacionId?: string;
   documentoTemporalId?: string;
   destinos: Array<{ areaId: string; finalidad: Finalidad; indicaciones: string }>;
 }
@@ -38,6 +40,8 @@ export interface SolicitudDerivacion {
 export interface ResultadoDerivacion {
   operacionId: string;
   derivaciones: Array<{ id: string; areaDestino: { id: string; nombre: string } }>;
+  /** La derivación que quedó DERIVADA en la misma operación, si se cerró alguna (FR-018). */
+  cerrada?: { id: string; estado: string } | null;
 }
 
 // ------------------------------------------------------------------ Historia 2 (T103)
@@ -85,6 +89,33 @@ export interface FiltrosBandejaArea {
   tamanoPagina?: number;
 }
 
+// ------------------------------------------------------------------ Historia 3 (T125)
+
+/** contracts/openapi.yaml › GET /derivacion/enviados (FR-031): sin datos del administrado. */
+export type ItemEnviado = DerivacionVista & {
+  tipoTramite: string | null;
+  claseDocumento: ClaseDocumento | null;
+  /** Si fue devuelta, el motivo de la devolución. */
+  motivoDevolucion: string | null;
+};
+
+export interface FiltrosEnviados {
+  estado?: EstadoDerivacion;
+  desde?: string;
+  hasta?: string;
+  codigo?: string;
+  pagina?: number;
+  tamanoPagina?: number;
+}
+
+/** contracts/openapi.yaml › GET /derivacion/expedientes/{id}/recorrido (FR-027). */
+export interface RecorridoExpediente {
+  codigo: string;
+  /** false: solo trae la actuación del área del usuario. */
+  completo: boolean;
+  derivaciones: DerivacionVista[];
+}
+
 /** contracts/openapi.yaml › DetalleParaArea. */
 export interface DetalleParaArea {
   expedienteId: string;
@@ -124,6 +155,31 @@ export const apiDerivacion = {
       await solicitar<{ elementos: ItemBandejaArea[]; total: number }>(
         'GET',
         `/derivacion/bandeja${texto ? `?${texto}` : ''}`,
+      )
+    ).datos;
+  },
+
+  async enviados(
+    filtros: FiltrosEnviados = {},
+  ): Promise<{ elementos: ItemEnviado[]; total: number }> {
+    const consulta = new URLSearchParams();
+    for (const [clave, valor] of Object.entries(filtros)) {
+      if (valor !== undefined && valor !== '') consulta.set(clave, String(valor));
+    }
+    const texto = consulta.toString();
+    return (
+      await solicitar<{ elementos: ItemEnviado[]; total: number }>(
+        'GET',
+        `/derivacion/enviados${texto ? `?${texto}` : ''}`,
+      )
+    ).datos;
+  },
+
+  async recorrido(expedienteId: string): Promise<RecorridoExpediente> {
+    return (
+      await solicitar<RecorridoExpediente>(
+        'GET',
+        `/derivacion/expedientes/${expedienteId}/recorrido`,
       )
     ).datos;
   },

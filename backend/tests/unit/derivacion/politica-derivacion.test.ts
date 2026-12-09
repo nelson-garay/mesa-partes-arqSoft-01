@@ -87,3 +87,209 @@ describe('SituacionExpediente', () => {
     expect(situacion.habilitaDerivar(MESA, 'OPERADOR_MESA_PARTES')).toBe(false);
   });
 });
+
+// T108: derivar desde un área (FR-001, FR-016, FR-017, FR-018, H3-E1 a E3, E6).
+describe('PoliticaDerivacion desde un área', () => {
+  const DIRECCION = '0192f0c0-0000-7000-8000-0000000000c5';
+  const usuarioArea = { rol: 'USUARIO_AREA', areaId: SECRETARIA };
+  const vigente = (
+    finalidad: 'ATENCION' | 'CONOCIMIENTO',
+    estado: 'PENDIENTE_RECEPCION' | 'RECIBIDA',
+    id = `${finalidad}-${estado}`,
+  ) => ({ id, finalidad, estado });
+  const propia = (extra: Record<string, unknown> = {}) => ({
+    id: 'derivacion-propia',
+    areaDestinoId: SECRETARIA,
+    finalidad: 'ATENCION' as const,
+    estado: 'RECIBIDA' as const,
+    ...extra,
+  });
+  const codigoDe = (accion: () => void) => {
+    try {
+      accion();
+    } catch (e) {
+      return (e as { codigo?: string }).codigo ?? (e as Error).constructor.name;
+    }
+    return null;
+  };
+
+  it('una derivación de atención RECIBIDA habilita y es la que se cierra', () => {
+    expect(
+      politica.motivoNoPuedeDerivarDesdeArea(usuarioArea, [vigente('ATENCION', 'RECIBIDA', 'x')]),
+    ).toEqual({ motivo: null, desdeId: 'x' });
+  });
+
+  it('Dirección General deriva lo que recibió, como cualquier área', () => {
+    const direccion = { rol: 'DIRECCION_GENERAL', areaId: DIRECCION };
+    expect(
+      politica.motivoNoPuedeDerivarDesdeArea(direccion, [vigente('ATENCION', 'RECIBIDA', 'd')]),
+    ).toEqual({ motivo: null, desdeId: 'd' });
+  });
+
+  it.each([
+    ['un usuario de área sin derivación', 'USUARIO_AREA', []],
+    ['Dirección sin derivación', 'DIRECCION_GENERAL', []],
+    [
+      'el administrador aunque tenga una',
+      'ADMINISTRADOR_SISTEMA',
+      [vigente('ATENCION', 'RECIBIDA')],
+    ],
+    [
+      'el operador (derivar una devolución es de la historia 4)',
+      'OPERADOR_MESA_PARTES',
+      [vigente('ATENCION', 'RECIBIDA')],
+    ],
+  ])('no habilita a %s', (_nombre, rol, vigentes) => {
+    expect(politica.motivoNoPuedeDerivarDesdeArea({ rol, areaId: SECRETARIA }, vigentes)).toEqual({
+      motivo: 'SIN_PERMISO_DERIVAR',
+      desdeId: null,
+    });
+  });
+
+  it('con la atención pendiente de recepción pide confirmarla antes', () => {
+    expect(
+      politica.motivoNoPuedeDerivarDesdeArea(usuarioArea, [
+        vigente('ATENCION', 'PENDIENTE_RECEPCION'),
+      ]),
+    ).toEqual({ motivo: 'RECEPCION_NO_CONFIRMADA', desdeId: null });
+  });
+
+  it('con solo conocimiento no habilita mientras FR-016 sea no (valor inicial)', () => {
+    expect(
+      politica.motivoNoPuedeDerivarDesdeArea(usuarioArea, [vigente('CONOCIMIENTO', 'RECIBIDA')]),
+    ).toEqual({ motivo: 'SIN_PERMISO_DERIVAR', desdeId: null });
+    expect(
+      politica.motivoNoPuedeDerivarDesdeArea(usuarioArea, [
+        vigente('CONOCIMIENTO', 'PENDIENTE_RECEPCION'),
+      ]),
+    ).toEqual({ motivo: 'SIN_PERMISO_DERIVAR', desdeId: null });
+  });
+
+  it('con FR-016 en sí, el conocimiento recibido habilita y el pendiente pide confirmar', () => {
+    const conConocimiento = new PoliticaDerivacion({
+      conocimientoDeriva: true,
+      atencionSimultanea: false,
+    });
+    expect(
+      conConocimiento.motivoNoPuedeDerivarDesdeArea(usuarioArea, [
+        vigente('CONOCIMIENTO', 'RECIBIDA', 'c'),
+      ]),
+    ).toEqual({ motivo: null, desdeId: 'c' });
+    expect(
+      conConocimiento.motivoNoPuedeDerivarDesdeArea(usuarioArea, [
+        vigente('CONOCIMIENTO', 'PENDIENTE_RECEPCION'),
+      ]),
+    ).toEqual({ motivo: 'RECEPCION_NO_CONFIRMADA', desdeId: null });
+  });
+
+  it('entre varias vigentes elige la de atención recibida', () => {
+    const conConocimiento = new PoliticaDerivacion({
+      conocimientoDeriva: true,
+      atencionSimultanea: false,
+    });
+    expect(
+      conConocimiento.motivoNoPuedeDerivarDesdeArea(usuarioArea, [
+        vigente('CONOCIMIENTO', 'RECIBIDA', 'c'),
+        vigente('ATENCION', 'RECIBIDA', 'a'),
+      ]).desdeId,
+    ).toBe('a');
+  });
+
+  describe('exigirDerivarDesdeArea', () => {
+    const exigir = (
+      desde: ReturnType<typeof propia>,
+      usuario: { rol: string; areaId: string } = usuarioArea,
+      destinos: string[] = [UNIDAD],
+    ) => codigoDe(() => politica.exigirDerivarDesdeArea(usuario, desde, destinos));
+
+    it('acepta la derivación propia de atención recibida hacia otra área', () => {
+      expect(exigir(propia())).toBeNull();
+    });
+
+    it('una derivación de otra área es SIN_PERMISO_DERIVAR (403)', () => {
+      expect(exigir(propia({ areaDestinoId: UNIDAD }))).toBe('SIN_PERMISO_DERIVAR');
+    });
+
+    it('un rol sin permiso es SIN_PERMISO_DERIVAR', () => {
+      expect(exigir(propia(), { rol: 'ADMINISTRADOR_SISTEMA', areaId: SECRETARIA })).toBe(
+        'SIN_PERMISO_DERIVAR',
+      );
+      expect(exigir(propia(), { rol: 'OPERADOR_MESA_PARTES', areaId: SECRETARIA })).toBe(
+        'SIN_PERMISO_DERIVAR',
+      );
+    });
+
+    it('pendiente de recepción: RECEPCION_NO_CONFIRMADA (H3-E2)', () => {
+      expect(exigir(propia({ estado: 'PENDIENTE_RECEPCION' }))).toBe('RECEPCION_NO_CONFIRMADA');
+    });
+
+    it.each(['DEVUELTA', 'DERIVADA'])(
+      'ya %s: otra persona actuó antes, DERIVACION_CAMBIO_ESTADO (D2)',
+      (estado) => {
+        expect(exigir(propia({ estado }))).toBe('DERIVACION_CAMBIO_ESTADO');
+      },
+    );
+
+    it('conocimiento no habilita con FR-016 en no', () => {
+      expect(exigir(propia({ finalidad: 'CONOCIMIENTO' }))).toBe('SIN_PERMISO_DERIVAR');
+    });
+
+    it('el destino no puede ser la propia área (RN-03)', () => {
+      expect(exigir(propia(), usuarioArea, [SECRETARIA])).toBe('AREA_DESTINO_IGUAL_ORIGEN');
+    });
+
+    it('más de un destino no se admite todavía', () => {
+      expect(exigir(propia(), usuarioArea, [UNIDAD, MESA])).toBe(
+        'DERIVACION_MULTIPLE_NO_PERMITIDA',
+      );
+    });
+  });
+
+  describe('cierre de la derivación propia (FR-018)', () => {
+    it('solo se cierra si lo derivado era atención y se deriva para atención', () => {
+      expect(politica.cierraAlDerivar({ finalidad: 'ATENCION' }, 'ATENCION')).toBe(true);
+      expect(politica.cierraAlDerivar({ finalidad: 'ATENCION' }, 'CONOCIMIENTO')).toBe(false);
+      expect(politica.cierraAlDerivar({ finalidad: 'CONOCIMIENTO' }, 'ATENCION')).toBe(false);
+      expect(politica.cierraAlDerivar({ finalidad: 'CONOCIMIENTO' }, 'CONOCIMIENTO')).toBe(false);
+    });
+  });
+
+  describe('una sola atención vigente (FR-017)', () => {
+    const fila = (
+      id: string,
+      estado: 'RECIBIDA' | 'DEVUELTA',
+      finalidad = 'ATENCION' as const,
+    ) => ({
+      id,
+      areaDestinoId: UNIDAD,
+      finalidad,
+      estado,
+    });
+    const situacion = new SituacionExpediente([
+      fila('otra', 'RECIBIDA'),
+      fila('vieja', 'DEVUELTA'),
+    ]);
+    const exigirUnica = (p: PoliticaDerivacion, cierra: string | null, finalidad: string) =>
+      codigoDe(() => p.exigirAtencionUnica(situacion, cierra, finalidad as 'ATENCION'));
+
+    it('con FR-017 en no, otra atención vigente impide una nueva para atención', () => {
+      expect(exigirUnica(politica, null, 'ATENCION')).toBe('ATENCION_YA_VIGENTE');
+    });
+
+    it('la que se cierra en la misma operación no cuenta', () => {
+      expect(exigirUnica(politica, 'otra', 'ATENCION')).toBeNull();
+    });
+
+    it('derivar para conocimiento no choca con la atención vigente', () => {
+      expect(exigirUnica(politica, null, 'CONOCIMIENTO')).toBeNull();
+    });
+
+    it('con FR-017 en sí se admiten varias atenciones', () => {
+      const simultanea = new PoliticaDerivacion({
+        conocimientoDeriva: false,
+        atencionSimultanea: true,
+      });
+      expect(exigirUnica(simultanea, null, 'ATENCION')).toBeNull();
+    });
+  });
+});

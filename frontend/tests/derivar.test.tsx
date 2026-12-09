@@ -164,3 +164,52 @@ test('si no puede derivar lo explica y no ofrece el formulario', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
   expect(alCerrar).toHaveBeenCalled();
 });
+
+// T120 (historia 3): derivar desde un área.
+describe('derivar desde un área', () => {
+  const DESDE = '0193a5c2-0000-7000-8000-0000000000b1';
+  const desdeArea = (extra: Partial<Preparacion> = {}) =>
+    preparacion({
+      esIngreso: false,
+      desdeDerivacionId: DESDE,
+      areaSugerida: null,
+      avisoSugerencia: null,
+      ...extra,
+    });
+
+  it('envía desdeDerivacionId y no ofrece un área preseleccionada ni avisa de revisión', async () => {
+    espias.preparacion.mockResolvedValue(desdeArea());
+    montar();
+    expect(await screen.findByLabelText('Área de destino')).toHaveValue('');
+    expect(screen.queryByText(/marcado como revisado/i)).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Área de destino'), UNIDAD);
+    await completar('Continuar el trámite.');
+    await userEvent.click(screen.getByRole('button', { name: /confirmar derivación/i }));
+    await waitFor(() => expect(espias.derivar).toHaveBeenCalledTimes(1));
+    expect(espias.derivar.mock.calls[0]![2]).toMatchObject({
+      desdeDerivacionId: DESDE,
+      destinos: [{ areaId: UNIDAD, finalidad: 'ATENCION', indicaciones: 'Continuar el trámite.' }],
+    });
+  });
+
+  it('un ingreso no envía desdeDerivacionId', async () => {
+    montar();
+    await completar();
+    await userEvent.click(screen.getByRole('button', { name: /confirmar derivación/i }));
+    await waitFor(() => expect(espias.derivar).toHaveBeenCalledTimes(1));
+    expect(espias.derivar.mock.calls[0]![2]).not.toHaveProperty('desdeDerivacionId');
+  });
+
+  it('con la recepción pendiente pide confirmarla antes', async () => {
+    espias.preparacion.mockResolvedValue(
+      desdeArea({
+        puedeDerivar: false,
+        motivoNoPuede: 'RECEPCION_NO_CONFIRMADA',
+        desdeDerivacionId: null,
+      }),
+    );
+    montar();
+    expect(await screen.findByText(/confirme la recepción antes de derivar/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /confirmar derivación/i })).not.toBeInTheDocument();
+  });
+});

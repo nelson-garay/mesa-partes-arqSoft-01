@@ -60,3 +60,16 @@ export const esquemaFiltrosBandejaArea = z.object({
 });
 
 export type FiltrosBandejaAreaEntrada = z.infer<typeof esquemaFiltrosBandejaArea>;
+
+// ------------------------------------------------------------------ Historia 3 (T124)
+
+export const esquemaFiltrosEnviados = z.object({
+  estado: z.enum(ESTADOS_DERIVACION).optional(),
+  desde: fechaIso.optional(),
+  hasta: fechaIso.optional(),
+  codigo: z.string().trim().min(1).max(30).optional(),
+  pagina: z.coerce.number().int().min(1).default(1),
+  tamanoPagina: z.coerce.number().int().min(1).max(TAMANO_MAXIMO_PAGINA).default(20),
+});
+
+export type FiltrosEnviadosEntrada = z.infer<typeof esquemaFiltrosEnviados>;

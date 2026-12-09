@@ -15,6 +15,7 @@ import {
   RUTA_CAMBIO_CONTRASENA,
   RUTA_BANDEJA,
   RUTA_BANDEJA_AREA,
+  RUTA_ENVIADOS,
   RUTA_REGISTRO_PRESENCIAL,
   RUTA_TIPOS_TRAMITE,
   RUTA_USUARIOS,
@@ -71,6 +72,11 @@ export default function Inicio() {
           {ROLES_DERIVACION.includes(usuario.rol) && (
             <li>
               <Link to={RUTA_BANDEJA_AREA}>Bandeja del área</Link>
+            </li>
+          )}
+          {ROLES_DERIVACION.includes(usuario.rol) && (
+            <li>
+              <Link to={RUTA_ENVIADOS}>Enviados</Link>
             </li>
           )}
           <li>

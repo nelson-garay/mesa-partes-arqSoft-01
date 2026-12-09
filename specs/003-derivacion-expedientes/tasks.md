@@ -251,31 +251,31 @@ completo (QS-12 a QS-14). Usa las historias 1 y 2.
 
 ### Pruebas de la historia 3 (escribir primero; deben fallar)
 
-- [ ] T108 [P] [US3] Unitarias de la política para áreas: atención RECIBIDA habilita; pendiente → `RECEPCION_NO_CONFIRMADA`; conocimiento según FR-016; Dirección sin derivación no; FR-017 en sí y no; cierre DERIVADA solo si se deriva para atención; destino de conocimiento no cierra, en `backend/tests/unit/derivacion/politica-derivacion.test.ts`
-- [ ] T109 [P] [US3] Unitarias de `cerrarPorDerivacion` y de derivar desde un área (`desdeDerivacionId` propio y ajeno), en `backend/tests/unit/derivacion/derivar-expediente.use-case.test.ts`
-- [ ] T110 [P] [US3] Contrato de derivar con `desdeDerivacionId`, enviados y recorrido (completo y parcial), en `backend/tests/contract/derivacion.contract.test.ts`
-- [ ] T111 [P] [US3] Integración (H3-E1 a E7): operación única, datos intactos, DERIVADA, 403 posterior a datos y documentos, en `backend/tests/integration/derivacion/derivar-area.test.ts`
-- [ ] T112 [P] [US3] Integración de enviados y recorrido (H3-E8, FR-027, FR-031): estado actual con quién y cuándo, sin datos del administrado, recorrido completo para Mesa de Partes y áreas vigentes, parcial para las demás, en `backend/tests/integration/derivacion/enviados-recorrido.test.ts`
-- [ ] T113 [P] [US3] Concurrencia: dos derivaciones para atención a la vez con FR-017 en no, en `backend/tests/integration/derivacion/concurrencia.test.ts`
-- [ ] T114 [P] [US3] Componentes: enviados con sus estados y el recorrido, en `frontend/tests/enviados.test.tsx`
-- [ ] T115 [US3] E2E de H3: Secretaría deriva a Dirección y ve "Enviados", en `e2e/derivacion-bandeja.spec.ts`
-- [ ] T116 [US3] E2E de FR-026 para un área que ya derivó (403, solo su actuación), en `e2e/derivacion-acceso.spec.ts`
+- [X] T108 [P] [US3] Unitarias de la política para áreas: atención RECIBIDA habilita; pendiente → `RECEPCION_NO_CONFIRMADA`; conocimiento según FR-016; Dirección sin derivación no; FR-017 en sí y no; cierre DERIVADA solo si se deriva para atención; destino de conocimiento no cierra, en `backend/tests/unit/derivacion/politica-derivacion.test.ts`
+- [X] T109 [P] [US3] Unitarias de `cerrarPorDerivacion` y de derivar desde un área (`desdeDerivacionId` propio y ajeno), en `backend/tests/unit/derivacion/derivar-expediente.use-case.test.ts`
+- [X] T110 [P] [US3] Contrato de derivar con `desdeDerivacionId`, enviados y recorrido (completo y parcial), en `backend/tests/contract/derivacion.contract.test.ts`
+- [X] T111 [P] [US3] Integración (H3-E1 a E7): operación única, datos intactos, DERIVADA, 403 posterior a datos y documentos, en `backend/tests/integration/derivacion/derivar-area.test.ts`
+- [X] T112 [P] [US3] Integración de enviados y recorrido (H3-E8, FR-027, FR-031): estado actual con quién y cuándo, sin datos del administrado, recorrido completo para Mesa de Partes y áreas vigentes, parcial para las demás, en `backend/tests/integration/derivacion/enviados-recorrido.test.ts`
+- [X] T113 [P] [US3] Concurrencia: dos derivaciones para atención a la vez con FR-017 en no, en `backend/tests/integration/derivacion/concurrencia.test.ts`
+- [X] T114 [P] [US3] Componentes: enviados con sus estados y el recorrido, en `frontend/tests/enviados.test.tsx`
+- [X] T115 [US3] E2E de H3: Secretaría deriva a Dirección y ve "Enviados", en `e2e/derivacion-bandeja.spec.ts`
+- [X] T116 [US3] E2E de FR-026 para un área que ya derivó (403, solo su actuación), en `e2e/derivacion-acceso.spec.ts`
 
 ### Implementación de la historia 3
 
-- [ ] T117 [US3] Agregar `cerrarPorDerivacion` en `backend/src/modules/derivacion/domain/derivacion.ts`
-- [ ] T118 [US3] Agregar las reglas de FR-001, FR-016, FR-017 y FR-018 en `backend/src/modules/derivacion/domain/politica-derivacion.ts`
-- [ ] T119 [US3] Derivar desde un área y cerrar la anterior en `backend/src/modules/derivacion/application/derivar-expediente.use-case.ts`
-- [ ] T120 [US3] Preparación para un área (`desdeDerivacionId`, `motivoNoPuede`, finalidades) en `backend/src/modules/derivacion/application/preparar-derivacion.use-case.ts`
-- [ ] T121 [US3] Consultas de enviados y recorrido en `backend/src/modules/derivacion/infrastructure/postgres-derivacion.repository.ts`
-- [ ] T122 [P] [US3] Implementar `ConsultarEnviadosUseCase` en `backend/src/modules/derivacion/application/consultar-enviados.use-case.ts`
-- [ ] T123 [P] [US3] Implementar `ConsultarRecorridoUseCase` en `backend/src/modules/derivacion/application/consultar-recorrido.use-case.ts`
-- [ ] T124 [US3] Agregar esquemas, controlador y rutas de enviados y recorrido en `backend/src/modules/derivacion/presentation/` (`derivacion.schema.ts`, `derivacion.controller.ts`, `derivacion.routes.ts`)
-- [ ] T125 [US3] Agregar enviados y recorrido en `frontend/src/api/derivacion.ts`
-- [ ] T126 [P] [US3] Crear el componente del recorrido en `frontend/src/componentes/Recorrido.tsx`
-- [ ] T127 [US3] Crear la vista de enviados en `frontend/src/paginas/derivacion/Enviados.tsx` y su ruta en `frontend/src/rutas.tsx`
-- [ ] T128 [US3] Botón "Derivar" y recorrido en `frontend/src/paginas/derivacion/DetalleDerivacion.tsx`
-- [ ] T129 [US3] Mostrar el recorrido en `frontend/src/paginas/recepcion/DetalleExpediente.tsx`
+- [X] T117 [US3] Agregar `cerrarPorDerivacion` en `backend/src/modules/derivacion/domain/derivacion.ts`
+- [X] T118 [US3] Agregar las reglas de FR-001, FR-016, FR-017 y FR-018 en `backend/src/modules/derivacion/domain/politica-derivacion.ts`
+- [X] T119 [US3] Derivar desde un área y cerrar la anterior en `backend/src/modules/derivacion/application/derivar-expediente.use-case.ts`
+- [X] T120 [US3] Preparación para un área (`desdeDerivacionId`, `motivoNoPuede`, finalidades) en `backend/src/modules/derivacion/application/preparar-derivacion.use-case.ts`
+- [X] T121 [US3] Consultas de enviados y recorrido en `backend/src/modules/derivacion/infrastructure/postgres-derivacion.repository.ts`
+- [X] T122 [P] [US3] Implementar `ConsultarEnviadosUseCase` en `backend/src/modules/derivacion/application/consultar-enviados.use-case.ts`
+- [X] T123 [P] [US3] Implementar `ConsultarRecorridoUseCase` en `backend/src/modules/derivacion/application/consultar-recorrido.use-case.ts`
+- [X] T124 [US3] Agregar esquemas, controlador y rutas de enviados y recorrido en `backend/src/modules/derivacion/presentation/` (`derivacion.schema.ts`, `derivacion.controller.ts`, `derivacion.routes.ts`)
+- [X] T125 [US3] Agregar enviados y recorrido en `frontend/src/api/derivacion.ts`
+- [X] T126 [P] [US3] Crear el componente del recorrido en `frontend/src/componentes/Recorrido.tsx`
+- [X] T127 [US3] Crear la vista de enviados en `frontend/src/paginas/derivacion/Enviados.tsx` y su ruta en `frontend/src/rutas.tsx`
+- [X] T128 [US3] Botón "Derivar" y recorrido en `frontend/src/paginas/derivacion/DetalleDerivacion.tsx`
+- [X] T129 [US3] Mostrar el recorrido en `frontend/src/paginas/recepcion/DetalleExpediente.tsx`
 
 **Punto de control**: QS-12 a QS-14, con US1 y US2 sin regresiones. Aquí terminan las historias P1.
 

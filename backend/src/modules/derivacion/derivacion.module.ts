@@ -1,6 +1,7 @@
 /**
  * Raíz de composición del módulo Derivación (T075, T102; contracts/api-publica-modulos.md): la
- * derivación del ingreso (historia 1) y la bandeja del área con la recepción (historia 2).
+ * derivación del ingreso (historia 1), la bandeja del área con la recepción (historia 2) y derivar
+ * desde un área con lo enviado y el recorrido (historia 3).
  */
 import { Router, type RequestHandler } from 'express';
 import type pg from 'pg';
@@ -14,7 +15,9 @@ import type { ModuloRecepcion } from '../recepcion/index.js';
 import { ConfirmarRecepcionUseCase } from './application/confirmar-recepcion.use-case.js';
 import { ConsultarBandejaUseCase } from './application/consultar-bandeja.use-case.js';
 import { ConsultarDerivacionUseCase } from './application/consultar-derivacion.use-case.js';
+import { ConsultarEnviadosUseCase } from './application/consultar-enviados.use-case.js';
 import { ConsultarExpedienteAreaUseCase } from './application/consultar-expediente-area.use-case.js';
+import { ConsultarRecorridoUseCase } from './application/consultar-recorrido.use-case.js';
 import { DescargarDocumentoAreaUseCase } from './application/descargar-documento-area.use-case.js';
 import { DescargarDocumentoDerivacionUseCase } from './application/descargar-documento-derivacion.use-case.js';
 import { DerivarExpedienteUseCase } from './application/derivar-expediente.use-case.js';
@@ -57,12 +60,21 @@ export function crearModuloDerivacion(deps: DependenciasDerivacion) {
   const archivos = new RecepcionArchivosAdapter(deps.recepcion.archivos);
   const areas = new AdministracionAreasAdapter(deps.areas);
   const personal = new AdministracionPersonalAdapter(deps.usuarios);
-  const politica = new PoliticaDerivacion();
+  const politica = new PoliticaDerivacion({
+    conocimientoDeriva: deps.politica.conocimientoDeriva,
+    atencionSimultanea: deps.politica.atencionSimultanea,
+  });
   const historial = new HistorialAdapter(deps.historial);
   const comunes = { repositorio, expedientes, areas, personal, historial, uow: deps.uow };
 
   const controlador = new DerivacionController({
-    preparar: new PrepararDerivacionUseCase({ expedientes, areas, personal, politica }),
+    preparar: new PrepararDerivacionUseCase({
+      repositorio,
+      expedientes,
+      areas,
+      personal,
+      politica,
+    }),
     derivar: new DerivarExpedienteUseCase({
       ...comunes,
       archivos,
@@ -78,6 +90,8 @@ export function crearModuloDerivacion(deps: DependenciasDerivacion) {
     confirmarRecepcion: new ConfirmarRecepcionUseCase({ ...comunes, reloj }),
     consultarDerivacion: new ConsultarDerivacionUseCase(comunes),
     consultarExpediente: new ConsultarExpedienteAreaUseCase(comunes),
+    enviados: new ConsultarEnviadosUseCase(comunes),
+    recorrido: new ConsultarRecorridoUseCase(comunes),
     descargarDocumento: new DescargarDocumentoAreaUseCase(comunes),
     descargarDocumentoDerivacion: new DescargarDocumentoDerivacionUseCase({ ...comunes, archivos }),
   });

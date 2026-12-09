@@ -4,12 +4,14 @@
  * llamarse a TI), la revisión (solo los ingresos virtuales) y los envíos del cargo con su causa,
  * con "Reenviar" solo en los FALLIDOS. No hay rechazo, devolución ni borrado (FR-012). Desde aquí se
  * deriva el ingreso (003, T082); ya derivado, los documentos se listan sin descarga si el área de
- * quien consulta no tiene una derivación vigente (FR-026 de la 003).
+ * quien consulta no tiene una derivación vigente (FR-026 de la 003). Mesa de Partes ve siempre el
+ * recorrido completo del expediente (FR-027, T129).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { guardarArchivo } from '../../api/archivos';
 import { ErrorApi } from '../../api/cliente';
+import { apiDerivacion, type RecorridoExpediente } from '../../api/derivacion';
 import { NOMBRES_DE_CLASE_DOCUMENTO } from '../../api/publico';
 import {
   apiRecepcion,
@@ -20,6 +22,7 @@ import {
 import Cabecera from '../../componentes/Cabecera';
 import DialogoDerivar from '../../componentes/DialogoDerivar';
 import MensajeError from '../../componentes/MensajeError';
+import Recorrido from '../../componentes/Recorrido';
 import Tabla from '../../componentes/Tabla';
 import { RUTA_BANDEJA } from '../../sesion/Guardas';
 
@@ -54,10 +57,12 @@ export default function DetalleExpediente() {
   const [aviso2, setAviso2] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [derivando, setDerivando] = useState(false);
+  const [recorrido, setRecorrido] = useState<RecorridoExpediente | null>(null);
 
   const cargar = useCallback(async () => {
     try {
       setDetalle(await apiRecepcion.detalle(id));
+      setRecorrido(await apiDerivacion.recorrido(id).catch(() => null));
       setError(null);
     } catch (e) {
       setError(e);
@@ -75,6 +80,11 @@ export default function DetalleExpediente() {
       (e: unknown) => {
         if (vigente) setError(e);
       },
+    );
+    // El recorrido no oculta el detalle si falla.
+    apiDerivacion.recorrido(id).then(
+      (r) => vigente && setRecorrido(r),
+      () => undefined,
     );
     return () => {
       vigente = false;
@@ -301,6 +311,13 @@ export default function DetalleExpediente() {
                     </button>
                   </>
                 )}
+              </section>
+            )}
+
+            {recorrido && (
+              <section aria-label="Recorrido">
+                <h2>Recorrido</h2>
+                <Recorrido recorrido={recorrido} />
               </section>
             )}
 

@@ -6,8 +6,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { borrarCorreos } from './soporte/correo.js';
 import { OPERADOR } from './soporte/datos.js';
 import {
+  abrirDerivacionDeLaBandeja,
+  derivarComoMesa,
+  DIRECCION,
+  recibirYDerivar,
   registrarExpediente,
   SECRETARIA,
+  USUARIO_DIRECCION,
   USUARIO_SECRETARIA,
   USUARIO_UNIDAD,
 } from './soporte/derivacion.js';
@@ -53,7 +58,7 @@ test('Secretaría lo ve en su bandeja, lo abre, descarga y confirma la recepció
   await expect(fila).toContainText('Pendiente de recepción');
 
   await fila.getByRole('link', { name: tramite.codigo }).click();
-  await expect(page.getByText('Emitir el certificado.')).toBeVisible();
+  await expect(page.getByText('Emitir el certificado.').first()).toBeVisible();
   await expect(page.getByText(tramite.correo)).toBeVisible();
 
   const descarga = page.waitForEvent('download');
@@ -81,4 +86,52 @@ test('otra área no lo ve en su bandeja ni puede abrirlo (H2-E5)', async ({ page
   const directa = await page.request.get(`/api/v1/derivacion/expedientes/${tramite.id}`);
   expect(directa.status()).toBe(403);
   expect(((await directa.json()) as { codigo: string }).codigo).toBe('SIN_DERIVACION_VIGENTE');
+});
+
+// T115 — Historia 3 (QS-12 y QS-13): Secretaría, que recibió para atención, deriva a Dirección
+// General; su derivación queda derivada y "Enviados" sigue el estado actual con quién y cuándo.
+test('Secretaría deriva a Dirección y ve "Enviados" con el estado actual (QS-12, QS-13)', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const propio = await registrarExpediente(baseURL, `enviados.${sufijo}@correo.pe`);
+  await derivarComoMesa(browser, baseURL, propio);
+
+  await ingresarComo(page, USUARIO_SECRETARIA.usuario, USUARIO_SECRETARIA.clave);
+  await recibirYDerivar(page, propio.codigo, DIRECCION, 'Requiere su aprobación.');
+  // Su derivación quedó derivada: ya no tiene el expediente, solo el registro de su actuación.
+  await expect(
+    page.getByRole('region', { name: 'Derivación' }).getByText('Derivada', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/su área ya no tiene este expediente/i)).toBeVisible();
+  await expect(page.getByText(propio.correo)).toHaveCount(0);
+
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Enviados' }).click();
+  await expect(page).toHaveURL(/\/derivacion\/enviados/);
+  await page.getByLabel('Código').fill(propio.codigo);
+  await page.getByRole('button', { name: 'Buscar' }).click();
+  const fila = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: propio.codigo }) });
+  await expect(fila).toContainText(DIRECCION);
+  await expect(fila).toContainText('Pendiente de recepción');
+  await expect(fila).not.toContainText(propio.correo);
+
+  // Dirección confirma; Secretaría ve quién y cuándo.
+  const contexto = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  try {
+    const dirige = await contexto.newPage();
+    await ingresarComo(dirige, USUARIO_DIRECCION.usuario, USUARIO_DIRECCION.clave);
+    await abrirDerivacionDeLaBandeja(dirige, propio.codigo);
+    await dirige.getByRole('button', { name: 'Confirmar recepción' }).click();
+    await expect(
+      dirige.getByText(new RegExp(`Recibida por ${USUARIO_DIRECCION.usuario}`)),
+    ).toBeVisible();
+  } finally {
+    await contexto.close();
+  }
+  await page.reload();
+  await expect(fila).toContainText(`Recibida por ${USUARIO_DIRECCION.usuario}`);
 });

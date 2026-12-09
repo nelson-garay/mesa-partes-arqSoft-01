@@ -222,6 +222,22 @@ export const confirmarRecepcion = (s: SesionDePersonal, derivacionId: string) =>
     request(s.app).post(`${API_DERIVACION}/derivaciones/${derivacionId}/recepcion`).set(CSRF),
   );
 
+/** Historia 3: derivar desde un área, lo enviado y el recorrido. */
+export const derivarDesde = (
+  s: SesionDePersonal,
+  expedienteId: string,
+  desdeDerivacionId: string,
+  destino: DestinoDePrueba,
+  extra: Record<string, unknown> = {},
+  idempotencia: string | null = randomUUID(),
+) => derivar(s, expedienteId, destino, { desdeDerivacionId, ...extra }, idempotencia);
+
+export const enviadosArea = (s: SesionDePersonal, consulta: Record<string, string | number> = {}) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/enviados`).query(consulta));
+
+export const recorridoExpediente = (s: SesionDePersonal, expedienteId: string) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/expedientes/${expedienteId}/recorrido`));
+
 export const devolver = (
   s: SesionDePersonal,
   derivacionId: string,

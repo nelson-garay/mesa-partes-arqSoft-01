@@ -1,6 +1,7 @@
 // T041 — Concurrencia real contra Postgres (research D2 y D16): dos operadores derivan el mismo
 // ingreso, y desactivar un área compite con derivar hacia ella.
 // T092 — Dos confirmaciones de la misma derivación a la vez.
+// T113 — Dos derivaciones para atención a la vez desde la misma derivación recibida.
 import request from 'supertest';
 import { CSRF } from '../soporte/aplicacion.js';
 import {
@@ -8,6 +9,7 @@ import {
   conSesion,
   crearArea,
   derivar,
+  derivarDesde,
   sesionDe,
 } from '../soporte/personal.js';
 import { iniciarEscenario, type Escenario } from './soporte.js';
@@ -102,4 +104,69 @@ test('desactivar un área y derivar hacia ella: nunca queda desactivada con una 
     );
     expect(fila!.estado === 'DESACTIVADA' && (fila!.vigentes as number) > 0).toBe(false);
   }
+});
+
+// T113 — Dos derivaciones para atención a la vez desde la misma derivación recibida, con
+// FR-017 en no (H3-E1, research D2): una gana y la otra no deja nada.
+test('dos personas del área derivan a la vez: una gana, la otra 409 con el estado actual y sin eventos de más', async () => {
+  const area = await crearArea(e.base);
+  const destinoA = await crearArea(e.base);
+  const destinoB = await crearArea(e.base);
+  const primera = await sesionDe(e.base, e.sistema.app, 'USUARIO_AREA', area);
+  const segunda = await sesionDe(e.base, e.sistema.app, 'USUARIO_AREA', area);
+  for (let intento = 0; intento < 3; intento += 1) {
+    const id = await e.ingreso();
+    const { derivacionId } = await e.derivarA(id, area);
+    expect((await confirmarRecepcion(primera, derivacionId)).status).toBe(200);
+    const respuestas = await Promise.all([
+      derivarDesde(primera, id, derivacionId, { areaId: destinoA }),
+      derivarDesde(segunda, id, derivacionId, { areaId: destinoB }),
+    ]);
+    expect(respuestas.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(respuestas.find((r) => r.status === 409)!.body).toMatchObject({
+      codigo: 'DERIVACION_CAMBIO_ESTADO',
+      estadoActual: 'DERIVADA',
+    });
+    const [original] = await e.filas(
+      'SELECT estado, cerrada_por_derivacion_id FROM derivacion.derivacion WHERE id = $1',
+      [derivacionId],
+    );
+    expect(original!.estado).toBe('DERIVADA');
+    // Solo la del ingreso y la ganadora; una sola atención vigente en el expediente.
+    expect(
+      await e.filas('SELECT 1 FROM derivacion.derivacion WHERE expediente_id = $1', [id]),
+    ).toHaveLength(2);
+    expect(
+      await e.filas(
+        `SELECT 1 FROM derivacion.derivacion
+          WHERE expediente_id = $1 AND finalidad = 'ATENCION'
+            AND estado IN ('PENDIENTE_RECEPCION', 'RECIBIDA')`,
+        [id],
+      ),
+    ).toHaveLength(1);
+    expect(
+      await e.filas(
+        `SELECT 1 FROM historial.evento WHERE accion = 'EXPEDIENTE_DERIVADO' AND entidad_id = $1`,
+        [id],
+      ),
+    ).toHaveLength(2);
+  }
+});
+
+test('derivar desde el área y confirmar la recepción de la nueva a la vez no deja estados cruzados', async () => {
+  const area = await crearArea(e.base);
+  const destino2 = await crearArea(e.base);
+  const origen = await sesionDe(e.base, e.sistema.app, 'USUARIO_AREA', area);
+  const receptor = await sesionDe(e.base, e.sistema.app, 'USUARIO_AREA', destino2);
+  const id = await e.ingreso();
+  const { derivacionId } = await e.derivarA(id, area);
+  expect((await confirmarRecepcion(origen, derivacionId)).status).toBe(200);
+  const nueva = await derivarDesde(origen, id, derivacionId, { areaId: destino2 });
+  expect(nueva.status).toBe(201);
+  const [recibida, repetida] = await Promise.all([
+    confirmarRecepcion(receptor, nueva.body.derivaciones[0].id),
+    derivarDesde(origen, id, derivacionId, { areaId: destino2 }),
+  ]);
+  expect(recibida.status).toBe(200);
+  expect(repetida.status).toBe(409);
 });

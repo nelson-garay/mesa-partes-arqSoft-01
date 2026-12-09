@@ -4,11 +4,15 @@ import { PoliticaDerivacion } from '../../../src/modules/derivacion/domain/polit
 import { NoEncontradoError } from '../../../src/shared/errores.js';
 import {
   armarPuertos,
+  derivacionRegistrada,
+  DIRECCION,
+  DIRECTOR,
   EXPEDIENTE,
   INACTIVA,
   OPERADOR,
   reloj,
   SECRETARIA,
+  SECRETARIO,
   UNIDAD,
 } from './dobles.js';
 
@@ -86,4 +90,62 @@ it('un expediente que no existe es NoEncontradoError', async () => {
   await expect(
     caso.ejecutar('0192f0c0-0000-7000-8000-00000000ffff', OPERADOR),
   ).rejects.toBeInstanceOf(NoEncontradoError);
+});
+
+// T120 (historia 3): la preparación para un área.
+describe('preparar desde un área', () => {
+  const DESDE = '0192f0c0-0000-7000-8000-0000000000b1';
+  const armarArea = (propia: Parameters<typeof derivacionRegistrada>[0]) => {
+    const a = armar({ derivadoEn: reloj.ahora(), canal: 'VIRTUAL' });
+    a.derivaciones.push(derivacionRegistrada(propia));
+    return a;
+  };
+
+  it('con atención recibida puede derivar, indica cuál cierra y no sugiere ni revisa', async () => {
+    const { caso } = armarArea({ id: DESDE, estado: 'RECIBIDA' });
+    const r = await caso.ejecutar(EXPEDIENTE, SECRETARIO);
+    expect(r).toMatchObject({
+      puedeDerivar: true,
+      motivoNoPuede: null,
+      desdeDerivacionId: DESDE,
+      esIngreso: false,
+      revisionPendiente: false,
+      areaSugerida: null,
+      avisoSugerencia: null,
+      admiteVariosDestinos: false,
+      finalidadesPermitidas: ['ATENCION', 'CONOCIMIENTO'],
+    });
+    expect(r.areasActivas.map((a) => a.id)).not.toContain(SECRETARIA);
+    expect(r.areasActivas.map((a) => a.id)).toContain(UNIDAD);
+  });
+
+  it('pendiente de recepción: no puede y pide confirmar la recepción', async () => {
+    const { caso } = armarArea({ id: DESDE, estado: 'PENDIENTE_RECEPCION' });
+    expect(await caso.ejecutar(EXPEDIENTE, SECRETARIO)).toMatchObject({
+      puedeDerivar: false,
+      motivoNoPuede: 'RECEPCION_NO_CONFIRMADA',
+      desdeDerivacionId: null,
+    });
+  });
+
+  it('ya derivada por su área: no puede (el área ya no tiene el expediente)', async () => {
+    const { caso } = armarArea({ id: DESDE, estado: 'DERIVADA' });
+    expect(await caso.ejecutar(EXPEDIENTE, SECRETARIO)).toMatchObject({
+      puedeDerivar: false,
+      motivoNoPuede: 'SIN_PERMISO_DERIVAR',
+    });
+  });
+
+  it('Dirección sin derivación recibida no puede derivar', async () => {
+    const { caso } = armarArea({ id: DESDE, estado: 'RECIBIDA' });
+    expect(await caso.ejecutar(EXPEDIENTE, DIRECTOR)).toMatchObject({
+      puedeDerivar: false,
+      motivoNoPuede: 'SIN_PERMISO_DERIVAR',
+    });
+    const { caso: otro } = armarArea({ id: DESDE, estado: 'RECIBIDA', areaDestinoId: DIRECCION });
+    expect(await otro.ejecutar(EXPEDIENTE, DIRECTOR)).toMatchObject({
+      puedeDerivar: true,
+      desdeDerivacionId: DESDE,
+    });
+  });
 });

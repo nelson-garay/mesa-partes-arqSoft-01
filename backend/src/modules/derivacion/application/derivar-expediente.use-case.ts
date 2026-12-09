@@ -1,14 +1,19 @@
 /**
- * DerivarExpedienteUseCase (T071; historia 1). Una sola unidad de trabajo (research D3): bloquea el
- * expediente, valida, marca el ingreso como revisado (FR-032), crea la derivación, lo marca como
- * derivado, incorpora el documento y registra los eventos. Si algo falla no queda nada, tampoco el
- * enlace del documento.
+ * DerivarExpedienteUseCase (T071, T119; historias 1 y 3). Una sola unidad de trabajo (research D3):
+ * bloquea el expediente, valida, y
+ * - en el ingreso, marca el ingreso como revisado (FR-032), crea la derivación y lo marca como
+ *   derivado;
+ * - desde un área, crea la derivación y cierra la propia como DERIVADA con una actualización
+ *   condicional (FR-018, research D2).
+ * Incorpora el documento y registra los eventos. Si algo falla no queda nada, tampoco el enlace
+ * del documento.
  */
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
 import {
   AccesoDenegadoError,
   AreaInactivaError,
   DatosInvalidosError,
+  DerivacionCambioEstadoError,
   NoEncontradoError,
 } from '../../../shared/errores.js';
 import type { Reloj } from '../../../shared/reloj.js';
@@ -25,6 +30,7 @@ import type {
 } from '../domain/derivacion.repository.js';
 import { sinPermisoDerivar, type PoliticaDerivacion } from '../domain/politica-derivacion.js';
 import type { RegistroHistorial } from '../domain/registro-historial.port.js';
+import { SituacionExpediente } from '../domain/situacion-expediente.js';
 import type {
   DerivacionVista,
   DerivarExpedienteComando,
@@ -74,9 +80,23 @@ export class DerivarExpedienteUseCase {
     if (!expediente) {
       throw new NoEncontradoError('No se encontró el expediente.', 'EXPEDIENTE_NO_ENCONTRADO');
     }
-    if (c.desdeDerivacionId) throw sinPermisoDerivar();
     const idsDestino = c.destinos.map((d) => d.areaId);
-    politica.exigirDerivarIngreso(c.usuario, expediente, idsDestino);
+    // Bajo el bloqueo: lo que otra persona hizo mientras se esperaba ya está visible (research D2).
+    let desde: Derivacion | null = null;
+    if (c.desdeDerivacionId) {
+      desde = await repositorio.buscar(c.desdeDerivacionId);
+      if (!desde || desde.expedienteId !== expediente.id) throw sinPermisoDerivar();
+      politica.exigirDerivarDesdeArea(c.usuario, desde, idsDestino);
+      const situacion = new SituacionExpediente(await repositorio.deExpediente(expediente.id));
+      const cierraId = c.destinos.some((d) => politica.cierraAlDerivar(desde!, d.finalidad))
+        ? desde.id
+        : null;
+      for (const destino of c.destinos) {
+        politica.exigirAtencionUnica(situacion, cierraId, destino.finalidad);
+      }
+    } else {
+      politica.exigirDerivarIngreso(c.usuario, expediente, idsDestino);
+    }
 
     const encontradas = await areas.bloquearActivas(idsDestino);
     for (const id of idsDestino) {
@@ -85,7 +105,8 @@ export class DerivarExpedienteUseCase {
       if (!area.activa) throw new AreaInactivaError();
     }
 
-    await expedientes.marcarRevisadoSiFalta(c.expedienteId, c.usuario.id);
+    // La revisión y la marca de derivado son del ingreso (FR-032, research D1).
+    if (!desde) await expedientes.marcarRevisadoSiFalta(c.expedienteId, c.usuario.id);
 
     const ahora = this.deps.reloj.ahora();
     const operacion = {
@@ -103,7 +124,8 @@ export class DerivarExpedienteUseCase {
         expedienteCodigo: expediente.codigo,
         responsable: c.usuario,
         areaDestinoId: destino.areaId,
-        areaSugeridaId: expediente.areaDestinoId,
+        areaSugeridaId: desde ? null : expediente.areaDestinoId,
+        derivaDesdeId: desde?.id ?? null,
         indicaciones: destino.indicaciones,
         finalidad: destino.finalidad,
         creadaEn: ahora,
@@ -111,7 +133,8 @@ export class DerivarExpedienteUseCase {
     );
     await repositorio.crearOperacion(operacion);
     for (const d of derivaciones) await repositorio.insertar(d);
-    await expedientes.marcarDerivado(expediente.id, c.usuario.id, ahora);
+    const cerrada = desde ? await this.cerrarLaPropia(c, desde, derivaciones, ahora) : null;
+    if (!desde) await expedientes.marcarDerivado(expediente.id, c.usuario.id, ahora);
 
     const entidad = {
       tipo: 'EXPEDIENTE' as const,
@@ -151,6 +174,7 @@ export class DerivarExpedienteUseCase {
           areaDestinoId: d.areaDestinoId,
           finalidad: d.finalidad,
           areaSugeridaId: d.areaSugeridaId,
+          ...(desde ? { cierraDerivacionId: cerrada?.id ?? null } : {}),
           politica: this.deps.configuracion,
         },
       });
@@ -158,8 +182,35 @@ export class DerivarExpedienteUseCase {
     return {
       operacionId: operacion.id,
       derivaciones: await this.vistas(derivaciones, documento),
+      cerrada: cerrada ? (await this.vistas([cerrada], null))[0]! : null,
       repetida: false,
     };
+  }
+
+  /**
+   * FR-018: derivar para atención lo recibido para atención cierra la derivación del área como
+   * DERIVADA, apuntando a la nueva. Actualización condicional: si otra persona actuó antes, 409.
+   */
+  private async cerrarLaPropia(
+    c: DerivarExpedienteComando,
+    desde: Derivacion,
+    derivaciones: Derivacion[],
+    en: Date,
+  ): Promise<Derivacion | null> {
+    const { politica, repositorio } = this.deps;
+    const nueva = derivaciones.find((d) => politica.cierraAlDerivar(desde, d.finalidad));
+    if (!nueva) return null;
+    const cerrada = desde.cerrarPorDerivacion({
+      areaId: c.usuario.areaId,
+      usuarioId: c.usuario.id,
+      derivacionNuevaId: nueva.id,
+      en,
+    });
+    if (!(await repositorio.cambiarEstado(cerrada, 'RECIBIDA'))) {
+      const ahora = await repositorio.buscar(desde.id);
+      throw new DerivacionCambioEstadoError(ahora?.estado ?? desde.estado);
+    }
+    return cerrada;
   }
 
   private async repetida(
@@ -169,9 +220,18 @@ export class DerivarExpedienteUseCase {
     if (previa.derivaciones.some((d) => d.expedienteId !== c.expedienteId)) {
       throw new DatosInvalidosError('Idempotency-Key', 'Esa clave ya se usó en otra operación.');
     }
+    // La derivación que esta operación cerró, si cerró alguna (apunta a una de las creadas).
+    const origenId = previa.derivaciones[0]?.derivaDesdeId;
+    const origen = origenId ? await this.deps.repositorio.buscar(origenId) : null;
+    const cerrada =
+      origen?.estado === 'DERIVADA' &&
+      previa.derivaciones.some((d) => d.id === origen.cerradaPorDerivacionId)
+        ? (await this.vistas([origen], null))[0]!
+        : null;
     return {
       operacionId: previa.operacion.id,
       derivaciones: await this.vistas(previa.derivaciones, previa.documento),
+      cerrada,
       repetida: true,
     };
   }

@@ -6,7 +6,7 @@ export interface DerivarExpedienteComando {
   expedienteId: string;
   usuario: { id: string; nombreUsuario: string; rol: string; areaId: string };
   claveIdempotencia: string;
-  /** Con valor, es una derivación desde un área (historias 3 y 4): todavía no se admite. */
+  /** Con valor, es una derivación desde un área (historia 3; la 4 añade las devoluciones). */
   desdeDerivacionId?: string;
   documentoTemporalId?: string;
   destinos: Array<{ areaId: string; finalidad: Finalidad; indicaciones: string }>;
@@ -24,6 +24,8 @@ export type DerivacionVista = DatosDerivacion & {
 export interface ResultadoDerivar {
   operacionId: string;
   derivaciones: DerivacionVista[];
+  /** La derivación que quedó DERIVADA en la misma operación (FR-018), si se cerró alguna. */
+  cerrada: DerivacionVista | null;
   /** true si es la respuesta a una Idempotency-Key ya usada. */
   repetida: boolean;
 }

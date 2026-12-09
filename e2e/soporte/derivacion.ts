@@ -1,14 +1,15 @@
 // Datos de las end-to-end de la 003 (T046): tres áreas, su personal, un tipo de trámite cuya área
 // destino es Secretaría Académica y el registro de expedientes. Se siembran en la preparación
 // global (preparar.ts), antes de que algún test cargue el catálogo público (caché de 5 minutos).
-import { request } from '@playwright/test';
-import { ADMIN } from './datos.js';
+import { expect, request, type Browser, type Page } from '@playwright/test';
+import { ADMIN, OPERADOR } from './datos.js';
 import {
   presentarTramiteVirtual,
   tipoIdPorNombre,
   type FueraDelCatalogo,
   type TramitePresentado,
 } from './portal-api.js';
+import { ingresarComo } from './sesion.js';
 import { crearUsuarioConRol, literal, psql } from './sistema.js';
 
 export const SECRETARIA = 'Secretaría Académica';
@@ -89,4 +90,59 @@ export async function registrarExpediente(
   } finally {
     await api.dispose();
   }
+}
+
+// ------------------------------------------------------------------ Historia 3 (T115, T116)
+
+/** Mesa de Partes deriva el ingreso a su área sugerida (Secretaría), en un contexto aparte. */
+export async function derivarComoMesa(
+  browser: Browser,
+  baseURL: string | undefined,
+  t: TramitePresentado,
+  indicaciones = 'Emitir el certificado.',
+): Promise<void> {
+  const contexto = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  try {
+    const page = await contexto.newPage();
+    await ingresarComo(page, OPERADOR.usuario, OPERADOR.clave);
+    await page.goto(`/recepcion/expedientes/${t.id}`);
+    await page.getByRole('button', { name: 'Derivar', exact: true }).click();
+    const dialogo = page.getByRole('dialog', { name: `Derivar ${t.codigo}` });
+    await dialogo.getByLabel('Finalidad').selectOption('ATENCION');
+    await dialogo.getByLabel('Indicaciones').fill(indicaciones);
+    await dialogo.getByRole('button', { name: 'Confirmar derivación' }).click();
+    await expect(page.getByRole('status')).toContainText(`se derivó a ${SECRETARIA}`);
+  } finally {
+    await contexto.close();
+  }
+}
+
+/** Abre el detalle de la derivación del código desde la bandeja del área (todas las vistas). */
+export async function abrirDerivacionDeLaBandeja(page: Page, codigo: string): Promise<void> {
+  await page.goto(`/derivacion/bandeja?vista=TODAS&codigo=${encodeURIComponent(codigo)}`);
+  await page.getByRole('link', { name: codigo }).click();
+  await expect(
+    page.getByRole('heading', { name: `Derivación del expediente ${codigo}` }),
+  ).toBeVisible();
+}
+
+/** La sesión de `page` es de Secretaría: confirma la recepción y deriva a `destino`. */
+export async function recibirYDerivar(
+  page: Page,
+  codigo: string,
+  destino: string,
+  indicaciones: string,
+): Promise<void> {
+  await abrirDerivacionDeLaBandeja(page, codigo);
+  await page.getByRole('button', { name: 'Confirmar recepción' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Derivación' }).getByText(/Recibida por/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Derivar', exact: true }).click();
+  const dialogo = page.getByRole('dialog', { name: `Derivar ${codigo}` });
+  await dialogo.getByLabel('Área de destino').selectOption({ label: destino });
+  await dialogo.getByLabel('Finalidad').selectOption('ATENCION');
+  await dialogo.getByLabel('Indicaciones').fill(indicaciones);
+  await dialogo.getByRole('button', { name: 'Confirmar derivación' }).click();
+  await expect(page.getByRole('status')).toContainText(`se derivó a ${destino}`);
 }

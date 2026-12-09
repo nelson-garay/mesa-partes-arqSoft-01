@@ -47,6 +47,24 @@ export interface FiltrosBandejaArea {
   conocimientoConfirma: boolean;
 }
 
+/** Lo enviado por un área (FR-031; research D7). */
+export interface FiltrosEnviados {
+  areaId: string;
+  estado?: EstadoDerivacion;
+  /** Fechas AAAA-MM-DD de la creación, en la hora de Lima. */
+  desde?: string;
+  hasta?: string;
+  codigo?: string;
+  pagina: number;
+  tamano: number;
+}
+
+export interface EnviadoRegistrado {
+  derivacion: Derivacion;
+  /** Si fue devuelta, el motivo escrito en la devolución (FR-020). */
+  motivoDevolucion: string | null;
+}
+
 export interface RepositorioDerivaciones {
   /** Un solo cambio a la vez por expediente, hasta que termine la transacción (research D2). */
   bloquearExpediente(expedienteId: string): Promise<void>;
@@ -64,6 +82,10 @@ export interface RepositorioDerivaciones {
   cambiarEstado(derivacion: Derivacion, desde: EstadoDerivacion): Promise<boolean>;
   /** De la más antigua a la más reciente. */
   bandeja(filtros: FiltrosBandejaArea): Promise<{ elementos: Derivacion[]; total: number }>;
+  /** De la más reciente a la más antigua (FR-031). */
+  enviados(filtros: FiltrosEnviados): Promise<{ elementos: EnviadoRegistrado[]; total: number }>;
+  /** Todas las derivaciones del expediente, de la más antigua a la más reciente (FR-027). */
+  recorridoDe(expedienteId: string): Promise<Derivacion[]>;
   /** Las derivaciones vigentes del área sobre el expediente (FR-026). */
   vigentesDeArea(expedienteId: string, areaId: string): Promise<Derivacion[]>;
   deOperacion(operacionId: string): Promise<Derivacion[]>;

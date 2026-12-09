@@ -5,6 +5,7 @@ import {
   AreaDestinoIgualOrigenError,
   DatosInvalidosError,
   DerivacionCambioEstadoError,
+  RecepcionNoConfirmadaError,
 } from '../../../src/shared/errores.js';
 
 const datos = {
@@ -116,6 +117,74 @@ describe('Derivacion.confirmarRecepcion', () => {
       expect(() => confirmar(d)).toThrow(DerivacionCambioEstadoError);
       try {
         confirmar(d);
+      } catch (e) {
+        expect((e as DerivacionCambioEstadoError).estadoActual).toBe(estado);
+      }
+    },
+  );
+});
+
+// T109: derivar desde un área guarda de dónde viene y cierra la propia como DERIVADA (FR-018).
+describe('Derivacion.crear desde un área', () => {
+  it('guarda la derivación desde la que se deriva', () => {
+    const d = Derivacion.crear({ ...datos, derivaDesdeId: '0192f0c0-0000-7000-8000-0000000000b9' });
+    expect(d.derivaDesdeId).toBe('0192f0c0-0000-7000-8000-0000000000b9');
+    expect(d.areaSugeridaId).toBeNull();
+  });
+});
+
+describe('Derivacion.cerrarPorDerivacion', () => {
+  const NUEVA = '0192f0c0-0000-7000-8000-0000000000b8';
+  const USUARIO = '0192f0c0-0000-7000-8000-0000000000a2';
+  const EN = new Date('2026-03-04T10:00:00Z');
+  const recibida = () =>
+    Derivacion.desde({
+      ...Derivacion.crear(datos),
+      estado: 'RECIBIDA',
+      recibidaEn: new Date('2026-03-03T14:00:00Z'),
+      recibidaPor: USUARIO,
+    });
+  const cerrar = (d: Derivacion, areaId = datos.areaDestinoId) =>
+    d.cerrarPorDerivacion({ areaId, usuarioId: USUARIO, derivacionNuevaId: NUEVA, en: EN });
+
+  it('queda DERIVADA con quién, cuándo y la derivación nueva, sin tocar lo demás', () => {
+    const original = recibida();
+    const cerrada = cerrar(original);
+    expect(cerrada).toMatchObject({
+      id: original.id,
+      estado: 'DERIVADA',
+      cerradaEn: EN,
+      cerradaPor: USUARIO,
+      cerradaPorDerivacionId: NUEVA,
+      recibidaEn: original.recibidaEn,
+      recibidaPor: USUARIO,
+      indicaciones: original.indicaciones,
+    });
+    expect(original.estado).toBe('RECIBIDA');
+  });
+
+  it('solo la cierra el área de destino', () => {
+    let error: unknown;
+    try {
+      cerrar(recibida(), datos.responsable.areaId);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(AccesoDenegadoError);
+    expect((error as AccesoDenegadoError).codigo).toBe('NO_ES_AREA_DESTINO');
+  });
+
+  it('pendiente de recepción pide confirmar antes (H3-E2)', () => {
+    expect(() => cerrar(Derivacion.crear(datos))).toThrow(RecepcionNoConfirmadaError);
+  });
+
+  it.each(['DEVUELTA', 'DERIVADA'] as const)(
+    'una derivación %s ya no se cierra y dice su estado',
+    (estado) => {
+      const d = Derivacion.desde({ ...recibida(), estado });
+      expect(() => cerrar(d)).toThrow(DerivacionCambioEstadoError);
+      try {
+        cerrar(d);
       } catch (e) {
         expect((e as DerivacionCambioEstadoError).estadoActual).toBe(estado);
       }

@@ -1,5 +1,5 @@
 /**
- * DerivacionController (T073, T102): preparación, derivar (con Idempotency-Key), subida del
+ * DerivacionController (T073, T102, T124): preparación, derivar (con Idempotency-Key), subida del
  * documento y, desde la historia 2, la bandeja del área, la recepción, el expediente visto desde
  * el área y las descargas. Las rutas pasan antes por la autenticación y por `requerirRol`.
  */
@@ -12,9 +12,14 @@ import type {
 } from '../application/consultar-bandeja.use-case.js';
 import type { ConsultarDerivacionUseCase } from '../application/consultar-derivacion.use-case.js';
 import type {
+  ConsultarEnviadosUseCase,
+  ItemEnviado,
+} from '../application/consultar-enviados.use-case.js';
+import type {
   ConsultarExpedienteAreaUseCase,
   ExpedienteVistoPorArea,
 } from '../application/consultar-expediente-area.use-case.js';
+import type { ConsultarRecorridoUseCase } from '../application/consultar-recorrido.use-case.js';
 import type { DescargarDocumentoAreaUseCase } from '../application/descargar-documento-area.use-case.js';
 import type { DescargarDocumentoDerivacionUseCase } from '../application/descargar-documento-derivacion.use-case.js';
 import type { DerivacionVista } from '../application/derivar-expediente.command.js';
@@ -22,7 +27,11 @@ import type { DerivarExpedienteUseCase } from '../application/derivar-expediente
 import type { PrepararDerivacionUseCase } from '../application/preparar-derivacion.use-case.js';
 import type { SubirDocumentoDerivacionUseCase } from '../application/subir-documento-derivacion.use-case.js';
 import type { ArchivoDescargado } from '../domain/consulta-expedientes.port.js';
-import type { DerivarEntrada, FiltrosBandejaAreaEntrada } from './derivacion.schema.js';
+import type {
+  DerivarEntrada,
+  FiltrosBandejaAreaEntrada,
+  FiltrosEnviadosEntrada,
+} from './derivacion.schema.js';
 
 function usuarioDe(req: Request) {
   const u = req.usuario;
@@ -62,6 +71,14 @@ const itemJson = (d: ItemBandejaArea) => ({
   tipoTramite: d.tipoTramite,
   claseDocumento: d.claseDocumento,
   administrado: d.administrado,
+});
+
+/** contracts/openapi.yaml › Derivacion, con el motivo si fue devuelta (FR-031). */
+const enviadoJson = (d: ItemEnviado) => ({
+  ...aJson(d),
+  tipoTramite: d.tipoTramite,
+  claseDocumento: d.claseDocumento,
+  motivoDevolucion: d.motivoDevolucion,
 });
 
 /** contracts/openapi.yaml › DetalleParaArea. */
@@ -128,6 +145,8 @@ export class DerivacionController {
       confirmarRecepcion: ConfirmarRecepcionUseCase;
       consultarDerivacion: ConsultarDerivacionUseCase;
       consultarExpediente: ConsultarExpedienteAreaUseCase;
+      enviados: ConsultarEnviadosUseCase;
+      recorrido: ConsultarRecorridoUseCase;
       descargarDocumento: DescargarDocumentoAreaUseCase;
       descargarDocumentoDerivacion: DescargarDocumentoDerivacionUseCase;
     },
@@ -147,9 +166,11 @@ export class DerivacionController {
       ...(cuerpo.desdeDerivacionId ? { desdeDerivacionId: cuerpo.desdeDerivacionId } : {}),
       ...(cuerpo.documentoTemporalId ? { documentoTemporalId: cuerpo.documentoTemporalId } : {}),
     });
-    res
-      .status(r.repetida ? 200 : 201)
-      .json({ operacionId: r.operacionId, derivaciones: r.derivaciones.map(aJson) });
+    res.status(r.repetida ? 200 : 201).json({
+      operacionId: r.operacionId,
+      derivaciones: r.derivaciones.map(aJson),
+      cerrada: r.cerrada ? aJson(r.cerrada) : null,
+    });
   };
 
   subirAdjunto = async (req: Request, res: Response): Promise<void> => {
@@ -185,6 +206,32 @@ export class DerivacionController {
       },
     });
     res.status(200).json({ total: r.total, elementos: r.elementos.map(itemJson) });
+  };
+
+  enviados = async (req: Request, res: Response): Promise<void> => {
+    const { tamanoPagina, ...resto } = validado<{ query: FiltrosEnviadosEntrada }>(res).query;
+    const r = await this.d.enviados.ejecutar({
+      usuario: usuarioDe(req),
+      filtros: {
+        pagina: resto.pagina,
+        tamano: tamanoPagina,
+        ...(resto.estado ? { estado: resto.estado } : {}),
+        ...(resto.desde ? { desde: resto.desde } : {}),
+        ...(resto.hasta ? { hasta: resto.hasta } : {}),
+        ...(resto.codigo ? { codigo: resto.codigo } : {}),
+      },
+    });
+    res.status(200).json({ total: r.total, elementos: r.elementos.map(enviadoJson) });
+  };
+
+  recorrido = async (req: Request, res: Response): Promise<void> => {
+    const r = await this.d.recorrido.ejecutar({
+      expedienteId: expedienteDe(res),
+      usuario: usuarioDe(req),
+    });
+    res
+      .status(200)
+      .json({ codigo: r.codigo, completo: r.completo, derivaciones: r.derivaciones.map(aJson) });
   };
 
   verDerivacion = async (req: Request, res: Response): Promise<void> => {

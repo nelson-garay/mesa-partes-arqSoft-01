@@ -7,6 +7,7 @@ import {
   AreaDestinoIgualOrigenError,
   DatosInvalidosError,
   DerivacionCambioEstadoError,
+  RecepcionNoConfirmadaError,
 } from '../../../shared/errores.js';
 import type { EstadoDerivacion } from './estado-derivacion.js';
 import { FINALIDADES, type Finalidad } from './finalidad.js';
@@ -60,6 +61,8 @@ export class Derivacion {
     responsable: Responsable;
     areaDestinoId: string;
     areaSugeridaId?: string | null;
+    /** La derivación del área de origen que habilitó esta (historias 3 y 4). */
+    derivaDesdeId?: string | null;
     indicaciones: string;
     finalidad: Finalidad;
     creadaEn: Date;
@@ -90,7 +93,7 @@ export class Derivacion {
       finalidad: n.finalidad,
       esDevolucion: false,
       devuelveId: null,
-      derivaDesdeId: null,
+      derivaDesdeId: n.derivaDesdeId ?? null,
       estado: 'PENDIENTE_RECEPCION',
       recibidaEn: null,
       recibidaPor: null,
@@ -117,6 +120,34 @@ export class Derivacion {
       estado: 'RECIBIDA',
       recibidaEn: n.en,
       recibidaPor: n.usuarioId,
+    });
+  }
+
+  /**
+   * El área de destino pasa el expediente a otra y cierra su derivación como DERIVADA (T117;
+   * FR-018, H3-E1). Devuelve la derivación cerrada; esta no cambia. Solo se cierra una RECIBIDA:
+   * pendiente pide confirmar antes (H3-E2); cerrada por otra persona, 409 con el estado actual.
+   */
+  cerrarPorDerivacion(n: {
+    areaId: string;
+    usuarioId: string;
+    derivacionNuevaId: string;
+    en: Date;
+  }): Derivacion {
+    if (n.areaId !== this.areaDestinoId) {
+      throw new AccesoDenegadoError(
+        'Solo el personal del área de destino deriva el expediente.',
+        'NO_ES_AREA_DESTINO',
+      );
+    }
+    if (this.estado === 'PENDIENTE_RECEPCION') throw new RecepcionNoConfirmadaError();
+    if (this.estado !== 'RECIBIDA') throw new DerivacionCambioEstadoError(this.estado);
+    return new Derivacion({
+      ...this,
+      estado: 'DERIVADA',
+      cerradaEn: n.en,
+      cerradaPor: n.usuarioId,
+      cerradaPorDerivacionId: n.derivacionNuevaId,
     });
   }
 }

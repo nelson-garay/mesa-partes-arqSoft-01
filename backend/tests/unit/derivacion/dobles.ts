@@ -19,6 +19,7 @@ import {
 import type {
   DocumentoDerivacion,
   FiltrosBandejaArea,
+  FiltrosEnviados,
   Operacion,
   RepositorioDerivaciones,
 } from '../../../src/modules/derivacion/domain/derivacion.repository.js';
@@ -34,6 +35,7 @@ export const MESA = '0192f0c0-0000-7000-8000-0000000000c1';
 export const SECRETARIA = '0192f0c0-0000-7000-8000-0000000000c2';
 export const UNIDAD = '0192f0c0-0000-7000-8000-0000000000c3';
 export const INACTIVA = '0192f0c0-0000-7000-8000-0000000000c4';
+export const DIRECCION = '0192f0c0-0000-7000-8000-0000000000c5';
 export const TEMPORAL = '0192f0c0-0000-7000-8000-0000000000f1';
 
 export const OPERADOR = {
@@ -50,6 +52,7 @@ const AREAS = new Map([
   [SECRETARIA, { id: SECRETARIA, nombre: 'Secretaría Académica', activa: true }],
   [UNIDAD, { id: UNIDAD, nombre: 'Unidad Administrativa', activa: true }],
   [INACTIVA, { id: INACTIVA, nombre: 'Área cerrada', activa: false }],
+  [DIRECCION, { id: DIRECCION, nombre: 'Dirección General', activa: true }],
 ]);
 
 export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
@@ -71,6 +74,7 @@ export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
 
   /** Filtros que recibió la bandeja, para comprobar lo que pasa el caso de uso. */
   const filtrosBandeja: FiltrosBandejaArea[] = [];
+  const filtrosEnviados: FiltrosEnviados[] = [];
   /** Si se llena, `cambiarEstado` responde que otra persona ganó (research D2). */
   const competidor: { estado: EstadoDerivacion | null } = { estado: null };
 
@@ -102,6 +106,26 @@ export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
       derivaciones.filter(
         (d) => d.expedienteId === expedienteId && d.areaDestinoId === areaId && esVigente(d.estado),
       ),
+    enviados: async (f) => {
+      filtrosEnviados.push(f);
+      const elementos = derivaciones
+        .filter((d) => d.areaOrigenId === f.areaId)
+        .filter((d) => (f.estado ? d.estado === f.estado : true))
+        .sort((a, b) => b.creadaEn.getTime() - a.creadaEn.getTime())
+        .map((derivacion) => ({
+          derivacion,
+          motivoDevolucion:
+            derivacion.estado === 'DEVUELTA'
+              ? (derivaciones.find((x) => x.id === derivacion.cerradaPorDerivacionId)
+                  ?.indicaciones ?? null)
+              : null,
+        }));
+      return { elementos, total: elementos.length };
+    },
+    recorridoDe: async (expedienteId) =>
+      derivaciones
+        .filter((d) => d.expedienteId === expedienteId)
+        .sort((a, b) => a.creadaEn.getTime() - b.creadaEn.getTime()),
     deOperacion: async (operacionId) => derivaciones.filter((d) => d.operacionId === operacionId),
     documentoDeOperacion: async (operacionId) =>
       documentos.find((d) => d.operacionId === operacionId) ?? null,
@@ -235,6 +259,7 @@ export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
     derivaciones,
     documentos,
     filtrosBandeja,
+    filtrosEnviados,
     competidor,
     consultas,
     descargas,
@@ -325,6 +350,13 @@ export const SECRETARIO = {
   nombreUsuario: 'secretaria.uno',
   rol: 'USUARIO_AREA',
   areaId: SECRETARIA,
+};
+/** Dirección General: su área es una de prueba distinta de las demás (no hay un área propia). */
+export const DIRECTOR = {
+  id: '0192f0c0-0000-7000-8000-0000000000a5',
+  nombreUsuario: 'director.uno',
+  rol: 'DIRECCION_GENERAL',
+  areaId: DIRECCION,
 };
 export const ADMINISTRATIVO = {
   id: '0192f0c0-0000-7000-8000-0000000000a4',

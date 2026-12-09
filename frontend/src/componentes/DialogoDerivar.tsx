@@ -1,5 +1,6 @@
 /**
- * Diálogo para derivar el ingreso (T079; 003, historia 1; FR-002 a FR-005). El área sugerida viene
+ * Diálogo para derivar (T079, T120; 003, historias 1 y 3; FR-001 a FR-005). Sirve al ingreso (Mesa
+ * de Partes) y a un área que deriva lo que recibió: la preparación dice desde cuál. El área sugerida viene
  * preseleccionada y se puede cambiar. El aviso de área sin personal activo no impide derivar
  * (propuesta, pendiente de validación). La clave de idempotencia es una por diálogo, de modo que
  * repetir la confirmación no deriva dos veces.
@@ -19,6 +20,7 @@ export interface PropiedadesDialogoDerivar {
 const MOTIVOS: Record<string, string> = {
   EXPEDIENTE_YA_DERIVADO: 'El expediente ya fue derivado.',
   SIN_PERMISO_DERIVAR: 'Su área o su rol no permiten derivar este expediente.',
+  RECEPCION_NO_CONFIRMADA: 'Confirme la recepción antes de derivar el expediente.',
 };
 
 export default function DialogoDerivar({
@@ -67,6 +69,9 @@ export default function DialogoDerivar({
     try {
       const documento = archivo ? await apiDerivacion.subirDocumento(archivo) : null;
       await apiDerivacion.derivar(expedienteId, clave, {
+        ...(preparacion?.desdeDerivacionId
+          ? { desdeDerivacionId: preparacion.desdeDerivacionId }
+          : {}),
         destinos: [{ areaId: area.id, finalidad, indicaciones: texto }],
         ...(documento ? { documentoTemporalId: documento.id } : {}),
       });

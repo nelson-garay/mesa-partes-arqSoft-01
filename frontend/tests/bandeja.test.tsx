@@ -123,11 +123,17 @@ const espias = {
   reimprimir: jest.spyOn(apiRecepcion, 'reimprimirCargo'),
   tipos: jest.spyOn(apiPublico, 'tipos'),
   preparacion: jest.spyOn(apiDerivacion, 'preparacion'),
+  recorrido: jest.spyOn(apiDerivacion, 'recorrido'),
 };
 
 beforeEach(() => {
   for (const espia of Object.values(espias)) espia.mockReset();
   espias.tipos.mockResolvedValue([]);
+  espias.recorrido.mockResolvedValue({
+    codigo: 'EXP-2026-000001',
+    completo: true,
+    derivaciones: [],
+  });
   URL.createObjectURL = jest.fn(() => 'blob:prueba');
   URL.revokeObjectURL = jest.fn();
   HTMLAnchorElement.prototype.click = jest.fn();
@@ -392,5 +398,41 @@ describe('Derivación en la bandeja y el detalle (003)', () => {
     expect(screen.queryByRole('button', { name: /Descargar/ })).toBeNull();
     expect(screen.getByText(/ya fue derivado.*no puede descargar/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Derivar' })).toBeNull();
+  });
+
+  // T129 (historia 3): Mesa de Partes ve siempre el recorrido del expediente (FR-027).
+  test('muestra el recorrido del expediente con cada derivación', async () => {
+    espias.detalle.mockResolvedValue(
+      detalle({ derivado: true, derivadoEn: '2026-03-02T16:00:00.000Z' }),
+    );
+    espias.recorrido.mockResolvedValue({
+      codigo: 'EXP-2026-000001',
+      completo: true,
+      derivaciones: [
+        {
+          id: '0193a5c2-0000-7000-8000-0000000000b1',
+          operacionId: '0193a5c2-0000-7000-8000-0000000000c0',
+          expedienteId: ID1,
+          expedienteCodigo: 'EXP-2026-000001',
+          areaOrigen: { id: 'a', nombre: 'Mesa de Partes' },
+          areaDestino: { id: 'b', nombre: 'Secretaría Académica' },
+          responsable: { nombreUsuario: 'operador.uno', rol: 'OPERADOR_MESA_PARTES' },
+          creadaEn: '2026-03-02T16:00:00.000Z',
+          indicaciones: 'Emitir la constancia.',
+          finalidad: 'ATENCION',
+          esDevolucion: false,
+          devuelveId: null,
+          derivaDesdeId: null,
+          estado: 'PENDIENTE_RECEPCION',
+          recibida: null,
+          cerrada: null,
+          documento: null,
+        },
+      ],
+    });
+    montar(`/recepcion/expedientes/${ID1}`);
+    expect(await screen.findByRole('heading', { name: 'Recorrido' })).toBeInTheDocument();
+    expect(await screen.findByText('Emitir la constancia.')).toBeInTheDocument();
+    expect(espias.recorrido).toHaveBeenCalledWith(ID1);
   });
 });
