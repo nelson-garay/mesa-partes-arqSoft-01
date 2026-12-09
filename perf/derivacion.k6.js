@@ -94,12 +94,18 @@ function iniciarSesion(cuenta) {
   }
 }
 
-/** La cuenta número `idInScenario` de la lista; si faltan, avisa que hay que volver a sembrar. */
+/**
+ * La cuenta que le toca al VU en la lista; si faltan, avisa que hay que volver a sembrar.
+ * `exec.vu.idInTest` es único en toda la prueba, pero k6 no da un número propio dentro del
+ * escenario: dos VU de un mismo escenario podrían compartir cuenta si sus ids difieren en un
+ * múltiplo del tamaño de la lista. Es inocuo: cada VU tiene su propio cookie jar, y el 409 por
+ * carrera ya está contemplado.
+ */
 function cuentaDe(lista, nombre) {
   if (!lista || lista.length === 0) {
     fail(`perf/credenciales.json no tiene ${nombre}: vuelva a ejecutar sembrar-perf (T154).`);
   }
-  return lista[(exec.vu.idInScenario - 1) % lista.length];
+  return lista[(exec.vu.idInTest - 1) % lista.length];
 }
 
 /** Registra un ingreso presencial del tipo dado (con su PDF y, si se pide, un voucher). */
@@ -240,7 +246,7 @@ export function operador(datos) {
   const devoluciones = bandeja.filter((e) => e.esDevolucion && e.estado === 'PENDIENTE_RECEPCION');
   if (devoluciones.length > 0) {
     confirmar(
-      devoluciones[(exec.vu.idInScenario + exec.vu.iterationInScenario) % devoluciones.length].id,
+      devoluciones[(exec.vu.idInTest + exec.vu.iterationInScenario) % devoluciones.length].id,
     );
   }
 
@@ -274,7 +280,7 @@ export function area(datos) {
   );
   if (pendientes.length > 0) {
     const elegida =
-      pendientes[(exec.vu.idInScenario * 7 + exec.vu.iterationInScenario) % pendientes.length];
+      pendientes[(exec.vu.idInTest * 7 + exec.vu.iterationInScenario) % pendientes.length];
     // 2. Confirma la recepción y, si le tocó, abre el expediente y la devuelve.
     if (confirmar(elegida.id)) {
       const detalle = http.get(

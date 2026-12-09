@@ -50,3 +50,19 @@ voucher no entran en el p(95) (`sc008:no`) pero sí en el 0 % de errores.
 - La base de rendimiento tiene filas sin evento: **no** se evalúan en ella la integridad del
   historial ni SC-005.
 - T166 (ejecutar y anotar p95 y errores) sigue siendo manual.
+
+## Defecto hallado en la primera corrida real (2026-12-09)
+
+- **Qué**: `perf/derivacion.k6.js` usaba `exec.vu.idInScenario`, que **no existe** en k6 (`exec.vu`
+  solo tiene `idInInstance`, `idInTest`, `iterationInInstance` e `iterationInScenario`). Valía
+  `undefined`, `(undefined - 1) % n` daba `NaN` y `lista[NaN]` devolvía `undefined`: el inicio de
+  sesión fallaba con «Cannot read property 'nombreUsuario' of undefined».
+- **Por qué no se vio antes**: los scripts se escribieron sin poder ejecutar k6, y `node --check` solo
+  comprueba la sintaxis, no las propiedades de la API.
+- **Corrección**: las tres apariciones (cuenta de cada VU y el reparto de devoluciones y de
+  derivaciones pendientes) usan ahora `exec.vu.idInTest`. Consecuencia: dos VU del mismo escenario
+  podrían compartir cuenta (inocuo: cada VU tiene su cookie jar y el 409 por carrera está
+  contemplado).
+- **Revisión del resto de `perf/`**: los demás scripts (002 y `recepcion-comun.js`) solo usan
+  `exec.vu.idInTest` y `exec.vu.iterationInScenario`, que existen. No se encontró otra propiedad
+  inexistente.
