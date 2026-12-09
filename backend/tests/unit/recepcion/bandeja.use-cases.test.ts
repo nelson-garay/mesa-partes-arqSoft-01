@@ -316,6 +316,8 @@ describe('VerificarDocumentosUseCase', () => {
     const h = eventos();
     const caso = new VerificarDocumentosUseCase({
       expedientes: { todosLosDocumentos: async () => docs },
+      // Sin documentos de derivación: el resultado es el de siempre.
+      documentosExternos: { todosLosDocumentos: async () => [] },
       almacen: {
         leerVerificado: async (ruta: string, huella: Buffer) => {
           const b = enDisco.get(ruta);
@@ -352,6 +354,83 @@ describe('VerificarDocumentosUseCase', () => {
         faltantes: [docs[2]!.ruta],
         huerfanos: ['documentos/2026/03/sin-fila'],
       },
+    });
+  });
+
+  // T177 (FR-033 de 003): los documentos de derivación entran en la misma verificación.
+  describe('con documentos de derivación (puerto DocumentosExternos)', () => {
+    const derivacion = (n: number, contenido: Buffer) => ({
+      ruta: `documentos/2026/03/derivacion-${n}`,
+      sha256: sha(contenido),
+    });
+
+    function armar(
+      propios: ReturnType<typeof doc>[],
+      externos: ReturnType<typeof derivacion>[],
+      enDisco: Map<string, Buffer>,
+    ) {
+      const h = eventos();
+      const caso = new VerificarDocumentosUseCase({
+        expedientes: { todosLosDocumentos: async () => propios },
+        documentosExternos: { todosLosDocumentos: async () => externos },
+        almacen: {
+          leerVerificado: async (ruta: string, huella: Buffer) => {
+            const b = enDisco.get(ruta);
+            if (!b) throw new DocumentoAlteradoError(ruta, true);
+            if (!sha(b).equals(huella)) throw new DocumentoAlteradoError(ruta, false);
+            return b;
+          },
+          recorrerDocumentos: async function* () {
+            yield* enDisco.keys();
+          },
+        },
+        historial: h.historial,
+        uow,
+      });
+      return { caso, h };
+    }
+
+    it('un archivo con registro de derivación no es huérfano y cuenta como verificado', async () => {
+      const propio = doc(1, bueno);
+      const externo = derivacion(1, bueno);
+      const { caso } = armar(
+        [propio],
+        [externo],
+        new Map([
+          [propio.ruta, bueno],
+          [externo.ruta, bueno],
+        ]),
+      );
+      expect(await caso.ejecutar()).toEqual({
+        verificados: 2,
+        alterados: [],
+        faltantes: [],
+        huerfanos: [],
+      });
+    });
+
+    it('informa alterado y faltante de derivación junto con los de Recepción, y el huérfano real', async () => {
+      const propio = doc(1, bueno);
+      const alterado = derivacion(1, bueno);
+      const faltante = derivacion(2, bueno);
+      const { caso, h } = armar(
+        [propio],
+        [alterado, faltante],
+        new Map([
+          [propio.ruta, Buffer.from('cambiado')],
+          [alterado.ruta, Buffer.from('cambiado')],
+          ['documentos/2026/03/sin-fila', Buffer.from('x')],
+        ]),
+      );
+      const r = await caso.ejecutar();
+      expect(r).toEqual({
+        verificados: 3,
+        alterados: [propio.ruta, alterado.ruta],
+        faltantes: [faltante.ruta],
+        huerfanos: ['documentos/2026/03/sin-fila'],
+      });
+      expect(h.lista).toHaveLength(1);
+      expect(h.lista[0]).toMatchObject({ accion: 'DOCUMENTOS_VERIFICADOS', detalle: r });
     });
   });
 });

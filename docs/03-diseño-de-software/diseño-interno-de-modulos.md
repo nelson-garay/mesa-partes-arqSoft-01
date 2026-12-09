@@ -56,6 +56,7 @@ src/
         ├── infrastructure/
         │   ├── postgres-derivacion.repository.ts  PostgreSQL: bloqueo por expediente y UPDATE condicional
         │   ├── postgres-consulta-acceso.ts        crearConsultaAcceso(pool), solo lectura (ADR-015)
+        │   ├── postgres-consulta-documentos.ts    crearConsultaDocumentos(pool): ruta y huella de los documentos de derivación para la verificación de Recepción (FR-033)
         │   ├── recepcion-expedientes.adapter.ts   Usa la API pública del módulo Recepción
         │   ├── recepcion-archivos.adapter.ts      Usa la API pública de Recepción para los archivos (ADR-012)
         │   ├── administracion-areas.adapter.ts    Usa la API pública del módulo Administración
@@ -106,7 +107,7 @@ La firma digital de la derivación (`firmar-derivacion.use-case.ts`, `firma.adap
 
 > **Cómo comprobarlo en el código:** basta revisar los `import` de `domain/`. Si aparece `express`, `pg`, otro módulo o cualquier archivo de `infrastructure/`, la regla se rompió. En la CI, dependency-cruiser lo verifica de forma automática.
 
-**Dependencias con otros módulos y sin ciclos (ADR-015).** Derivación importa los `index.ts` de Recepción, Administración e Historial. Recepción y Administración **no importan** Derivación: declaran su propio puerto (`AccesoDocumentos` en Recepción, `DerivacionesPendientesDeArea` en Administración, que cuenta solo las derivaciones que requieren acción: pendientes de recepción, o de atención recibidas; research D16, alcance **[PENDIENTE]** de validación) y `aplicacion.ts` les inyecta la `ConsultaAcceso` que crea `crearConsultaAcceso(pool)`. Así la regla `sin-ciclos` sigue en verde.
+**Dependencias con otros módulos y sin ciclos (ADR-015).** Derivación importa los `index.ts` de Recepción, Administración e Historial. Recepción y Administración **no importan** Derivación: declaran su propio puerto (`AccesoDocumentos` en Recepción, `DerivacionesPendientesDeArea` en Administración, que cuenta solo las derivaciones que requieren acción: pendientes de recepción, o de atención recibidas; research D16, alcance **[PENDIENTE]** de validación) y `aplicacion.ts` les inyecta la `ConsultaAcceso` que crea `crearConsultaAcceso(pool)`. Lo mismo ocurre con la verificación periódica de documentos (FR-033 de 003): Recepción declara el puerto `DocumentosExternos` (ruta y huella de cada documento ajeno, solo lectura), Derivación lo entrega con `crearConsultaDocumentos(pool)` y `aplicacion.ts` lo inyecta; así los documentos de derivación se verifican y no se informan como huérfanos, sin que Recepción importe Derivación. Así la regla `sin-ciclos` sigue en verde.
 
 ---
 

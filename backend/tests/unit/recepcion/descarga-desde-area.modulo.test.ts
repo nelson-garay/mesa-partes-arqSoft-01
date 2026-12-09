@@ -90,6 +90,7 @@ beforeAll(async () => {
     requerirRol: () => ((_req, _res, next) => next()) as RequestHandler,
     // Nadie tiene una derivación vigente: lo que decide Mesa de Partes.
     accesoDocumentos: { tieneDerivacionVigente: async () => false },
+    documentosExternos: { todosLosDocumentos: async () => [] },
   } as unknown as DependenciasRecepcion);
 });
 

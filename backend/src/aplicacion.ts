@@ -10,7 +10,11 @@ import type pg from 'pg';
 import type { PgBoss } from 'pg-boss';
 import type { Logger } from 'pino';
 import { crearModuloAdministracion } from './modules/administracion/index.js';
-import { crearConsultaAcceso, crearModuloDerivacion } from './modules/derivacion/index.js';
+import {
+  crearConsultaAcceso,
+  crearConsultaDocumentos,
+  crearModuloDerivacion,
+} from './modules/derivacion/index.js';
 import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
 import { crearModuloRecepcion } from './modules/recepcion/index.js';
@@ -136,6 +140,8 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     ...(deps.raizArchivos ? { raizArchivos: deps.raizArchivos } : {}),
     // 003 (FR-026): la misma consulta de acceso decide las descargas de Mesa de Partes.
     accesoDocumentos: acceso,
+    // 003 (FR-033): la verificación semanal también comprueba los documentos de derivación.
+    documentosExternos: crearConsultaDocumentos(pool),
   });
   const derivacion = crearModuloDerivacion({
     pool,

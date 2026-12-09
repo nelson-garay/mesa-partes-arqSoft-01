@@ -291,6 +291,10 @@ documentos, lo marca como revisado y comprueba que:
   Un documento guardado NUNCA se sobrescribe ni se elimina (Principio II, FR-031 de 001).
 - **FR-009**: El sistema DEBE poder comprobar en cualquier momento que un documento guardado
   coincide con su huella.
+  _Nota (2026-12-09, spec 003, FR-033): la verificación periódica también comprueba la huella de
+  los documentos de derivación y no los informa como huérfanos. Recepción lo hace por un puerto
+  que declara y que `aplicacion.ts` conecta con Derivación; el comportamiento sobre sus propios
+  documentos no cambia._
 
 **Registro presencial y documentos fuera del catálogo (RF05, RF09, HU05; RF09 también por la web)**
 

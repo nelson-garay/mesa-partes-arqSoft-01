@@ -189,6 +189,7 @@ componentes, `typecheck`, `lint` y `depcruise`. **Sin ejecutar**: integración, 
 **Hallazgo fuera de las tareas (pendiente de decidir)**: la verificación semanal de documentos de la
 002 (`VerificarDocumentosUseCase`) compara `documentos/` solo con `recepcion.documento`, así que
 informará como huérfanos los documentos de derivación. Solo informa; no borra nada.
+**Resuelto como tarea**: T175 a T182.
 
 ---
 
@@ -346,12 +347,42 @@ y 4.
 
 ## Fase 8: Pulido y aspectos transversales
 
+### Correcciones de cierre (hallazgos de 001, 002 y 003)
+
+**(a) Verificación semanal de documentos de la 002 y documentos de derivación.** La verificación
+solo compara `documentos/` con `recepcion.documento`, así que informa como huérfanos los archivos de
+`derivacion.documento_derivacion`. Se corrige con un puerto **declarado por Recepción (el
+consumidor)** y entregado por Derivación, inyectado en `aplicacion.ts` (ADR-015), sin que Recepción
+importe Derivación (sin ciclos). **T175 amplía el comportamiento** de la verificación (también
+comprueba la huella de esos documentos): se aplica solo con la modificación a `spec.md` aprobada.
+
+- [X] T175 [US-cierre] Con la modificación aprobada: agregar **FR-033** a `specs/003-derivacion-expedientes/spec.md` (la verificación de documentos de la 002 también comprueba la huella de los documentos de derivación y no los informa como huérfanos) y una nota fechada en FR-009 de `specs/002-recepcion-expedientes/spec.md`
+- [X] T176 [P] Prueba de integración **con base real** de la verificación de documentos: un documento de derivación con su fila no es huérfano; uno con la huella alterada o sin archivo se informa como alterado o faltante; un archivo sin fila sigue siendo huérfano; nada se borra, en `backend/tests/integration/recepcion/verificar-documentos-derivacion.test.ts`
+- [X] T177 [P] Unitarias de `VerificarDocumentosUseCase` con un doble del puerto nuevo: une las rutas de ambos orígenes y mantiene los resultados de antes cuando el puerto no devuelve nada, en `backend/tests/unit/recepcion/bandeja.use-cases.test.ts`
+- [X] T178 Crear el puerto `DocumentosExternos` (`todosLosDocumentos(): { ruta, sha256 }[]`), declarado por Recepción, en `backend/src/modules/recepcion/domain/documentos-externos.port.ts`
+- [X] T179 Recibir el puerto como dependencia **obligatoria** (sin valor por defecto) y sumar sus rutas a las de `todosLosDocumentos()` en `backend/src/modules/recepcion/application/verificar-documentos.use-case.ts` y `backend/src/modules/recepcion/recepcion.module.ts`, y pasarlo en los constructores existentes de Recepción (scripts y pruebas, igual que T169 a T171)
+- [X] T180 Implementar `crearConsultaDocumentos(pool)` (lee `documento_derivacion` solo para la verificación, con el rol de la aplicación) y exportarla en `backend/src/modules/derivacion/infrastructure/postgres-consulta-documentos.ts` y `backend/src/modules/derivacion/index.ts`
+- [X] T181 Crear `crearConsultaDocumentos(pool)` antes de los módulos e inyectarla en Recepción, en `backend/src/aplicacion.ts` (después de T076); comprobar `depcruise` con `sin-ciclos`
+- [X] T182 [P] Documentar el puerto nuevo (Recepción lo declara, Derivación lo entrega, inyección en `aplicacion.ts`) en el párrafo de ADR-015 de `docs/03-diseño-de-software/diseño-interno-de-modulos.md` y en las relaciones de `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md`; verificar que el ADR-015 de `docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md` sigue aprobado (T001b y T001c ya hechas)
+
+**(b) Prueba de la 002 que colisiona a veces.**
+
+- [ ] T183 [P] Reproducir primero la colisión de `verificacion_token_unico` (dos solicitudes insertadas con el mismo `token_hash`) y corregir `backend/tests/integration/recepcion/limpiar-temporales.test.ts` para que cada solicitud use un `token_hash` único con `randomUUID` (el ayudante de la línea 61 en adelante); repetir la prueba 20 veces seguidas sin fallo (**Docker**: no lo ejecuta Claude)
+
+**(c) Carrera de la ficha de usuario (001).** En `frontend/src/paginas/usuarios/Formulario.tsx:194-200`,
+`mostrar()` reescribe nombre, rol y área tras guardar solo uno de ellos, y pisa lo que la persona
+ya editó en los otros. Las fichas de áreas y de tipos de trámite tienen el mismo patrón.
+
+- [ ] T184 [P] Pruebas de componente: tras guardar el nombre (o cambiar el estado) no se pisa el rol ni el área que la persona ya cambió, y al revés; el valor guardado sí se refleja; "Recargar" tras un 412 sí descarta lo editado; mismo caso en las fichas de áreas y de tipos de trámite, en `frontend/tests/usuarios-formulario.test.tsx`, `frontend/tests/areas-formulario.test.tsx` y `frontend/tests/tipos-tramite-formulario.test.tsx`
+- [ ] T185 `mostrar()` conserva los campos que la persona editó y solo actualiza los guardados (`usuario`, `etag` y los campos de la acción); la recarga explícita sigue reemplazándolo todo, en `frontend/src/paginas/usuarios/Formulario.tsx`, `frontend/src/paginas/areas/Formulario.tsx` y `frontend/src/paginas/tipos-tramite/Formulario.tsx`
+
 ### Rendimiento (SC-008)
 
 - [ ] T154 [P] Sembrar también usuarios de área y de Dirección (10 operadores, 15 de área, 5 de Dirección), con su prueba en `backend/tests/unit/administracion/sembrar-usuarios-perf.use-case.test.ts`, en `backend/src/modules/administracion/application/sembrar-usuarios-perf.use-case.ts` y `backend/scripts/sembrar-usuarios-perf.ts`
 - [ ] T155 [P] Precargar al menos 5 000 expedientes y 10 000 derivaciones **solo para la base de rendimiento**: por SQL con el rol `postgres`, **sin eventos**; documentar en el encabezado que la verificación de integridad del historial no se evalúa en esa base, en `perf/precargar-derivacion.sql`
 - [ ] T156 [P] Crear la prueba: 30 usuarios que listan la bandeja, derivan, confirman y devuelven sobre expedientes propios; umbral p(95) ≤ 2000 ms y 0 % de errores; los 409 esperados aparte, en `perf/derivacion.k6.js`
 - [ ] T157 Agregar la precarga y el paso de k6 al job `rendimiento` en `.github/workflows/ci.yml`
+- [ ] T186 [P] Incluir en `perf/derivacion.k6.js` la descarga del voucher (QS-25, research D5): un área de atención recibe 200 y una de conocimiento recibe 403 `VOUCHER_SOLO_ATENCION`, contado aparte con `esperado:403` y fuera del 0 % de errores; sin esta regla el escenario no se mide bajo carga
 
 ### Documentación, seguridad y validación
 
@@ -359,9 +390,12 @@ y 4.
 - [ ] T159 [P] Contrastar el diseño con el código y corregir diferencias en `docs/03-diseño-de-software/diseño-interno-de-modulos.md`
 - [ ] T160 [P] Contrastar componentes, relaciones y clases con el código en `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md`, `Nivel4-DiagramadeCodigo.md` y `docs/02-arquitectura-software/componentes-arquitectonicos.md`
 - [ ] T161 [P] Revisión de seguridad con evidencia por punto: acceso por expediente en cada ruta, denegaciones auditadas, CSRF, roles, inmutabilidad, documento de derivación, eventos y registros sin datos personales, `npm audit`; lo no comprobado queda `[ ]` con su motivo, en `specs/003-derivacion-expedientes/checklists/seguridad.md`
+- [ ] T187 [P] Reunir todo lo **[PENDIENTE]** de la 003 para el instituto (FR-015, FR-016, FR-017, FR-030, D8, D11, D16, aviso de área sin personal, RN-04, plazos, docentes) con la decisión que se necesita, el valor inicial y qué se rompe si cambia, en `docs/05-evidencias/reportes/003-pendientes-instituto.md`
+- [ ] T188 Pasada final de análisis (`/speckit-analyze`) sobre spec, plan y tasks, con T175 a T189 incluidas, en `docs/05-evidencias/reportes/003-analyze-pasada-3.md`
 - [ ] T162 Ejecutar `typecheck`, `lint`, `prettier --check`, `depcruise`, unitarias y componentes en `backend/`, `frontend/` y `e2e/`, y anotar los resultados en `specs/003-derivacion-expedientes/validacion.md`
 - [ ] T163 Registrar en `specs/003-derivacion-expedientes/validacion.md` cada escenario QS-1 a QS-25 y la regresión de la 002 (quickstart §4): cómo se comprobó (prueba que lo cubre o paso manual), resultado y lo pendiente
 - [ ] T164 [P] Actualizar los criterios 2, 4, 5, 6 y 13 y el registro cronológico, solo con resultados realmente obtenidos, en `docs/05-evidencias/README.md`
+- [ ] T189 Informe de cierre del pulido (qué se verificó, qué quedó sin ejecutar por falta de Docker o k6, desviaciones), como los de las fases anteriores, en `docs/05-evidencias/reportes/003-tdd-pulido.md`
 
 ### Tareas manuales (las hace el responsable)
 
@@ -392,7 +426,8 @@ Pruebas (deben fallar) → dominio → infraestructura → casos de uso → pres
 
 ### Archivos que tocan varias tareas (no son paralelas entre sí)
 
-- `backend/src/aplicacion.ts`: T027, T076.
+- `backend/src/aplicacion.ts`: T027, T076, T181.
+- `recepcion/recepcion.module.ts` y `verificar-documentos.use-case.ts`: T179 (además de T059, T095).
 - `backend/openapi/openapi.yaml`: T004, T029, T052.
 - `derivacion/domain/derivacion.ts`: T062, T096, T117, T138.
 - `derivacion/domain/politica-derivacion.ts`: T064, T118, T139, T151.
@@ -431,7 +466,10 @@ Implementación:     T049, T053–T056 (002)  y  T062, T063, T065 (dominio de de
 - Sin commit salvo que se pida.
 - Los IDs no se renumeran. T001 se dividió en T001a a T001c, y lo agregado tras la pasada 1 del
   análisis (`docs/05-evidencias/reportes/003-analyze-pasada-1.md`) va de T169 a T174, ubicado en
-  la fase donde se ejecuta. Lo que agregue otra pasada va de T175 en adelante.
+  la fase donde se ejecuta. T175 a T189 (cierre, 2026-12-09) se ubican en la Fase 8; su orden de
+  ejecución es: T175 (con la spec aprobada) → T176, T177 → T178 → T179, T180 → T181 → T182;
+  T183; T184 → T185; T154 a T157 y T186; T187; T159 a T161 y T188; T162, T163, T189, T164; manuales.
+  Lo que agregue otra pasada va de T190 en adelante.
 - **Desactivar áreas (research D16, [PENDIENTE] de validación)**: solo bloquean las derivaciones
   que requieren acción (PENDIENTE_RECEPCION, o RECIBIDA de ATENCION). Una de conocimiento ya
   recibida no bloquea, pero sigue vigente para el acceso (FR-026). Las de atención recibidas siguen

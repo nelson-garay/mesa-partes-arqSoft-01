@@ -422,6 +422,11 @@ derivaciones no cambian.
 - **FR-029**: Una observación (funcionalidad 004) NO DEBE modificar, cerrar ni eliminar registros
   de derivación. Cómo se muestra un expediente observado en las bandejas queda **[PENDIENTE]** y
   se define en la 004.
+- **FR-033**: La verificación periódica de documentos de la 002 (FR-009 de 002) DEBE incluir los
+  documentos de derivación en el mismo mecanismo: comprueba la huella de cada uno, informa los
+  alterados y los faltantes junto con los de Recepción, y **NO** informa como huérfano un archivo
+  que tiene su registro de derivación. Sigue sin borrar ni modificar nada, y su evento
+  `DOCUMENTOS_VERIFICADOS` no agrega datos del administrado.
 
 **Preparación del expediente**
 

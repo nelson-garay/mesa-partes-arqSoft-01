@@ -20,6 +20,9 @@ Derivación ──► Recepción (expedientes.*, documentos.*, archivos.*)      
   en su dominio, y `aplicacion.ts` le inyecta la `ConsultaAcceso` que crea
   `crearConsultaAcceso(pool)`, del `index.ts` de Derivación. dependency-cruiser `sin-ciclos`
   sigue en verde.
+- **Recepción → Derivación, verificación de documentos (FR-033)**: tampoco hay import. Recepción
+  declara el puerto `DocumentosExternos` y `aplicacion.ts` le inyecta `crearConsultaDocumentos(pool)`,
+  también del `index.ts` de Derivación.
 
 ---
 
@@ -29,6 +32,7 @@ Derivación ──► Recepción (expedientes.*, documentos.*, archivos.*)      
 export { crearModuloDerivacion } from './derivacion.module.js';
 export type { DependenciasDerivacion, ModuloDerivacion } from './derivacion.module.js';
 export { crearConsultaAcceso } from './infrastructure/postgres-consulta-acceso.js';
+export { crearConsultaDocumentos } from './infrastructure/postgres-consulta-documentos.js';
 export type { ConsultaAcceso, Acceso } from './domain/acceso.js';
 ```
 
@@ -44,6 +48,14 @@ Solo lectura y sin dependencias de otros módulos, así que puede crearse **ante
 | `contarPendientesDeAccion(areaId)` | `Promise<number>`: derivaciones que requieren acción (PENDIENTE_RECEPCION de cualquier finalidad, o RECIBIDA de ATENCION) con esa área como destino. Una de conocimiento ya RECIBIDA no cuenta, aunque siga vigente para el acceso (research D16, **[PENDIENTE]** de validación) | Administración, por su puerto `DerivacionesPendientesDeArea` (research D16) |
 
 Se ejecuta en la transacción abierta si la hay (UoW, ADR-011) y si no, con el pool.
+
+### `crearConsultaDocumentos(pool): ConsultaDocumentos` _(FR-033)_
+
+Solo lectura y sin dependencias de otros módulos, así que también se crea **antes** que Recepción.
+
+| Método | Devuelve | Uso |
+|---|---|---|
+| `todosLosDocumentos()` | `Promise<Array<{ ruta: string; sha256: Buffer }>>`: cada fila de `derivacion.documento_derivacion`, sin el nombre original ni datos del administrado | Recepción, por su puerto `DocumentosExternos`: `VerificarDocumentosUseCase` comprueba su huella y no los informa como huérfanos |
 
 ### `crearModuloDerivacion(deps): ModuloDerivacion`
 
@@ -79,13 +91,15 @@ agregan con las historias que los usen.
 
 ## Cambios en Recepción — `src/modules/recepcion/index.ts`
 
-`crearModuloRecepcion` recibe **una dependencia nueva**:
+`crearModuloRecepcion` recibe **dos dependencias nuevas** (la segunda es obligatoria):
 
 ```ts
 interface DependenciasRecepcion {
   // … las de la 002 …
   /** Regla de FR-026 de 003 para la descarga de Mesa de Partes. Sin ella, todo se permite (pruebas de la 002). */
   accesoDocumentos?: AccesoDocumentos;   // puerto de domain/acceso-documentos.port.ts
+  /** Documentos de otros módulos que la verificación periódica comprueba con los de Recepción (FR-033). Obligatoria. */
+  documentosExternos: DocumentosExternos; // puerto de domain/documentos-externos.port.ts
 }
 ```
 
@@ -112,6 +126,9 @@ funcionalidad 002"):
 - `ConsultarBandejaUseCase`: filtro `derivacion` y `canal: TODOS`.
 - `ConsultarExpedienteUseCase`: agrega `derivado`, `derivadoEn` y `documentosDisponibles`. Este
   último sale de `derivadoEn === null || accesoDocumentos.tieneDerivacionVigente(id, areaUsuario)`.
+- `VerificarDocumentosUseCase` (FR-033): suma a los documentos de Recepción los de
+  `documentosExternos`; comprueba la huella de todos y un archivo con fila de derivación ya no es
+  huérfano. Sigue sin borrar nada.
 - `DescargarDocumentoUseCase`: antes de leer el archivo, aplica la misma regla. Si no se cumple,
   registra `ACCESO_DENEGADO` con `motivo: DOCUMENTOS_NO_DISPONIBLES` en su propia transacción y
   lanza `DocumentosNoDisponiblesError` (403).

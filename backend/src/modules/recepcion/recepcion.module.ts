@@ -35,6 +35,7 @@ import { SubirAdjuntoUseCase } from './application/subir-adjunto.use-case.js';
 import { ValidarTokenEnvio } from './application/validar-token-envio.js';
 import { VerificarDocumentosUseCase } from './application/verificar-documentos.use-case.js';
 import type { AccesoDocumentos } from './domain/acceso-documentos.port.js';
+import type { DocumentosExternos } from './domain/documentos-externos.port.js';
 import { CalculadoraFechaPresentacion } from './domain/fecha-presentacion.js';
 import { cargarAvisoDatos } from './infrastructure/archivo-aviso-datos.js';
 import { ArchivoCalendario } from './infrastructure/archivo-calendario.js';
@@ -85,6 +86,8 @@ export interface DependenciasRecepcion {
   sondeoTareasSegundos?: number;
   /** Regla de FR-026 de la 003 para las descargas de Mesa de Partes. Sin ella, todo se permite. */
   accesoDocumentos?: AccesoDocumentos;
+  /** Documentos de otros módulos que se verifican con los de Recepción (FR-033 de 003). */
+  documentosExternos: DocumentosExternos;
 }
 
 export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
@@ -208,6 +211,7 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
   });
   const verificarDocumentos = new VerificarDocumentosUseCase({
     expedientes,
+    documentosExternos: deps.documentosExternos,
     almacen,
     historial,
     uow: deps.uow,

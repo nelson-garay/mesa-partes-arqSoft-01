@@ -2,10 +2,13 @@
  * VerificarDocumentosUseCase (T103; FR-009, research D2). Recorre los documentos y compara su huella:
  * separa los alterados, los faltantes (hay fila y no hay archivo) y los huérfanos (hay archivo y no
  * hay fila). NUNCA borra nada; deja DOCUMENTOS_VERIFICADOS con las rutas relativas.
+ * Desde la 003 (T179; FR-033) también comprueba los documentos de otros módulos, que le llegan por
+ * el puerto `DocumentosExternos`: tienen fila (no son huérfanos) y su huella se verifica igual.
  */
 import { DocumentoAlteradoError } from '../../../shared/errores.js';
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
 import type { AlmacenDocumentos } from '../domain/almacen-documentos.port.js';
+import type { DocumentosExternos } from '../domain/documentos-externos.port.js';
 import type { RepositorioExpedientes } from '../domain/expediente.repository.js';
 import type { RegistroHistorial } from '../domain/registro-historial.port.js';
 
@@ -20,6 +23,7 @@ export class VerificarDocumentosUseCase {
   constructor(
     private readonly deps: {
       expedientes: Pick<RepositorioExpedientes, 'todosLosDocumentos'>;
+      documentosExternos: DocumentosExternos;
       almacen: Pick<AlmacenDocumentos, 'leerVerificado' | 'recorrerDocumentos'>;
       historial: RegistroHistorial;
       uow: UnidadDeTrabajo;
@@ -27,7 +31,10 @@ export class VerificarDocumentosUseCase {
   ) {}
 
   async ejecutar(): Promise<ResultadoVerificacion> {
-    const documentos = await this.deps.expedientes.todosLosDocumentos();
+    const documentos = [
+      ...(await this.deps.expedientes.todosLosDocumentos()),
+      ...(await this.deps.documentosExternos.todosLosDocumentos()),
+    ];
     const alterados: string[] = [];
     const faltantes: string[] = [];
     for (const d of documentos) {
