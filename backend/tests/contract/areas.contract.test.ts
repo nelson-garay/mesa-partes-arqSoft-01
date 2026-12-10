@@ -9,6 +9,7 @@ import {
   iniciarAplicacionDePruebas,
   iniciarSesion,
 } from '../integration/soporte/aplicacion.js';
+import { derivacionEn } from '../integration/soporte/derivaciones.js';
 import { incumplimientosDelContrato } from './soporte/contrato.js';
 
 let base: BaseDePruebas;
@@ -135,7 +136,11 @@ describe('PUT /areas/{id}/estado', () => {
       1,
     );
     expect(res.status).toBe(409);
-    expect(res.body.detalle).toEqual({ usuariosActivos: 2, tiposTramiteActivos: 0 });
+    expect(res.body.detalle).toEqual({
+      usuariosActivos: 2,
+      tiposTramiteActivos: 0,
+      derivacionesPendientes: 0,
+    });
     cumple(res);
   });
 
@@ -177,5 +182,25 @@ describe('PUT /areas/{id}/estado', () => {
     );
     expect(noExiste.status).toBe(404);
     cumple(noExiste);
+  });
+});
+
+describe('PUT /areas/{id}/estado con derivaciones pendientes (003, ADR-015)', () => {
+  test('409 AREA_EN_USO con derivacionesPendientes, según el contrato', async () => {
+    const area = await registrar('Área con pendientes');
+    await derivacionEn(base.app, 'PENDIENTE_RECEPCION', { area_destino_id: area.body.id });
+    const res = await modificar(
+      'put',
+      `/areas/${area.body.id}/estado`,
+      { estado: 'DESACTIVADA' },
+      1,
+    );
+    expect(res.status).toBe(409);
+    expect(res.body.detalle).toEqual({
+      usuariosActivos: 0,
+      tiposTramiteActivos: 0,
+      derivacionesPendientes: 1,
+    });
+    cumple(res);
   });
 });

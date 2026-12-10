@@ -869,7 +869,8 @@ components:
           properties:
             detalle:
               type: object
-              required: [usuariosActivos, tiposTramiteActivos]
+              required: [usuariosActivos, tiposTramiteActivos, derivacionesPendientes]
               properties:
                 usuariosActivos: { type: integer, minimum: 0, description: 'Usuarios con asignación vigente en el área; para verlos, GET /usuarios?areaId= (registrado, FR-035)' }
                 tiposTramiteActivos: { type: integer, minimum: 0, description: 'Tipos activos cuya condición vigente la tiene como destino; para verlos, GET /tipos-tramite?areaDestinoId=' }
+                derivacionesPendientes: { type: integer, minimum: 0, description: 'Derivaciones hacia el área pendientes de recibir, o de atención recibidas (003, ADR-015). Alcance [PENDIENTE] de validación' }

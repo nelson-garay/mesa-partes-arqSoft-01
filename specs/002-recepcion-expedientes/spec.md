@@ -30,7 +30,9 @@ catálogo con versiones de condiciones FR-021 a FR-025 e historial inalterable F
   escribe en el formulario antes de enviar el trámite.
 - P: ¿Quién verifica el voucher de pago adjunto, y en qué momento? → R: el área destino, al
   atender el trámite (funcionalidades 003 y 004); en esta funcionalidad el voucher solo se recibe,
-  se guarda y queda visible.
+  se guarda y queda visible. *(Nota posterior del 2026-12-08, al especificar la 003: en la 003 el
+  voucher solo queda visible para el área de atención; su conformidad se registra en la 005 y, si
+  no es conforme, el área lo observa según la 004.)*
 - P: ¿Puede el administrado presentar por la web un documento que no corresponde a ningún tipo
   del catálogo? → R: sí; el formulario web ofrece "Otro documento (fuera del catálogo)", con su
   clase (oficio, documento externo, denuncia u otro) y su asunto, sin costo ni voucher.
@@ -257,8 +259,9 @@ documentos, lo marca como revisado y comprueba que:
   presenta cuando el administrado completa el formulario.
 - **FR-006**: El voucher se registra como un documento más del expediente, marcado como
   "voucher de pago", y queda visible para el operador. Esta funcionalidad **no** verifica el
-  voucher ni registra su conformidad: lo verifica el área destino al atender el trámite
-  (funcionalidades 003 y 004), y si no es conforme, esa área lo observa (Principio V).
+  voucher ni registra su conformidad: lo verifica el área destino al atender el trámite. La
+  funcionalidad 003 lo deja visible para el área de atención, la conformidad se registra en la
+  005 y, si no es conforme, esa área lo observa (004, Principio V).
 
 **Adjuntos (RF02, Principio II)**
 
@@ -288,6 +291,10 @@ documentos, lo marca como revisado y comprueba que:
   Un documento guardado NUNCA se sobrescribe ni se elimina (Principio II, FR-031 de 001).
 - **FR-009**: El sistema DEBE poder comprobar en cualquier momento que un documento guardado
   coincide con su huella.
+  _Nota (2026-12-09, spec 003, FR-033): la verificación periódica también comprueba la huella de
+  los documentos de derivación y no los informa como huérfanos. Recepción lo hace por un puerto
+  que declara y que `aplicacion.ts` conecta con Derivación; el comportamiento sobre sus propios
+  documentos no cambia._
 
 **Registro presencial y documentos fuera del catálogo (RF05, RF09, HU05; RF09 también por la web)**
 
@@ -368,6 +375,9 @@ documentos, lo marca como revisado y comprueba que:
 - **FR-020**: El personal solo accede a los datos del administrado de los expedientes de su
   competencia. En esta funcionalidad, eso es Mesa de Partes. Toda consulta del detalle de un
   expediente y toda descarga de un documento DEBEN registrarse en el historial (Principio IV).
+  - *Nota del 2026-12-08 ([003](../003-derivacion-expedientes/spec.md), FR-026): una vez derivado
+    el expediente, Mesa de Partes sigue viendo sus datos y la lista de documentos, pero solo puede
+    descargarlos si su área tiene una derivación vigente.*
 
 **Configuración y protección**
 
@@ -401,9 +411,14 @@ documentos, lo marca como revisado y comprueba que:
   - los ingresos virtuales pendientes de revisión, del más antiguo al más reciente;
   - filtros por fecha de recepción, tipo de trámite y estado de revisión;
   - una búsqueda por código.
+  - *Nota del 2026-12-08 ([003](../003-derivacion-expedientes/spec.md), FR-012): la bandeja agrega
+    la vista "por derivar", con los ingresos de ambos canales que todavía no se derivaron.*
 - **FR-026**: El operador DEBE poder abrir un ingreso, ver sus datos, sus condiciones congeladas
   y sus documentos, descargarlos y marcarlo como revisado. Marcarlo no modifica nada de lo
   presentado.
+  - *Nota del 2026-12-08 ([003](../003-derivacion-expedientes/spec.md), FR-026 y FR-032): la
+    descarga de un expediente derivado queda limitada como indica la nota de FR-020, y derivar un
+    ingreso virtual sin revisar lo marca como revisado.*
 
 **Historial (Principio I, FR-026 de 001)**
 
@@ -484,7 +499,8 @@ documentos, lo marca como revisado y comprueba que:
   (005).
 - Firma digital (006) y reportes (007).
 - Pagos en línea y conciliación automática de vouchers (RC04).
-- La verificación del voucher y su conformidad (las hace el área destino en 003 y 004).
+- La verificación del voucher y su conformidad (las hace el área destino al atender; la
+  conformidad se registra en 005 y la observación, en 004).
 - Recuperar o regenerar la clave de consulta perdida (se definirá con la consulta, en 005).
 - Integración con la mesa virtual de la DREA o con Mesa Digital Perú (D-04).
 - Denuncias anónimas o con reserva de identidad: el denunciante se identifica como cualquier

@@ -2,19 +2,20 @@
  * Bandeja de ingresos del operador (T106; FR-025, FR-026). Por defecto, los ingresos VIRTUALES
  * pendientes de revisión, del más antiguo al más reciente. Los filtros viven en la dirección (se
  * pueden compartir y sobreviven a recargar). No hay acciones de rechazo, devolución ni borrado:
- * lo recibido no se modifica (FR-012).
+ * lo recibido no se modifica (FR-012). La vista "Por derivar" (003, T081) junta los dos canales
+ * sin derivar y permite derivar desde la lista.
  */
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { apiPublico, NOMBRES_DE_CLASE_DOCUMENTO, type TipoTramitePublico } from '../../api/publico';
 import {
   apiRecepcion,
-  type CanalIngreso,
   type FiltroRevision,
   type FiltrosBandeja,
   type ItemBandeja,
 } from '../../api/recepcion';
 import Cabecera from '../../componentes/Cabecera';
+import DialogoDerivar from '../../componentes/DialogoDerivar';
 import MensajeError from '../../componentes/MensajeError';
 import Tabla from '../../componentes/Tabla';
 import { RUTA_EXPEDIENTES } from '../../sesion/Guardas';
@@ -32,9 +33,13 @@ const fechaHora = new Intl.DateTimeFormat('es-PE', {
 function filtrosDe(parametros: URLSearchParams): FiltrosBandeja {
   const canal = parametros.get('canal');
   const revision = parametros.get('revision');
+  const derivacion = parametros.get('derivacion');
   const pagina = Number(parametros.get('pagina'));
   return {
-    ...(canal === 'VIRTUAL' || canal === 'PRESENCIAL' ? { canal } : {}),
+    ...(canal === 'VIRTUAL' || canal === 'PRESENCIAL' || canal === 'TODOS' ? { canal } : {}),
+    ...(derivacion === 'PENDIENTE' || derivacion === 'DERIVADO' || derivacion === 'TODOS'
+      ? { derivacion }
+      : {}),
     ...(revision === 'PENDIENTE' || revision === 'REVISADO' || revision === 'TODOS'
       ? { revision }
       : {}),
@@ -55,6 +60,9 @@ export default function Bandeja() {
   const [error, setError] = useState<unknown>(null);
   const [tipos, setTipos] = useState<TipoTramitePublico[]>([]);
   const [codigo, setCodigo] = useState(parametros.get('codigo') ?? '');
+  const [aDerivar, setADerivar] = useState<ItemBandeja | null>(null);
+  const [exito, setExito] = useState<string | null>(null);
+  const [recargas, setRecargas] = useState(0);
   const clave = parametros.toString();
 
   useEffect(() => {
@@ -85,7 +93,7 @@ export default function Bandeja() {
     return () => {
       vigente = false;
     };
-  }, [clave]);
+  }, [clave, recargas]);
 
   function cambiar(cambios: Record<string, string>) {
     const siguiente = new URLSearchParams(parametros);
@@ -96,9 +104,12 @@ export default function Bandeja() {
     // Un filtro nuevo vuelve a la primera página.
     if (!('pagina' in cambios)) siguiente.delete('pagina');
     setParametros(siguiente);
+    setADerivar(null);
+    setExito(null);
   }
 
-  const canal = (parametros.get('canal') as CanalIngreso | null) ?? 'VIRTUAL';
+  const porDerivar = parametros.get('derivacion') === 'PENDIENTE';
+  const canal = parametros.get('canal') ?? 'VIRTUAL';
   const revision = (parametros.get('revision') as FiltroRevision | null) ?? 'PENDIENTE';
   const pagina = Math.max(1, Number(parametros.get('pagina')) || 1);
   const paginas = resultado ? Math.max(1, Math.ceil(resultado.total / TAMANO)) : 1;
@@ -121,12 +132,32 @@ export default function Bandeja() {
           administrado.
         </p>
 
+        <div className="pestanas">
+          <button
+            type="button"
+            className="secundario"
+            aria-pressed={!porDerivar}
+            onClick={() => cambiar({ derivacion: '', canal: '', revision: '' })}
+          >
+            Ingresos
+          </button>
+          <button
+            type="button"
+            className="secundario"
+            aria-pressed={porDerivar}
+            onClick={() => cambiar({ derivacion: 'PENDIENTE', canal: 'TODOS', revision: 'TODOS' })}
+          >
+            Por derivar
+          </button>
+        </div>
+
         <form className="filtros" onSubmit={buscar} aria-label="Filtros de la bandeja">
           <div>
             <label htmlFor="f-canal">Canal</label>
             <select id="f-canal" value={canal} onChange={(e) => cambiar({ canal: e.target.value })}>
               <option value="VIRTUAL">Virtual</option>
               <option value="PRESENCIAL">Presencial</option>
+              <option value="TODOS">Todos</option>
             </select>
           </div>
           <div>
@@ -190,6 +221,23 @@ export default function Bandeja() {
         </form>
 
         <MensajeError error={error} />
+        {exito && (
+          <p className="exito" role="status">
+            {exito}
+          </p>
+        )}
+        {aDerivar && (
+          <DialogoDerivar
+            key={aDerivar.id}
+            expedienteId={aDerivar.id}
+            alCerrar={() => setADerivar(null)}
+            alDerivar={(area) => {
+              setExito(`El expediente ${aDerivar.codigo} se derivó a ${area}.`);
+              setADerivar(null);
+              setRecargas((n) => n + 1);
+            }}
+          />
+        )}
         {resultado && (
           <>
             <Tabla<ItemBandeja>
@@ -220,6 +268,26 @@ export default function Bandeja() {
                   celda: (i) =>
                     i.canal === 'PRESENCIAL' ? 'Registrado' : i.revisado ? 'Revisado' : 'Pendiente',
                 },
+                ...(porDerivar
+                  ? [
+                      {
+                        titulo: 'Acción',
+                        celda: (i: ItemBandeja) => (
+                          <button
+                            type="button"
+                            className="secundario"
+                            aria-label={`Derivar ${i.codigo}`}
+                            onClick={() => {
+                              setExito(null);
+                              setADerivar(i);
+                            }}
+                          >
+                            Derivar
+                          </button>
+                        ),
+                      },
+                    ]
+                  : []),
               ]}
             />
             <nav className="paginacion" aria-label="Páginas">

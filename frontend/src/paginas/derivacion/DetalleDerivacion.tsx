@@ -1,0 +1,393 @@
+/**
+ * Detalle de una derivación para el área (T106; FR-011, FR-013, FR-026, H2-E2, research D5). Muestra
+ * la derivación (indicaciones, finalidad, estado) y, si el área tiene una derivación vigente, el
+ * expediente: datos del administrado, condiciones y documentos. El voucher y la constancia
+ * "recibido sin voucher" solo aparecen si la API los entrega (área de atención). Sin derivación
+ * vigente solo queda el registro de la actuación. Desde la historia 3, el área que recibió para
+ * atención puede derivar ("Derivar", según la preparación) y se muestra el recorrido (FR-027). Desde
+ * la historia 4, el área de destino (no Mesa de Partes) puede devolver con un motivo ("Devolver").
+ */
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { guardarArchivo } from '../../api/archivos';
+import { ErrorApi } from '../../api/cliente';
+import {
+  apiDerivacion,
+  type DerivacionVista,
+  type DetalleParaArea,
+  type RecorridoExpediente,
+} from '../../api/derivacion';
+import { NOMBRES_DE_CLASE_DOCUMENTO } from '../../api/publico';
+import Cabecera from '../../componentes/Cabecera';
+import DialogoDerivar from '../../componentes/DialogoDerivar';
+import DialogoDevolver from '../../componentes/DialogoDevolver';
+import EtiquetaFinalidad from '../../componentes/EtiquetaFinalidad';
+import MensajeError from '../../componentes/MensajeError';
+import Recorrido from '../../componentes/Recorrido';
+import { NOMBRES_DE_ESTADO, textoCambioDeEstado } from '../../etiquetas-derivacion';
+import { RUTA_BANDEJA_AREA } from '../../sesion/Guardas';
+import { useSesion } from '../../sesion/contexto';
+
+const fechaHora = new Intl.DateTimeFormat('es-PE', {
+  timeZone: 'America/Lima',
+  dateStyle: 'short',
+  timeStyle: 'short',
+  hourCycle: 'h23',
+});
+
+const AVISO_ALTERADO =
+  'El documento no coincide con su huella o falta en el almacenamiento: no se descargó. Avise al personal de TI.';
+const SIN_ACCESO = 'Su área ya no tiene este expediente: solo queda el registro de su actuación.';
+
+export default function DetalleDerivacion() {
+  const { id = '' } = useParams();
+  const { sesion } = useSesion();
+  const [derivacion, setDerivacion] = useState<DerivacionVista | null>(null);
+  const [expediente, setExpediente] = useState<DetalleParaArea | null>(null);
+  const [sinAcceso, setSinAcceso] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [exito, setExito] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [recorrido, setRecorrido] = useState<RecorridoExpediente | null>(null);
+  const [preparado, setPreparado] = useState<{ id: string; puede: boolean } | null>(null);
+  const [derivando, setDerivando] = useState(false);
+  const [devolviendo, setDevolviendo] = useState(false);
+  const [recargas, setRecargas] = useState(0);
+  const area = sesion?.usuario.area.id;
+
+  useEffect(() => {
+    let vigente = true;
+    (async () => {
+      const d = await apiDerivacion.derivacion(id);
+      if (!vigente) return;
+      setDerivacion(d);
+      try {
+        const e = await apiDerivacion.expediente(d.expedienteId);
+        if (vigente) setExpediente(e);
+      } catch (e) {
+        if (!vigente) return;
+        if (e instanceof ErrorApi && e.status === 403) setSinAcceso(true);
+        else setError(e);
+      }
+      // El recorrido no oculta el registro si falla.
+      apiDerivacion.recorrido(d.expedienteId).then(
+        (r) => vigente && setRecorrido(r),
+        () => undefined,
+      );
+    })().catch((e: unknown) => {
+      if (vigente) setError(e);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [id, recargas]);
+
+  // "Derivar" solo se ofrece al área que recibió: la preparación dice si puede (FR-001).
+  const derivable =
+    derivacion !== null && derivacion.areaDestino.id === area && derivacion.estado === 'RECIBIDA'
+      ? derivacion
+      : null;
+  const derivableId = derivable?.id ?? null;
+  const derivableExpedienteId = derivable?.expedienteId ?? null;
+  useEffect(() => {
+    if (!derivableId || !derivableExpedienteId) return;
+    let vigente = true;
+    apiDerivacion.preparacion(derivableExpedienteId).then(
+      (p) => vigente && setPreparado({ id: derivableId, puede: p.puedeDerivar }),
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [derivableId, derivableExpedienteId]);
+  const puedeDerivar = derivableId !== null && preparado?.id === derivableId && preparado.puede;
+
+  async function accion(fn: () => Promise<void>) {
+    setAviso(null);
+    setExito(null);
+    setError(null);
+    setOcupado(true);
+    try {
+      await fn();
+    } catch (e) {
+      if (e instanceof ErrorApi && e.problema.codigo === 'DOCUMENTO_ALTERADO') {
+        setAviso(AVISO_ALTERADO);
+      } else {
+        const conflicto = textoCambioDeEstado(e);
+        if (conflicto) setAviso(conflicto);
+        else setError(e);
+      }
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const confirmar = (d: DerivacionVista) =>
+    accion(async () => {
+      try {
+        setDerivacion(await apiDerivacion.confirmarRecepcion(d.id));
+        setExito(`Se confirmó la recepción de ${d.expedienteCodigo}.`);
+        // El recorrido muestra la recepción recién confirmada.
+        setRecorrido(await apiDerivacion.recorrido(d.expedienteId).catch(() => null));
+      } catch (e) {
+        // Otra persona ya actuó: se muestra el estado actual.
+        if (textoCambioDeEstado(e)) setDerivacion(await apiDerivacion.derivacion(d.id));
+        throw e;
+      }
+    });
+
+  const descargar = (expedienteId: string, documentoId: string, nombre: string) =>
+    accion(async () => {
+      guardarArchivo(await apiDerivacion.descargarDocumento(expedienteId, documentoId), nombre);
+    });
+
+  const descargarDeDerivacion = (operacionId: string, nombre: string) =>
+    accion(async () => {
+      guardarArchivo(await apiDerivacion.descargarDocumentoDerivacion(operacionId), nombre);
+    });
+
+  const d = derivacion;
+  const esDestino = d !== null && sesion?.usuario.area.id === d.areaDestino.id;
+  // Mesa de Partes no devuelve: solo vuelve a derivar (research D10).
+  const puedeDevolver =
+    esDestino &&
+    sesion?.usuario.rol !== 'OPERADOR_MESA_PARTES' &&
+    (d.estado === 'PENDIENTE_RECEPCION' || d.estado === 'RECIBIDA');
+
+  return (
+    <div className="pagina">
+      <Cabecera />
+      <main className="contenido">
+        <p>
+          <Link to={RUTA_BANDEJA_AREA}>← Volver a la bandeja</Link>
+        </p>
+        <h1>Derivación{d ? ` del expediente ${d.expedienteCodigo}` : ''}</h1>
+        <MensajeError error={error} />
+        {aviso && (
+          <p className="error" role="alert">
+            {aviso}
+          </p>
+        )}
+        {exito && (
+          <p className="exito" role="status">
+            {exito}
+          </p>
+        )}
+
+        {d && (
+          <section aria-label="Derivación">
+            <dl className="cargo">
+              <dt>Finalidad</dt>
+              <dd>
+                <EtiquetaFinalidad finalidad={d.finalidad} />
+                {d.esDevolucion && (
+                  <>
+                    {' '}
+                    <span className="etiqueta">Devolución</span>
+                  </>
+                )}
+              </dd>
+              <dt>Estado</dt>
+              <dd>{NOMBRES_DE_ESTADO[d.estado]}</dd>
+              <dt>Desde</dt>
+              <dd>{d.areaOrigen.nombre}</dd>
+              <dt>Hacia</dt>
+              <dd>{d.areaDestino.nombre}</dd>
+              <dt>Derivada por</dt>
+              <dd>
+                {d.responsable.nombreUsuario} el {fechaHora.format(new Date(d.creadaEn))}
+              </dd>
+              <dt>{d.esDevolucion ? 'Motivo' : 'Indicaciones'}</dt>
+              <dd className="texto-libre">{d.indicaciones}</dd>
+            </dl>
+            {d.recibida && (
+              <p>
+                Recibida por {d.recibida.por} el {fechaHora.format(new Date(d.recibida.en))}.
+              </p>
+            )}
+            {d.cerrada && (
+              <p>
+                Cerrada por {d.cerrada.por} el {fechaHora.format(new Date(d.cerrada.en))}.
+              </p>
+            )}
+            {d.documento && (
+              <p>
+                Documento de la derivación: <span>{d.documento.nombre}</span>{' '}
+                <button
+                  type="button"
+                  className="secundario"
+                  aria-label={`Descargar ${d.documento.nombre}`}
+                  disabled={ocupado}
+                  onClick={() => void descargarDeDerivacion(d.operacionId, d.documento!.nombre)}
+                >
+                  Descargar
+                </button>
+              </p>
+            )}
+            {esDestino && d.estado === 'PENDIENTE_RECEPCION' && (
+              <button type="button" disabled={ocupado} onClick={() => void confirmar(d)}>
+                Confirmar recepción
+              </button>
+            )}
+            {puedeDerivar && !derivando && !devolviendo && (
+              <button type="button" disabled={ocupado} onClick={() => setDerivando(true)}>
+                Derivar
+              </button>
+            )}{' '}
+            {puedeDevolver && !devolviendo && !derivando && (
+              <button
+                type="button"
+                className="secundario"
+                disabled={ocupado}
+                onClick={() => setDevolviendo(true)}
+              >
+                Devolver
+              </button>
+            )}
+          </section>
+        )}
+
+        {d && derivando && (
+          <DialogoDerivar
+            expedienteId={d.expedienteId}
+            alCerrar={() => setDerivando(false)}
+            alDerivar={(nombreArea) => {
+              setDerivando(false);
+              setExito(`El expediente ${d.expedienteCodigo} se derivó a ${nombreArea}.`);
+              // Su derivación quedó cerrada: se vuelve a leer lo que el área aún puede ver.
+              setExpediente(null);
+              setSinAcceso(false);
+              setRecorrido(null);
+              setRecargas((n) => n + 1);
+            }}
+          />
+        )}
+
+        {d && devolviendo && (
+          <DialogoDevolver
+            derivacionId={d.id}
+            codigo={d.expedienteCodigo}
+            alCerrar={() => setDevolviendo(false)}
+            alDevolver={(nombreArea) => {
+              setDevolviendo(false);
+              setExito(`El expediente ${d.expedienteCodigo} se devolvió a ${nombreArea}.`);
+              // La derivación quedó cerrada: se vuelve a leer lo que el área aún puede ver.
+              setExpediente(null);
+              setSinAcceso(false);
+              setRecorrido(null);
+              setPreparado(null);
+              setRecargas((n) => n + 1);
+            }}
+          />
+        )}
+
+        {sinAcceso && (
+          <p className="aviso" role="note">
+            {SIN_ACCESO}
+          </p>
+        )}
+
+        {recorrido && (
+          <section aria-label="Recorrido">
+            <h2>Recorrido</h2>
+            <Recorrido recorrido={recorrido} />
+          </section>
+        )}
+
+        {expediente && (
+          <>
+            <section aria-label="Expediente">
+              <h2>Expediente</h2>
+              <dl className="cargo">
+                <dt>Canal</dt>
+                <dd>{expediente.canal === 'VIRTUAL' ? 'Virtual' : 'Presencial'}</dd>
+                <dt>Fecha y hora de recepción</dt>
+                <dd>{fechaHora.format(new Date(expediente.recibidoEn))}</dd>
+                <dt>Trámite</dt>
+                <dd>
+                  {expediente.condiciones
+                    ? `${expediente.condiciones.nombreTipo} (versión ${expediente.condiciones.numeroVersion})`
+                    : (expediente.tipoTramite ??
+                      `${expediente.claseDocumento ? NOMBRES_DE_CLASE_DOCUMENTO[expediente.claseDocumento] : 'Documento'}: ${expediente.asunto ?? ''}`)}
+                </dd>
+                {expediente.condiciones && (
+                  <>
+                    <dt>Plazo</dt>
+                    <dd>{expediente.condiciones.plazoDiasHabiles} días hábiles</dd>
+                  </>
+                )}
+                {expediente.sinVoucher && (
+                  <>
+                    <dt>Pago</dt>
+                    <dd>
+                      <strong>Recibido sin voucher</strong>
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </section>
+
+            <section aria-label="Datos del administrado">
+              <h2>Datos del administrado</h2>
+              <dl className="cargo">
+                <dt>Nombre</dt>
+                <dd>{`${expediente.administrado.nombres} ${expediente.administrado.apellidos}`}</dd>
+                <dt>Documento de identidad</dt>
+                <dd>
+                  {expediente.administrado.tipoDocumento} {expediente.administrado.numeroDocumento}
+                </dd>
+                {expediente.administrado.entidad && (
+                  <>
+                    <dt>Entidad</dt>
+                    <dd>
+                      {expediente.administrado.entidad.razonSocial} (RUC{' '}
+                      {expediente.administrado.entidad.ruc})
+                    </dd>
+                  </>
+                )}
+                {expediente.administrado.correo && (
+                  <>
+                    <dt>Correo</dt>
+                    <dd>{expediente.administrado.correo}</dd>
+                  </>
+                )}
+                {expediente.administrado.telefono && (
+                  <>
+                    <dt>Teléfono</dt>
+                    <dd>{expediente.administrado.telefono}</dd>
+                  </>
+                )}
+              </dl>
+            </section>
+
+            <section aria-label="Documentos recibidos">
+              <h2>Documentos recibidos</h2>
+              <ul className="documentos">
+                {expediente.documentos.map((doc) => (
+                  <li key={doc.id}>
+                    <span>{doc.nombre}</span>{' '}
+                    {doc.clase === 'VOUCHER' && (
+                      <>
+                        <span className="etiqueta">Voucher de pago</span>{' '}
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="secundario"
+                      aria-label={`Descargar ${doc.nombre}`}
+                      disabled={ocupado}
+                      onClick={() => void descargar(expediente.expedienteId, doc.id, doc.nombre)}
+                    >
+                      Descargar
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

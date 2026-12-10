@@ -15,11 +15,13 @@ import { relojDelSistema, type Reloj } from '../../shared/reloj.js';
 import type { ConsultaCatalogo, ConsultaUsuarios } from '../administracion/index.js';
 import type { ModuloHistorial } from '../historial/index.js';
 import type { ModuloNotificaciones } from '../notificaciones/index.js';
+import { ConfirmarAdjuntoUseCase } from './application/confirmar-adjunto.use-case.js';
 import { ConfirmarCodigoUseCase } from './application/confirmar-codigo.use-case.js';
 import { ConsultarBandejaUseCase } from './application/consultar-bandeja.use-case.js';
 import { ConsultarCargoUseCase } from './application/consultar-cargo.use-case.js';
 import { ConsultarExpedienteUseCase } from './application/consultar-expediente.use-case.js';
 import { DescargarDocumentoUseCase } from './application/descargar-documento.use-case.js';
+import { DescargarYaAutorizadoUseCase } from './application/descargar-ya-autorizado.use-case.js';
 import { GenerarCargoUseCase } from './application/generar-cargo.use-case.js';
 import { LimpiarTemporalesUseCase } from './application/limpiar-temporales.use-case.js';
 import { listarTiposPublicos } from './application/listar-tipos-publicos.js';
@@ -32,6 +34,8 @@ import { SolicitarCodigoUseCase } from './application/solicitar-codigo.use-case.
 import { SubirAdjuntoUseCase } from './application/subir-adjunto.use-case.js';
 import { ValidarTokenEnvio } from './application/validar-token-envio.js';
 import { VerificarDocumentosUseCase } from './application/verificar-documentos.use-case.js';
+import type { AccesoDocumentos } from './domain/acceso-documentos.port.js';
+import type { DocumentosExternos } from './domain/documentos-externos.port.js';
 import { CalculadoraFechaPresentacion } from './domain/fecha-presentacion.js';
 import { cargarAvisoDatos } from './infrastructure/archivo-aviso-datos.js';
 import { ArchivoCalendario } from './infrastructure/archivo-calendario.js';
@@ -80,6 +84,10 @@ export interface DependenciasRecepcion {
   directorioConfig?: string;
   /** Cada cuánto busca trabajos el consumidor de pg-boss, en segundos (las pruebas lo acortan). */
   sondeoTareasSegundos?: number;
+  /** Regla de FR-026 de la 003 para las descargas de Mesa de Partes. Sin ella, todo se permite. */
+  accesoDocumentos?: AccesoDocumentos;
+  /** Documentos de otros módulos que se verifican con los de Recepción (FR-033 de 003). */
+  documentosExternos: DocumentosExternos;
 }
 
 export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
@@ -203,6 +211,39 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
   });
   const verificarDocumentos = new VerificarDocumentosUseCase({
     expedientes,
+    documentosExternos: deps.documentosExternos,
+    almacen,
+    historial,
+    uow: deps.uow,
+  });
+
+  const accesoDocumentos = deps.accesoDocumentos ?? {
+    tieneDerivacionVigente: () => Promise.resolve(true),
+  };
+  const marcarRevisado = new MarcarRevisadoUseCase({
+    expedientes,
+    historial,
+    uow: deps.uow,
+    reloj,
+  });
+  const confirmarAdjunto = new ConfirmarAdjuntoUseCase({
+    adjuntos,
+    almacen,
+    uow: deps.uow,
+    reloj,
+  });
+  const subidaPersonal = crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb });
+  const consultarExpediente = new ConsultarExpedienteUseCase({
+    expedientes,
+    notificador,
+    usuarios: deps.usuarios,
+    accesoDocumentos,
+    historial,
+    uow: deps.uow,
+  });
+  // Para Derivación (003; ADR-015): el acceso ya está decidido. No se entrega a ningún controlador.
+  const descargarYaAutorizado = new DescargarYaAutorizadoUseCase({
+    expedientes,
     almacen,
     historial,
     uow: deps.uow,
@@ -216,25 +257,15 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
           consultarCargo,
           generarCargo,
           consultarBandeja: new ConsultarBandejaUseCase({ expedientes }),
-          consultarExpediente: new ConsultarExpedienteUseCase({
-            expedientes,
-            notificador,
-            usuarios: deps.usuarios,
-            historial,
-            uow: deps.uow,
-          }),
+          consultarExpediente,
           descargarDocumento: new DescargarDocumentoUseCase({
             expedientes,
             almacen,
+            accesoDocumentos,
             historial,
             uow: deps.uow,
           }),
-          marcarRevisado: new MarcarRevisadoUseCase({
-            expedientes,
-            historial,
-            uow: deps.uow,
-            reloj,
-          }),
+          marcarRevisado,
           reenviarCargo: new ReenviarCargoUseCase({
             expedientes,
             notificador,
@@ -245,7 +276,7 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
           }),
         }),
         requerirRol: deps.requerirRol,
-        subida: crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb }),
+        subida: subidaPersonal,
       })
     : Router();
 
@@ -274,7 +305,59 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
     /** Lo usarán Derivación (003), Observaciones (004) y Respuestas y Consulta (005). */
     expedientes: {
       obtenerResumen: (codigo: string) => expedientes.obtenerResumen(codigo),
+      obtenerResumenPorId: (id: string) => expedientes.obtenerResumenPorId(id),
+      /** FR-032 de la 003; usa la transacción abierta. */
+      marcarRevisadoSiFalta: (id: string, usuarioId: string) =>
+        marcarRevisado.siFalta({ id, usuarioId }),
+      marcarDerivado: (id: string, usuarioId: string, en: Date) =>
+        expedientes.marcarDerivado(id, usuarioId, en),
+      /** Nombres de una página de la bandeja de un área: máximo 50 ids (003, research D7). */
+      resumenesPorIds: (ids: string[]) => expedientes.resumenesPorIds(ids),
+      /** Sin la clave; registra EXPEDIENTE_CONSULTADO con el origen (003). Usa la UoW abierta. */
+      detalleParaPersonal: (
+        id: string,
+        contexto: { origen: 'DERIVACION'; derivacionIds: string[] },
+      ) => consultarExpediente.paraPersonal(id, contexto),
     },
+    /** Documentos del expediente vistos desde un área (003). No deciden el acceso. */
+    documentos: {
+      obtener: async (expedienteId: string, documentoId: string) => {
+        const d = await expedientes.obtenerDocumento(expedienteId, documentoId);
+        return d ? { id: d.id, clase: d.clase } : null;
+      },
+      /**
+       * Quien llama YA decidió el acceso. Verifica la huella y registra DOCUMENTO_DESCARGADO (o
+       * DOCUMENTO_ALTERADO) con `origen`. No es para las rutas de Recepción.
+       */
+      descargarYaAutorizado: (e: {
+        expedienteId: string;
+        documentoId: string;
+        origen: 'DERIVACION';
+        derivacionIds: string[];
+      }) =>
+        descargarYaAutorizado.ejecutar({
+          expedienteId: e.expedienteId,
+          documentoId: e.documentoId,
+          detalle: { origen: e.origen, derivacionIds: e.derivacionIds },
+        }),
+    },
+    /** El documento de derivación usa el mismo almacén (003, research D9). */
+    archivos: {
+      /** El archivo ya está en temporal/ (lo dejó `subidaPersonal`). */
+      subirTemporal: (archivo: { id: string; nombreOriginal: string }, usuarioId: string) =>
+        subirAdjunto.ejecutar({
+          id: archivo.id,
+          dueno: { tipo: 'USUARIO', id: usuarioId },
+          clase: 'DOCUMENTO',
+          nombreOriginal: archivo.nombreOriginal,
+        }),
+      confirmar: (temporalId: string, usuarioId: string) =>
+        confirmarAdjunto.ejecutar(temporalId, usuarioId),
+      descartar: (ruta: string) => almacen.quitarEnlace(ruta),
+      /** Comprueba la huella antes de entregar; si no coincide, DocumentoAlteradoError. */
+      leerVerificado: (ruta: string, sha256: Buffer) => almacen.leerVerificado(ruta, sha256),
+    },
+    subidaPersonal,
     /** Núcleo común, para las historias 1 y 2 dentro del módulo. */
     nucleo: { registrar, validador, almacen, adjuntos, calendario, subirAdjunto },
   };

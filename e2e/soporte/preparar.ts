@@ -11,6 +11,7 @@ import {
   TIPO_GRATUITO,
   USUARIO_AREA,
 } from './datos.js';
+import { prepararDerivacion } from './derivacion.js';
 import { crearTipoTramite, crearUsuarioConRol } from './sistema.js';
 
 const SALTO = String.fromCharCode(10);
@@ -48,4 +49,6 @@ export default function preparar(): void {
   // Antes de que cualquier test cargue el catálogo público (queda en caché 5 minutos).
   crearTipoTramite(TIPO_GRATUITO, 0, ADMIN.usuario);
   crearTipoTramite(TIPO_CON_COSTO, COSTO_DEL_TIPO, ADMIN.usuario);
+  // 003: áreas, su personal y un tipo con área destino.
+  prepararDerivacion();
 }

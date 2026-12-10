@@ -1,0 +1,8 @@
+/**
+ * API pública del módulo Derivación (T022, T075; contracts/api-publica-modulos.md).
+ */
+export { crearModuloDerivacion } from './derivacion.module.js';
+export type { DependenciasDerivacion, ModuloDerivacion } from './derivacion.module.js';
+export { crearConsultaAcceso } from './infrastructure/postgres-consulta-acceso.js';
+export { crearConsultaDocumentos } from './infrastructure/postgres-consulta-documentos.js';
+export type { Acceso, ConsultaAcceso } from './domain/acceso.js';

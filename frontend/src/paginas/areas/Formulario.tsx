@@ -33,6 +33,7 @@ function usoDe(error: unknown): UsoArea | null {
   return {
     usuariosActivos: detalle?.usuariosActivos ?? 0,
     tiposTramiteActivos: detalle?.tiposTramiteActivos ?? 0,
+    derivacionesPendientes: detalle?.derivacionesPendientes ?? 0,
   };
 }
 
@@ -45,6 +46,17 @@ function AvisoAreaEnUso({ areaId, uso }: { areaId: string; uso: UsoArea }) {
         {plural(uso.tiposTramiteActivos, 'tipo de trámite activo', 'tipos de trámite activos')}.
         Reasígnelos antes de desactivarla.
       </p>
+      {uso.derivacionesPendientes > 0 && (
+        <p>
+          Además, tiene{' '}
+          {plural(
+            uso.derivacionesPendientes,
+            'derivación pendiente de recibir o atender',
+            'derivaciones pendientes de recibir o atender',
+          )}
+          : el área debe recibirlas, derivarlas o devolverlas primero.
+        </p>
+      )}
       <ul>
         {uso.usuariosActivos > 0 && (
           <li>

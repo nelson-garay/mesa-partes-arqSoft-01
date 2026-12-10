@@ -32,6 +32,9 @@ const booleano = (porDefecto: boolean) =>
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+/** Clases de los documentos "fuera del catálogo" (002); shared no importa a Recepción. */
+const CLASES_FUERA_DEL_CATALOGO = ['OFICIO', 'DOCUMENTO_EXTERNO', 'DENUNCIA', 'OTRO'] as const;
+
 /** "1-5" o "1,3,5" (1 = lunes … 7 = domingo). */
 function diasDeAtencion(texto: string): number[] | null {
   const rango = /^([1-7])-([1-7])$/.exec(texto);
@@ -128,6 +131,28 @@ const esquema = z.object({
   AVISO_DATOS_RUTA: z.string().default('/app/config/aviso-finalidad-datos.txt'),
   AVISO_DATOS_VALIDADO: booleano(false),
   DOCUMENTOS_VERIFICACION_CRON: z.string().default('0 3 * * 0'),
+
+  // --- 003: Derivación (T013, research D8) ---
+  DERIVACION_CONOCIMIENTO_CONFIRMA: booleano(true),
+  DERIVACION_CONOCIMIENTO_DERIVA: booleano(false),
+  DERIVACION_ATENCION_SIMULTANEA: booleano(false),
+  DERIVACION_CLASES_COMUNICACION: z
+    .string()
+    .default('OFICIO,DOCUMENTO_EXTERNO')
+    .transform((v) => v.split(',').map((clase) => clase.trim()))
+    .pipe(
+      z.array(
+        z.enum(CLASES_FUERA_DEL_CATALOGO, {
+          error: `Use una lista separada por comas de: ${CLASES_FUERA_DEL_CATALOGO.join(', ')}`,
+        }),
+      ),
+    ),
+  // FR-030 está PENDIENTE: no hay cómo comprobar que un expediente está completo (research D8).
+  DERIVACION_EXIGE_DOCUMENTOS_COMPLETOS: booleano(false).refine((v) => v === 'false', {
+    message:
+      'La regla está PENDIENTE: falta definir cómo se comprueba que un expediente está ' +
+      'completo (FR-030). Use false.',
+  }),
 });
 
 export interface Config {
@@ -166,6 +191,21 @@ export interface Config {
     claveCifrado: Buffer;
   };
   recepcion: ConfigRecepcion;
+  derivacion: ConfigDerivacion;
+}
+
+/** Reglas configurables de la derivación (research D8). Todas PENDIENTES de validación. */
+export interface ConfigDerivacion {
+  /** FR-015: el área que recibe para conocimiento confirma la recepción. */
+  conocimientoConfirma: boolean;
+  /** FR-016: una derivación de conocimiento recibida habilita derivar. */
+  conocimientoDeriva: boolean;
+  /** FR-017: más de un área de atención a la vez. */
+  atencionSimultanea: boolean;
+  /** FR-024: clases de documento que admiten varios destinos. */
+  clasesComunicacion: ('OFICIO' | 'DOCUMENTO_EXTERNO' | 'DENUNCIA' | 'OTRO')[];
+  /** FR-030: solo se admite false. */
+  exigeDocumentosCompletos: boolean;
 }
 
 /** Valores de Recepción (T035). Todos los no confirmados están pendientes de validación. */
@@ -284,6 +324,14 @@ export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
       },
       avisoDatos: { ruta: v.AVISO_DATOS_RUTA, validado: v.AVISO_DATOS_VALIDADO === 'true' },
       documentosVerificacionCron: v.DOCUMENTOS_VERIFICACION_CRON,
+    },
+    derivacion: {
+      conocimientoConfirma: v.DERIVACION_CONOCIMIENTO_CONFIRMA === 'true',
+      conocimientoDeriva: v.DERIVACION_CONOCIMIENTO_DERIVA === 'true',
+      atencionSimultanea: v.DERIVACION_ATENCION_SIMULTANEA === 'true',
+      clasesComunicacion: v.DERIVACION_CLASES_COMUNICACION,
+      // La validación ya rechazó `true`.
+      exigeDocumentosCompletos: false,
     },
   };
 }

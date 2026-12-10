@@ -705,3 +705,66 @@ describe('notificaciones.envio (data-model.md › envio.*)', () => {
     ).toBe(SIN_PERMISO);
   });
 });
+
+// --------------------------------------------------------------------------------- 008 (003)
+
+describe('recepcion.expediente: marca de derivado (008, data-model.md › expediente.derivado_por)', () => {
+  const OPERADOR = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e';
+  const derivar = (id: string) =>
+    q('UPDATE recepcion.expediente SET derivado_en = now(), derivado_por = $2 WHERE id = $1', [
+      id,
+      OPERADOR,
+    ]);
+
+  test('pasa de NULL a un valor una sola vez, en ingresos virtuales y presenciales', async () => {
+    for (const cambios of [{}, { canal: 'PRESENCIAL', registrado_por: OPERADOR }]) {
+      const id = await crearExpediente(cambios);
+      await derivar(id);
+      expect(await codigoDeError(() => derivar(id))).toBe(DISPARADOR);
+      expect(
+        await codigoDeError(() =>
+          q(
+            'UPDATE recepcion.expediente SET derivado_en = NULL, derivado_por = NULL WHERE id = $1',
+            [id],
+          ),
+        ),
+      ).toBe(DISPARADOR);
+    }
+  });
+
+  test('derivado_en y derivado_por se fijan juntas', async () => {
+    const id = await crearExpediente();
+    for (const sql of [
+      'UPDATE recepcion.expediente SET derivado_en = now() WHERE id = $1',
+      `UPDATE recepcion.expediente SET derivado_por = '${OPERADOR}' WHERE id = $1`,
+    ]) {
+      expect(await codigoDeError(() => q(sql, [id]))).toBe(VIOLA_CHECK);
+    }
+  });
+
+  test('las demás columnas siguen protegidas y la revisión funciona igual', async () => {
+    const id = await crearExpediente();
+    await derivar(id);
+    await q(
+      'UPDATE recepcion.expediente SET revisado_en = now(), revisado_por = $2 WHERE id = $1',
+      [id, OPERADOR],
+    );
+    expect(
+      await codigoDeError(() =>
+        q("UPDATE recepcion.expediente SET codigo = 'X' WHERE id = $1", [id]),
+      ),
+    ).toBe(SIN_PERMISO);
+    expect(
+      await codigoDeError(() =>
+        comoDueno("UPDATE recepcion.expediente SET codigo = 'X' WHERE id = $1", [id]),
+      ),
+    ).toBe(DISPARADOR);
+  });
+
+  test('existe el índice expediente_por_derivar, parcial sobre los no derivados', async () => {
+    const { rows } = await comoDueno(
+      "SELECT indexdef FROM pg_indexes WHERE schemaname = 'recepcion' AND indexname = 'expediente_por_derivar'",
+    );
+    expect(rows[0]?.indexdef).toMatch(/\(recibido_en\).*WHERE \(derivado_en IS NULL\)/);
+  });
+});

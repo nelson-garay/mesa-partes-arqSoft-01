@@ -20,7 +20,8 @@ export type AccionRecepcion =
   | 'INGRESO_REVISADO'
   | 'CARGO_REIMPRESO'
   | 'DOCUMENTO_ALTERADO'
-  | 'DOCUMENTOS_VERIFICADOS';
+  | 'DOCUMENTOS_VERIFICADOS'
+  | 'ACCESO_DENEGADO';
 
 export interface EventoRecepcion {
   /** Obligatorio en las actuaciones públicas; en las del personal, el de la sesión si falta. */

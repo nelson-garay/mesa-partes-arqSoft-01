@@ -23,6 +23,7 @@ export async function sesionDe(
   base: BaseDePruebas,
   app: Express,
   rol = 'OPERADOR_MESA_PARTES',
+  areaId?: string,
 ): Promise<SesionDePersonal> {
   n += 1;
   const nombreUsuario = `personal.${rol.toLowerCase()}.${n}.${Date.now()}`.slice(0, 60);
@@ -30,6 +31,7 @@ export async function sesionDe(
     nombreUsuario,
     contrasena: CLAVE_DEL_PERSONAL,
     rol,
+    ...(areaId ? { areaId } : {}),
   });
   const cookie = cookieDe(await iniciarSesion(app, nombreUsuario, CLAVE_DEL_PERSONAL));
   return { app, cookie, usuarioId, nombreUsuario };
@@ -121,3 +123,131 @@ export const reenviarEnvio = (s: SesionDePersonal, id: string, envioId: string) 
       .post(`${API_PERSONAL}/expedientes/${id}/notificaciones/${envioId}/reenvio`)
       .set(CSRF),
   );
+
+// ----------------------------------------------------------------------------- 003: Derivación
+
+export const API_DERIVACION = '/api/v1/derivacion';
+
+let areas = 0;
+/** Un área activa nueva (o con el nombre indicado), insertada por SQL. */
+export async function crearArea(base: BaseDePruebas, nombre?: string): Promise<string> {
+  areas += 1;
+  const { rows } = await base.superusuario.query<{ id: string }>(
+    'INSERT INTO administracion.area (nombre) VALUES ($1) RETURNING id',
+    [nombre ?? `Oficina de prueba ${areas} ${Date.now()}`],
+  );
+  return rows[0]!.id;
+}
+
+/** El área vigente del usuario (la de origen de lo que derive). */
+export async function areaDe(base: BaseDePruebas, usuarioId: string): Promise<string> {
+  const { rows } = await base.superusuario.query<{ area_id: string }>(
+    `SELECT area_id FROM administracion.asignacion
+      WHERE usuario_id = $1 ORDER BY vigente_desde DESC LIMIT 1`,
+    [usuarioId],
+  );
+  return rows[0]!.area_id;
+}
+
+export interface DestinoDePrueba {
+  areaId: string;
+  finalidad?: 'ATENCION' | 'CONOCIMIENTO';
+  indicaciones?: string;
+}
+
+export const prepararDerivacion = (s: SesionDePersonal, expedienteId: string) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/expedientes/${expedienteId}/preparacion`));
+
+export function derivar(
+  s: SesionDePersonal,
+  expedienteId: string,
+  destino: DestinoDePrueba,
+  extra: Record<string, unknown> = {},
+  idempotencia: string | null = randomUUID(),
+) {
+  const peticion = conSesion(
+    s,
+    request(s.app).post(`${API_DERIVACION}/expedientes/${expedienteId}/derivaciones`).set(CSRF),
+  );
+  if (idempotencia) peticion.set('Idempotency-Key', idempotencia);
+  return peticion.send({
+    destinos: [{ finalidad: 'ATENCION', indicaciones: 'Para su atención.', ...destino }],
+    ...extra,
+  });
+}
+
+export const subirAdjuntoDerivacion = (
+  s: SesionDePersonal,
+  contenido: Buffer,
+  nombre = 'proveido.pdf',
+) =>
+  conSesion(
+    s,
+    request(s.app)
+      .post(`${API_DERIVACION}/adjuntos`)
+      .set(CSRF)
+      .attach('archivo', contenido, nombre),
+  );
+
+/** Historia 2: bandeja del área, la derivación, el expediente y sus documentos. */
+export const bandejaArea = (s: SesionDePersonal, consulta: Record<string, string | number> = {}) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/bandeja`).query(consulta));
+
+export const verDerivacion = (s: SesionDePersonal, derivacionId: string) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/derivaciones/${derivacionId}`));
+
+export const expedienteParaArea = (s: SesionDePersonal, expedienteId: string) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/expedientes/${expedienteId}`));
+
+export const descargarDocumentoArea = (
+  s: SesionDePersonal,
+  expedienteId: string,
+  documentoId: string,
+) =>
+  comoBuffer(
+    conSesion(
+      s,
+      request(s.app).get(`${API_DERIVACION}/expedientes/${expedienteId}/documentos/${documentoId}`),
+    ),
+  );
+
+export const descargarDocumentoDerivacion = (s: SesionDePersonal, operacionId: string) =>
+  comoBuffer(
+    conSesion(s, request(s.app).get(`${API_DERIVACION}/operaciones/${operacionId}/documento`)),
+  );
+
+export const confirmarRecepcion = (s: SesionDePersonal, derivacionId: string) =>
+  conSesion(
+    s,
+    request(s.app).post(`${API_DERIVACION}/derivaciones/${derivacionId}/recepcion`).set(CSRF),
+  );
+
+/** Historia 3: derivar desde un área, lo enviado y el recorrido. */
+export const derivarDesde = (
+  s: SesionDePersonal,
+  expedienteId: string,
+  desdeDerivacionId: string,
+  destino: DestinoDePrueba,
+  extra: Record<string, unknown> = {},
+  idempotencia: string | null = randomUUID(),
+) => derivar(s, expedienteId, destino, { desdeDerivacionId, ...extra }, idempotencia);
+
+export const enviadosArea = (s: SesionDePersonal, consulta: Record<string, string | number> = {}) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/enviados`).query(consulta));
+
+export const recorridoExpediente = (s: SesionDePersonal, expedienteId: string) =>
+  conSesion(s, request(s.app).get(`${API_DERIVACION}/expedientes/${expedienteId}/recorrido`));
+
+export const devolver = (
+  s: SesionDePersonal,
+  derivacionId: string,
+  motivo = 'No corresponde a esta área.',
+  idempotencia = randomUUID(),
+) =>
+  conSesion(
+    s,
+    request(s.app)
+      .post(`${API_DERIVACION}/derivaciones/${derivacionId}/devolucion`)
+      .set(CSRF)
+      .set('Idempotency-Key', idempotencia),
+  ).send({ motivo });

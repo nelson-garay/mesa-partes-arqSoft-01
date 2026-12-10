@@ -203,3 +203,73 @@ export class FaltaIdempotencyKeyError extends ErrorDelSistema {
     super(mensaje);
   }
 }
+
+// --------------------------------------------------------------------------- 003: Derivación
+
+/** Mesa de Partes ya no descarga los documentos de un expediente derivado (FR-026) → 403. */
+export class DocumentosNoDisponiblesError extends AccesoDenegadoError {
+  constructor(
+    mensaje = 'El expediente ya fue derivado: sus documentos los descarga el área que lo tiene.',
+  ) {
+    super(mensaje, 'DOCUMENTOS_NO_DISPONIBLES');
+  }
+}
+
+/** El voucher solo se descarga con una derivación vigente de atención (research D5) → 403. */
+export class VoucherSoloAtencionError extends AccesoDenegadoError {
+  constructor(mensaje = 'El voucher solo lo ve el área que atiende el expediente.') {
+    super(mensaje, 'VOUCHER_SOLO_ATENCION');
+  }
+}
+
+export class ExpedienteYaDerivadoError extends ReglaNegocioError {
+  constructor(mensaje = 'El expediente ya fue derivado.') {
+    super(mensaje, 'EXPEDIENTE_YA_DERIVADO');
+  }
+}
+
+export class AreaInactivaError extends ReglaNegocioError {
+  constructor(mensaje = 'El área de destino está desactivada.') {
+    super(mensaje, 'AREA_INACTIVA');
+  }
+}
+
+export class AreaDestinoIgualOrigenError extends ReglaNegocioError {
+  constructor(mensaje = 'El área de destino debe ser distinta del área de origen.') {
+    super(mensaje, 'AREA_DESTINO_IGUAL_ORIGEN');
+  }
+}
+
+export class RecepcionNoConfirmadaError extends ReglaNegocioError {
+  constructor(mensaje = 'Confirme la recepción antes de derivar el expediente.') {
+    super(mensaje, 'RECEPCION_NO_CONFIRMADA');
+  }
+}
+
+export class DerivacionMultipleNoPermitidaError extends ReglaNegocioError {
+  constructor(mensaje = 'Este documento no admite varias áreas de destino.') {
+    super(mensaje, 'DERIVACION_MULTIPLE_NO_PERMITIDA');
+  }
+}
+
+export class AtencionYaVigenteError extends ReglaNegocioError {
+  constructor(mensaje = 'El expediente ya tiene un área encargada de atenderlo.') {
+    super(mensaje, 'ATENCION_YA_VIGENTE');
+  }
+}
+
+export class MesaPartesNoDevuelveError extends ReglaNegocioError {
+  constructor(mensaje = 'Mesa de Partes no devuelve: puede volver a derivar el expediente.') {
+    super(mensaje, 'MESA_PARTES_NO_DEVUELVE');
+  }
+}
+
+/** Otra persona actuó antes sobre la derivación (research D2) → 409 con el estado actual. */
+export class DerivacionCambioEstadoError extends ReglaNegocioError {
+  constructor(
+    readonly estadoActual: string,
+    mensaje = 'Otra persona ya actuó sobre esta derivación. Vuelva a cargarla.',
+  ) {
+    super(mensaje, 'DERIVACION_CAMBIO_ESTADO');
+  }
+}

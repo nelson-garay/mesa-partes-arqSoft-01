@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pino } from 'pino';
 import { crearModuloAdministracion } from '../../../src/modules/administracion/index.js';
+import { crearConsultaAcceso } from '../../../src/modules/derivacion/index.js';
 import { crearModuloHistorial } from '../../../src/modules/historial/index.js';
 import { UnidadDeTrabajoPg } from '../../../src/shared/db/unidad-de-trabajo.js';
 import { ContrasenaRechazadaError, ReglaNegocioError } from '../../../src/shared/errores.js';
@@ -44,6 +45,9 @@ beforeAll(async () => {
     contrasena: { minimo: 15, argon2: { memoriaKib: 8192, iteraciones: 1 } },
     sesion: { inactividadMinutos: 30, duracionMaximaHoras: 12, limitePorIp: 30 },
     bloqueo: { intentos: 5, minutos: 15 },
+    derivacionesPendientes: {
+      contar: (areaId) => crearConsultaAcceso(base.app).contarPendientesDeAccion(areaId),
+    },
   });
 });
 

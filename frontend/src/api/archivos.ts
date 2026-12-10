@@ -20,7 +20,8 @@ const problemaDe = (cuerpo: unknown, status: number): Problema =>
 export function subirArchivo(opciones: {
   url: string;
   cabeceras?: Record<string, string>;
-  clase: ClaseAdjunto;
+  /** El documento de derivación (003) no la envía. */
+  clase?: ClaseAdjunto;
   archivo: File;
   alAvanzar?: ((fraccion: number) => void) | undefined;
 }): Promise<AdjuntoTemporal> {
@@ -46,7 +47,7 @@ export function subirArchivo(opciones: {
       rechazar(new ErrorApi(peticion.status, problemaDe(cuerpo, peticion.status)));
     };
     const datos = new FormData();
-    datos.append('clase', opciones.clase);
+    if (opciones.clase) datos.append('clase', opciones.clase);
     datos.append('archivo', opciones.archivo, opciones.archivo.name);
     peticion.send(datos);
   });

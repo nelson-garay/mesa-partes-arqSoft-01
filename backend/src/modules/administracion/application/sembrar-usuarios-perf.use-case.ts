@@ -4,6 +4,9 @@
  * que cumplen la política (T053), hash Argon2id y SIN cambio pendiente (para que k6 inicie sesión
  * directamente), y registra USUARIO_CREADO con el actor SISTEMA. Devuelve las credenciales.
  * Solo corre con PERF_SIEMBRA=1: nunca debe usarse en producción.
+ * Para la prueba de la 003 (T154; SC-008) puede crear además usuarios de área y de Dirección, cada
+ * grupo en un área nueva propia (Mesa de Partes no puede derivar a su propia área); si no se
+ * piden, no crea ni áreas ni usuarios de más.
  */
 import { randomBytes } from 'node:crypto';
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
@@ -39,6 +42,12 @@ export interface CredencialesPerf {
   areaId: string;
   operadores: Credencial[];
   administradores: Credencial[];
+  /** Área de los usuarios de área (nueva, distinta de la inicial); null si no se pidieron. */
+  areaAtencionId: string | null;
+  /** Área de los usuarios de Dirección (nueva); null si no se pidieron. */
+  areaDireccionId: string | null;
+  usuariosArea: Credencial[];
+  direccion: Credencial[];
 }
 
 export class SembrarUsuariosPerfUseCase {
@@ -47,6 +56,8 @@ export class SembrarUsuariosPerfUseCase {
   async ejecutar(cantidad: {
     operadores: number;
     administradores: number;
+    usuariosArea?: number;
+    direccion?: number;
   }): Promise<CredencialesPerf> {
     if (!this.d.habilitada) {
       throw new ReglaNegocioError(
@@ -63,19 +74,47 @@ export class SembrarUsuariosPerfUseCase {
     }
     // Un prefijo por corrida: sembrar dos veces no choca con los nombres anteriores.
     const corrida = randomBytes(3).toString('hex');
-    const crear = async (rol: Rol, prefijo: string, n: number) => {
+    const crear = async (rol: Rol, prefijo: string, n: number, areaId = area.id) => {
       const lista: Credencial[] = [];
       for (let i = 1; i <= n; i += 1) {
         const nombreUsuario = `perf.${prefijo}.${corrida}.${String(i).padStart(2, '0')}`;
-        lista.push(await this.crearUno(nombreUsuario, rol, area.id));
+        lista.push(await this.crearUno(nombreUsuario, rol, areaId));
       }
       return lista;
     };
+    const nUsuariosArea = cantidad.usuariosArea ?? 0;
+    const nDireccion = cantidad.direccion ?? 0;
+    const areaAtencionId =
+      nUsuariosArea > 0 ? await this.crearArea(`Perf atención ${corrida}`) : null;
+    const areaDireccionId =
+      nDireccion > 0 ? await this.crearArea(`Perf Dirección ${corrida}`) : null;
     return {
       areaId: area.id,
       operadores: await crear('OPERADOR_MESA_PARTES', 'op', cantidad.operadores),
       administradores: await crear('ADMINISTRADOR_SISTEMA', 'admin', cantidad.administradores),
+      areaAtencionId,
+      areaDireccionId,
+      usuariosArea: areaAtencionId
+        ? await crear('USUARIO_AREA', 'area', nUsuariosArea, areaAtencionId)
+        : [],
+      direccion: areaDireccionId
+        ? await crear('DIRECCION_GENERAL', 'dir', nDireccion, areaDireccionId)
+        : [],
     };
+  }
+
+  /** Un área activa de prueba, con su AREA_CREADA (actor SISTEMA), como la crea el administrador. */
+  private async crearArea(nombre: string): Promise<string> {
+    return this.d.uow.ejecutar(async () => {
+      const area = await this.d.areas.crear(nombre);
+      await this.d.historial.registrar({
+        actor: { tipo: 'SISTEMA' },
+        accion: 'AREA_CREADA',
+        entidad: { tipo: 'AREA', id: area.id, etiqueta: area.nombre },
+        detalle: { nuevo: { nombre: area.nombre, estado: area.estado, pruebaDeRendimiento: true } },
+      });
+      return area.id;
+    });
   }
 
   private async crearUno(nombreUsuario: string, rol: Rol, areaId: string): Promise<Credencial> {

@@ -22,6 +22,7 @@ export class ConsultarBandejaUseCase {
       ...(consulta.hasta ? { hasta: consulta.hasta } : {}),
       ...(consulta.tipoTramiteId ? { tipoTramiteId: consulta.tipoTramiteId } : {}),
       ...(consulta.codigo ? { codigo: consulta.codigo } : {}),
+      ...(consulta.derivacion ? { derivacion: consulta.derivacion } : {}),
     };
     return this.deps.expedientes.buscarBandeja(filtros);
   }

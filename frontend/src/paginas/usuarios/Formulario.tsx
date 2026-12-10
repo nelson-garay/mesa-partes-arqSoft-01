@@ -7,7 +7,7 @@
  * Cada modificación envía la versión leída (If-Match); si otro administrador cambió el registro,
  * el servidor responde 412 y se ofrece recargarlo (research D6).
  */
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { apiAreas, type Area } from '../../api/areas';
 import { NOMBRES_DE_ROL, type Rol } from '../../api/sesion';
@@ -180,6 +180,9 @@ function Creacion({ areas }: { areas: Area[] }) {
   );
 }
 
+/** Los dos formularios de la ficha con campos editables: nombre, y rol con área. */
+type GrupoDeCampos = 'datos' | 'asignacion';
+
 function Ficha({ id, areas }: { id: string; areas: Area[] }) {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [etag, setEtag] = useState('');
@@ -191,20 +194,34 @@ function Ficha({ id, areas }: { id: string; areas: Area[] }) {
   const [error, setError] = useState<unknown>(null);
   const [trabajando, setTrabajando] = useState(false);
 
-  const mostrar = useCallback((datos: Usuario, nuevoEtag: string | null) => {
-    setUsuario(datos);
-    setEtag(nuevoEtag ?? `"${datos.version}"`);
-    setNombreCompleto(datos.nombreCompleto);
-    setRol(datos.rol);
-    setAreaId(datos.area.id);
-  }, []);
+  // Qué grupo de campos editó la persona sin guardar (T185): `mostrar` no lo pisa.
+  const editado = useRef<Record<GrupoDeCampos, boolean>>({ datos: false, asignacion: false });
+
+  /**
+   * Muestra lo que devolvió el servidor. Los campos del grupo que se acaba de guardar (o todos, en
+   * una recarga explícita) se reemplazan; los de otro grupo que la persona ya editó se conservan.
+   */
+  const mostrar = useCallback(
+    (datos: Usuario, nuevoEtag: string | null, reemplazar: GrupoDeCampos[] = []) => {
+      for (const grupo of reemplazar) editado.current[grupo] = false;
+      setUsuario(datos);
+      setEtag(nuevoEtag ?? `"${datos.version}"`);
+      if (!editado.current.datos) setNombreCompleto(datos.nombreCompleto);
+      if (!editado.current.asignacion) {
+        setRol(datos.rol);
+        setAreaId(datos.area.id);
+      }
+    },
+    [],
+  );
 
   /** Lee el usuario (y su versión) del servidor; también tras un 412, para ver los cambios. */
   const cargar = useCallback(
     () =>
       apiUsuarios.obtener(id).then(
         ({ datos, etag: leido }) => {
-          mostrar(datos, leido);
+          // Cargar es reemplazarlo todo: la lectura inicial y "Recargar" tras un 412.
+          mostrar(datos, leido, ['datos', 'asignacion']);
           setError(null);
         },
         (e: unknown) => setError(e),
@@ -242,7 +259,7 @@ function Ficha({ id, areas }: { id: string; areas: Area[] }) {
       const r = await apiUsuarios.editar(id, etag, {
         nombreCompleto: limpiarNombre(nombreCompleto),
       });
-      mostrar(r.datos, r.etag);
+      mostrar(r.datos, r.etag, ['datos']);
       return 'Cambios guardados.';
     });
   }
@@ -252,7 +269,7 @@ function Ficha({ id, areas }: { id: string; areas: Area[] }) {
     if (!rol || !areaId) return;
     void modificar(async () => {
       const r = await apiUsuarios.cambiarAsignacion(id, etag, { rol, areaId });
-      mostrar(r.datos, r.etag);
+      mostrar(r.datos, r.etag, ['asignacion']);
       return 'La nueva asignación rige desde ahora.';
     });
   }
@@ -330,7 +347,10 @@ function Ficha({ id, areas }: { id: string; areas: Area[] }) {
           <input
             id="nombre-completo"
             value={nombreCompleto}
-            onChange={(e) => setNombreCompleto(e.target.value)}
+            onChange={(e) => {
+              editado.current.datos = true;
+              setNombreCompleto(e.target.value);
+            }}
             maxLength={150}
           />
           <button type="submit" disabled={trabajando}>
@@ -346,8 +366,22 @@ function Ficha({ id, areas }: { id: string; areas: Area[] }) {
           tenía al realizarlas.
         </p>
         <form onSubmit={cambiarAsignacion}>
-          <SelectorRol valor={rol} alCambiar={setRol} />
-          <SelectorArea areas={areas} valor={areaId} actual={usuario.area} alCambiar={setAreaId} />
+          <SelectorRol
+            valor={rol}
+            alCambiar={(r) => {
+              editado.current.asignacion = true;
+              setRol(r);
+            }}
+          />
+          <SelectorArea
+            areas={areas}
+            valor={areaId}
+            actual={usuario.area}
+            alCambiar={(a) => {
+              editado.current.asignacion = true;
+              setAreaId(a);
+            }}
+          />
           <button type="submit" disabled={trabajando}>
             Cambiar asignación
           </button>

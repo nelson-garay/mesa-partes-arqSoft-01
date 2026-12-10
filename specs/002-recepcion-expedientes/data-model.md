@@ -37,9 +37,12 @@ Se aplican las mismas reglas que en 001:
 | `registrado_por` | uuid, nulo | Operador que registró (presencial); nulo en el canal virtual |
 | `revisado_en`, `revisado_por` | timestamptz, uuid, nulos | Solo en el canal virtual: cuándo y quién lo marcó como revisado (FR-026) |
 | `creado_en` | timestamptz | |
+| `derivado_en`, `derivado_por` | timestamptz, uuid, nulos | Agregadas por la [003](../003-derivacion-expedientes/data-model.md) (migración 008): primera derivación del ingreso, en cualquiera de los dos canales |
 
 **Restricciones**:
 
+- `CHECK ((derivado_en IS NULL) = (derivado_por IS NULL))` (003).
+- Índice parcial `expediente_por_derivar` sobre `recibido_en`, con `derivado_en IS NULL` (003).
 - `CHECK ((tipo_tramite_id IS NOT NULL AND condicion_tipo_tramite_id IS NOT NULL AND condiciones IS NOT NULL AND clase_documento IS NULL) OR (tipo_tramite_id IS NULL AND clase_documento IS NOT NULL AND asunto IS NOT NULL))`:
   o es del catálogo, o está fuera de él.
 - `CHECK (canal = 'VIRTUAL' OR (revisado_en IS NULL AND revisado_por IS NULL))`.
@@ -49,8 +52,9 @@ Se aplican las mismas reglas que en 001:
 **Permisos y protección**:
 
 - El rol de la aplicación tiene `SELECT` e `INSERT`, y `UPDATE` **solo** sobre `revisado_en` y
-  `revisado_por`.
-- Un disparador rechaza cualquier otro `UPDATE` y todo `DELETE`.
+  `revisado_por`. La 003 agrega `derivado_en` y `derivado_por`.
+- Un disparador rechaza cualquier otro `UPDATE` y todo `DELETE`. Desde la 003 permite además fijar
+  la derivación, una sola vez, como la revisión.
 
 **Estados** (en esta funcionalidad):
 

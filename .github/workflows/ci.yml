@@ -233,6 +233,14 @@ jobs:
       - name: k6 · registro presencial (SC-008)
         if: steps.hay-k6.outputs.si == 'true' && hashFiles('perf/registro-presencial.k6.js') != ''
         run: k6 run --summary-export perf/resumen-registro-presencial.json perf/registro-presencial.k6.js
+      # SC-008 (003): después de las pruebas de la 002, para no cambiar su base. La precarga va solo a
+      # esta base de rendimiento y sin eventos (la integridad del historial no se evalúa aquí).
+      - name: Precargar expedientes y derivaciones (T155)
+        if: steps.hay-k6.outputs.si == 'true' && hashFiles('perf/precargar-derivacion.sql') != ''
+        run: docker compose exec -T postgres psql -U postgres -d mesa_partes -v ON_ERROR_STOP=1 < perf/precargar-derivacion.sql
+      - name: k6 · derivación (SC-008 de 003)
+        if: steps.hay-k6.outputs.si == 'true' && hashFiles('perf/derivacion.k6.js') != ''
+        run: k6 run --summary-export perf/resumen-derivacion.json perf/derivacion.k6.js
       - name: Evidencia · llegada de los cargos (SC-007 de 002)
         if: always() && steps.hay-k6.outputs.si == 'true'
         run: |

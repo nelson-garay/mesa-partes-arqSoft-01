@@ -15,6 +15,8 @@ export interface Problema {
   errores?: Array<{ campo: string; mensaje: string }>;
   motivos?: string[];
   minimo?: number;
+  /** 409 DERIVACION_CAMBIO_ESTADO (003): el estado en que quedó la derivación. */
+  estadoActual?: string;
   [extra: string]: unknown;
 }
 

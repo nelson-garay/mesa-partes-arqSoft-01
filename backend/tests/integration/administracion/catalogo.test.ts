@@ -380,7 +380,11 @@ describe('estado y ofrecibles (H5-E4, H5-E5, FR-025)', () => {
       1,
     );
     expect(desactivar.status).toBe(409);
-    expect(desactivar.body.detalle).toEqual({ usuariosActivos: 0, tiposTramiteActivos: 1 });
+    expect(desactivar.body.detalle).toEqual({
+      usuariosActivos: 0,
+      tiposTramiteActivos: 1,
+      derivacionesPendientes: 0,
+    });
   });
 
   test('GET de un tipo inexistente o con un id inválido responde 404', async () => {

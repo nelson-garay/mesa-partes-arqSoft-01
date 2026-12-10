@@ -57,6 +57,7 @@ import { crearRutasAreas } from './presentation/areas.routes.js';
 import { SesionController } from './presentation/sesion.controller.js';
 import { crearRutasSesion } from './presentation/sesion.routes.js';
 import { TiposTramiteController } from './presentation/tipos-tramite.controller.js';
+import type { DerivacionesPendientesDeArea } from './domain/derivaciones-pendientes.port.js';
 import { crearRutasTiposTramite } from './presentation/tipos-tramite.routes.js';
 import { UsuariosController } from './presentation/usuarios.controller.js';
 import { crearRutasUsuarios } from './presentation/usuarios.routes.js';
@@ -78,6 +79,11 @@ export interface DependenciasAdministracion {
   cache?: AlmacenCache;
   /** PERF_SIEMBRA=1: habilita el comando sembrar-perf (T127). Nunca en producción. */
   perfSiembra?: boolean;
+  /**
+   * 003 (ADR-015): derivaciones que requieren acción en un área; no se desactiva si hay alguna
+   * (research D16; alcance [PENDIENTE] de validación). Obligatoria: sin ella la regla se perdería.
+   */
+  derivacionesPendientes: DerivacionesPendientesDeArea;
 }
 
 /**
@@ -87,6 +93,15 @@ export interface DependenciasAdministracion {
 export interface ConsultaAreas {
   existeActiva(areaId: string): Promise<boolean>;
   obtener(areaId: string): Promise<{ id: string; nombre: string; activa: boolean } | null>;
+  /** Las activas, ordenadas por nombre (003: destinos de una derivación). */
+  listarActivas(): Promise<Array<{ id: string; nombre: string }>>;
+  /**
+   * Dentro de una transacción: lee las áreas con FOR SHARE, sin caché, para que no se desactiven
+   * mientras se deriva hacia ellas (003, research D16). Las que no existen no aparecen.
+   */
+  bloquearActivas(
+    areaIds: string[],
+  ): Promise<Array<{ id: string; nombre: string; activa: boolean }>>;
 }
 
 /**
@@ -96,6 +111,11 @@ export interface ConsultaAreas {
 export interface ConsultaUsuarios {
   /** Nombre de usuario por id; un id inexistente o que no es un uuid no aparece en el resultado. */
   nombresDeUsuario(ids: string[]): Promise<Map<string, string>>;
+  /**
+   * Cuántos usuarios activos que pueden recibir derivaciones tiene cada área (003). Solo
+   * cantidades; un área sin ninguno no aparece.
+   */
+  activosPorArea(areaIds?: string[]): Promise<Map<string, number>>;
 }
 
 /** contracts/api-publica-modulos.md › CondicionesTipoTramite (lo usará Recepción, FR-024). */
@@ -264,7 +284,12 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     areas,
     crear: new CrearAreaUseCase({ areas, historial, uow: deps.uow }),
     editar: new EditarAreaUseCase({ areas, historial, uow: deps.uow }),
-    cambiarEstado: new CambiarEstadoAreaUseCase({ areas, historial, uow: deps.uow }),
+    cambiarEstado: new CambiarEstadoAreaUseCase({
+      areas,
+      historial,
+      uow: deps.uow,
+      derivacionesPendientes: deps.derivacionesPendientes,
+    }),
   });
   // Catálogo de tipos de trámite (T124, US5).
   const consultarCatalogo = new ConsultarCatalogoUseCase(tipos);
@@ -316,6 +341,18 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
       const area = await leerArea(areaId);
       return area ? { id: area.id, nombre: area.nombre, activa: area.activa } : null;
     },
+    async listarActivas() {
+      return (await areas.listarActivas()).map((a) => ({ id: a.id, nombre: a.nombre }));
+    },
+    async bloquearActivas(areaIds) {
+      const encontradas: Array<{ id: string; nombre: string; activa: boolean }> = [];
+      // Siempre en el mismo orden, para no cruzar bloqueos.
+      for (const id of [...new Set(areaIds)].filter((x) => FORMATO_UUID.test(x)).sort()) {
+        const a = await areasPg.obtener(id, { bloquear: true });
+        if (a) encontradas.push({ id: a.id, nombre: a.nombre, activa: a.activa });
+      }
+      return encontradas;
+    },
   };
 
   const consultaUsuarios: ConsultaUsuarios = {
@@ -327,6 +364,19 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
         [validos],
       );
       return new Map(rows.map((r) => [r.id, r.nombre_usuario]));
+    },
+    async activosPorArea(areaIds) {
+      const { rows } = await clienteActual(deps.pool).query<{ area_id: string; total: number }>(
+        `SELECT a.area_id, count(*)::int AS total
+           FROM administracion.asignacion a
+           JOIN administracion.usuario u ON u.id = a.usuario_id
+          WHERE a.vigente_hasta IS NULL AND u.estado = 'ACTIVO'
+            AND a.rol IN ('OPERADOR_MESA_PARTES', 'USUARIO_AREA', 'DIRECCION_GENERAL')
+            AND ($1::uuid[] IS NULL OR a.area_id = ANY($1::uuid[]))
+          GROUP BY a.area_id`,
+        [areaIds ? areaIds.filter((id) => FORMATO_UUID.test(id)) : null],
+      );
+      return new Map(rows.map((r) => [r.area_id, r.total]));
     },
   };
 
@@ -351,7 +401,12 @@ export async function crearModuloAdministracion(deps: DependenciasAdministracion
     crearAdministradorInicial: (cmd: CrearAdministradorInicialCommand) =>
       crearAdministradorInicial.ejecutar(cmd),
     /** Comando `sembrar-perf` (T127): usuarios para la prueba k6; exige PERF_SIEMBRA=1. */
-    sembrarUsuariosPerf: (cantidad: { operadores: number; administradores: number }) =>
+    sembrarUsuariosPerf: (cantidad: {
+      operadores: number;
+      administradores: number;
+      usuariosArea?: number;
+      direccion?: number;
+    }) =>
       new SembrarUsuariosPerfUseCase({
         usuarios,
         areas,

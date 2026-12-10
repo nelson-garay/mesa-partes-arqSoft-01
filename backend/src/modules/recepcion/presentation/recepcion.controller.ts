@@ -146,13 +146,19 @@ export class RecepcionController {
         claseDocumento: e.claseDocumento,
         administrado: e.administrado,
         revisado: e.revisado,
+        derivado: e.derivado,
       })),
     });
   };
 
-  detalle = async (_req: Request, res: Response): Promise<void> => {
+  detalle = async (req: Request, res: Response): Promise<void> => {
     const { id } = parametros<{ id: string }>(res);
-    const { expediente: c, revisadoPor, envios } = await this.d.consultarExpediente.ejecutar(id);
+    const {
+      expediente: c,
+      revisadoPor,
+      envios,
+      documentosDisponibles,
+    } = await this.d.consultarExpediente.ejecutar(id, operadorDe(req).areaId);
     const a = c.administrado;
     res.status(200).json({
       ...aCargoJson(c),
@@ -175,6 +181,9 @@ export class RecepcionController {
               revisadoPor,
             }
           : null,
+      derivado: Boolean(c.derivadoEn),
+      derivadoEn: c.derivadoEn ? c.derivadoEn.toISOString() : null,
+      documentosDisponibles,
       envios: envios.map((e) => ({
         id: e.id,
         estado: e.estado,
@@ -189,9 +198,13 @@ export class RecepcionController {
     });
   };
 
-  descargarDocumento = async (_req: Request, res: Response): Promise<void> => {
+  descargarDocumento = async (req: Request, res: Response): Promise<void> => {
     const { id, documentoId } = parametros<{ id: string; documentoId: string }>(res);
-    const d = await this.d.descargarDocumento.ejecutar({ expedienteId: id, documentoId });
+    const d = await this.d.descargarDocumento.ejecutar({
+      expedienteId: id,
+      documentoId,
+      areaId: operadorDe(req).areaId,
+    });
     // El nombre lo eligió el administrado: va codificado y nunca se interpreta como carpeta.
     const nombre = d.nombre.replace(/["\\]/g, '_');
     res

@@ -91,3 +91,66 @@ test('dos siembras seguidas no chocan: cada una usa nombres nuevos', async () =>
   const nombres = [...primera.operadores, ...segunda.operadores].map((c) => c.nombreUsuario);
   expect(new Set(nombres).size).toBe(4);
 });
+
+// T154 (SC-008 de 003): usuarios de área y de Dirección, cada grupo en un área propia distinta de la
+// inicial (Mesa de Partes no puede derivar a su propia área), con nombres claramente de prueba.
+describe('usuarios de área y de Dirección para la prueba de la 003', () => {
+  const cantidad = { operadores: 10, administradores: 1, usuariosArea: 15, direccion: 5 };
+
+  test('crea 15 de área y 5 de Dirección, cada grupo en un área nueva distinta de la inicial', async () => {
+    const { caso, usuarios, historial } = preparar(true);
+    const c = await caso.ejecutar(cantidad);
+
+    expect(c.usuariosArea).toHaveLength(15);
+    expect(c.direccion).toHaveLength(5);
+    expect(c.areaAtencionId).toBeTruthy();
+    expect(c.areaDireccionId).toBeTruthy();
+    expect(new Set([c.areaId, c.areaAtencionId, c.areaDireccionId]).size).toBe(3);
+
+    const asignacion = async (n: string) => (await usuarios.buscarPorNombreUsuario(n))!.asignacion;
+    for (const u of c.usuariosArea) {
+      expect(u.nombreUsuario).toMatch(/^perf\.area\.[0-9a-f]{6}\.\d{2}$/);
+      expect(await asignacion(u.nombreUsuario)).toMatchObject({
+        rol: 'USUARIO_AREA',
+        areaId: c.areaAtencionId,
+      });
+    }
+    for (const u of c.direccion) {
+      expect(u.nombreUsuario).toMatch(/^perf\.dir\.[0-9a-f]{6}\.\d{2}$/);
+      expect(await asignacion(u.nombreUsuario)).toMatchObject({
+        rol: 'DIRECCION_GENERAL',
+        areaId: c.areaDireccionId,
+      });
+    }
+    // Contraseñas distintas entre todas las cuentas, y ninguna sin cambio resuelto.
+    const todas = [...c.operadores, ...c.administradores, ...c.usuariosArea, ...c.direccion];
+    expect(new Set(todas.map((x) => x.contrasena)).size).toBe(todas.length);
+
+    // Dos AREA_CREADA y un USUARIO_CREADO por cuenta, todo con actor SISTEMA y sin contraseñas.
+    expect(historial.eventos.filter((e) => e.accion === 'AREA_CREADA')).toHaveLength(2);
+    expect(historial.eventos.filter((e) => e.accion === 'USUARIO_CREADO')).toHaveLength(31);
+    for (const e of historial.eventos) {
+      expect(e.actor).toMatchObject({ tipo: 'SISTEMA' });
+      expect(JSON.stringify(e)).not.toMatch(/hash:|contrasena"/);
+    }
+  });
+
+  test('sin pedirlos no crea áreas ni usuarios nuevos (la siembra de la 002 no cambia)', async () => {
+    const { caso, historial } = preparar(true);
+    const c = await caso.ejecutar({ operadores: 2, administradores: 1 });
+    expect(c.usuariosArea).toEqual([]);
+    expect(c.direccion).toEqual([]);
+    expect(c.areaAtencionId).toBeNull();
+    expect(c.areaDireccionId).toBeNull();
+    expect(historial.eventos.some((e) => e.accion === 'AREA_CREADA')).toBe(false);
+  });
+
+  test('dos siembras seguidas no chocan: las áreas y los usuarios llevan la marca de la corrida', async () => {
+    const { caso } = preparar(true);
+    const a = await caso.ejecutar({ ...cantidad, operadores: 1 });
+    const b = await caso.ejecutar({ ...cantidad, operadores: 1 });
+    expect(a.areaAtencionId).not.toBe(b.areaAtencionId);
+    const nombres = [...a.usuariosArea, ...b.usuariosArea].map((u) => u.nombreUsuario);
+    expect(new Set(nombres).size).toBe(30);
+  });
+});

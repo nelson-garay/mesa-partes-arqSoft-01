@@ -24,10 +24,16 @@ async function ok<T>(
   return respuesta.json();
 }
 
+/** Un ingreso fuera del catálogo ("Otro documento"). */
+export interface FueraDelCatalogo {
+  claseDocumento: string;
+  asunto: string;
+}
+
 /** Código de verificación → token → un PDF → presentar. Devuelve el expediente creado. */
 export async function presentarTramiteVirtual(
   api: APIRequestContext,
-  tipoTramiteId: string,
+  tipo: string | FueraDelCatalogo,
   correo: string,
   nombres = 'Ana',
 ): Promise<TramitePresentado> {
@@ -62,7 +68,7 @@ export async function presentarTramiteVirtual(
     await api.post('/api/v1/publico/expedientes', {
       headers: { ...CABECERAS, 'X-Token-Envio': tokenEnvio, 'Idempotency-Key': randomUUID() },
       data: {
-        ingreso: { tipoTramiteId },
+        ingreso: typeof tipo === 'string' ? { tipoTramiteId: tipo } : tipo,
         administrado: {
           tipoDocumento: 'DNI',
           numeroDocumento: String(60_000_000 + Math.floor(Math.random() * 9_999_999)),

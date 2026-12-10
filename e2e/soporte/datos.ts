@@ -38,6 +38,8 @@ export const OPERADOR = {
   usuario: 'mesa.operador.e2e',
   nombre: 'Operadora E2E',
   clave: 'frase larga de la operadora e2e',
+  /** Nace en el área del administrador y no se mueve: es el origen de lo que deriva (003). */
+  area: ADMIN.area,
 };
 export const USUARIO_AREA = {
   usuario: 'mesa.area.e2e',

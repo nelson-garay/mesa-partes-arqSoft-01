@@ -503,3 +503,50 @@ input:disabled {
     padding: 0;
   }
 }
+
+/* Derivación (003): diálogo de derivar y pestañas de la bandeja. */
+.dialogo {
+  border: 2px solid var(--color-borde);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+  background: var(--color-superficie);
+}
+
+.dialogo form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.dialogo textarea {
+  font: inherit;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-borde);
+  border-radius: 6px;
+}
+
+.dialogo .acciones,
+.pestanas {
+  display: flex;
+  gap: 0.75rem;
+}
+
+/* Finalidad de una derivación (003): el texto basta; el color solo acompaña. */
+.etiqueta {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--color-borde);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.etiqueta-atencion {
+  border-color: var(--color-primario);
+  color: var(--color-primario-oscuro);
+}
+
+.etiqueta-conocimiento {
+  background: var(--color-aviso-fondo);
+}
