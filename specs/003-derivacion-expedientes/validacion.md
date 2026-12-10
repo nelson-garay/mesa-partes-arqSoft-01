@@ -27,7 +27,7 @@ validada la funcionalidad hasta cerrarlo.
 | Frontend: `lint`, `prettier --check` y `typecheck` | Sin errores | 2026-12-09, local (Claude) |
 | Frontend: componentes | **155/155** (13 archivos; 153 en la primera pasada y 2 nuevas del diálogo de devolución) | 2026-12-09, local (Claude) |
 | E2E: `prettier --check` y `typecheck` (sin `lint`, que `e2e/` no tiene) | Sin errores | 2026-12-09, local (Claude) |
-| Backend: integración (PostgreSQL, Redis y Mailpit reales) | **41 suites, 359 pruebas, todas en verde.**. Un primer intento falló en `seguridad.test.ts` (clave `origen` ausente de la lista de la prueba); la lista estaba incompleta (el código no tenía ningún defecto) y se corrigió; ver más abajo | 2026-12-09, laptop del desarrollador, con Docker (Claude no la ejecutó) |
+| Backend: integración (PostgreSQL, Redis y Mailpit reales) | **41 suites, 359 pruebas, todas en verde.** Un primer intento falló en `seguridad.test.ts` (clave `origen` ausente de la lista de la prueba); la lista estaba incompleta (el código no tenía ningún defecto) y se corrigió; ver más abajo | 2026-12-09, laptop del desarrollador, con Docker (Claude no la ejecutó) |
 | Backend: contrato (contra `openapi.yaml`) | **9 suites, 73 pruebas, todas en verde** | 2026-12-09, laptop del desarrollador, con Docker |
 | End-to-end (Playwright, 001, 002 y 003) | **44 pruebas, todas en verde.** | 2026-12-09, laptop del desarrollador, con Docker |
 | Rendimiento (k6), SC-008 de la 003 | **Cumplido en el entorno de desarrollo, preliminar** (ver [resultados-rendimiento.md](resultados-rendimiento.md)). **PENDIENTE** repetir en el servidor del instituto | medido por el desarrollador; registrado el 2026-12-09 |
@@ -101,7 +101,7 @@ ejecutar** (T165).
 
 | SC | Estado | Cómo se comprueba | Pendiente |
 |---|---|---|---|
-| SC-001 (30 s por derivación) | **PENDIENTE (manual)** | 10 derivaciones cronometradas (T167) | Medición del desarrollador |
+| SC-001 (30 s por derivación) | **CUMPLE** | Medición del 2026-12-09, entorno local de desarrollo. Inicio: clic en «Derivar» en «Por derivar». Fin: mensaje de confirmación. Tiempos (s): 22,12; 24,2; 26,7; 28,3; 25,5; 23,6; 25,8; 26,3; 27,4; 26,5. Mínimo 22,12; máximo 28,3; promedio 25,64; mediana 26,05. Las 10 quedaron en 30 s o menos. Limitaciones: midió el desarrollador (no un operador del instituto) en una laptop | **[PENDIENTE]** repetir con un operador real en el servidor del instituto |
 | SC-002 (90 % al primer intento) | **PENDIENTE (manual)** | Prueba con personal de nivel básico (T167) | Participantes y resultados |
 | SC-003 (saber dónde está y quién actuó) | Cubierto | int. `enviados-recorrido`; e2e `derivacion-acceso` | — |
 | SC-004 (constancia de recepción) | Cubierto | int. `acceso`: "confirmar la recepción guarda quién y cuándo"; `migracion`: "coherencia entre el estado y las columnas de recepción y cierre" | — |
@@ -122,36 +122,36 @@ en [003-tdd-pulido.md](../../docs/05-evidencias/reportes/003-tdd-pulido.md).
 
 ## Los 25 escenarios del quickstart (T163)
 
-La columna "Comprobación manual" está **sin recorrer** en todos: el recorrido de punta a punta
-(T165) lo hace el desarrollador con Docker. Las pruebas automáticas citadas **corrieron en verde el 2026-12-09**; falta solo lo manual.
+La columna "Comprobación manual" recoge el recorrido que hizo el desarrollador el 2026-12-09 (T165).
+Los escenarios 20 y la segunda mitad del 21 están DIFERIDOS (historia 5). Las pruebas automáticas citadas **corrieron en verde el 2026-12-09**; falta solo lo manual.
 
 | # | Escenario | Cobertura | Prueba automática | Comprobación manual |
 |---|---|---|---|---|
-| 1 | Bandeja de Recepción "Por derivar" | Completa | comp. `bandeja.test.tsx`; e2e `derivacion-ingreso` | **PENDIENTE** |
-| 2 | Preselección del área y aviso de revisado | Completa | int. `derivar-ingreso`: "la preparación sugiere el área congelada…"; e2e `derivacion-ingreso` | **PENDIENTE** |
-| 3 | Derivar E1 y sus eventos (cronometrar) | Completa | int. `derivar-ingreso`: "registra todos los datos, revisa, marca derivado y deja los dos eventos"; e2e `derivacion-ingreso` | **PENDIENTE** (cronometrado: SC-001) |
-| 4 | Fuera del catálogo: sin sugerencia | Completa | e2e `derivacion-ingreso`: "fuera del catálogo…(H1-E4)"; comp. `derivar.test.tsx` | **PENDIENTE** |
-| 5 | Cambiar el área sugerida | Completa | int. `derivar-ingreso` (se guarda `areaSugeridaId` y `areaDestinoId`); unit. `derivar-expediente.use-case` | **PENDIENTE** |
-| 6 | Sin indicaciones o sin finalidad: 400 | Completa | cont. `POST …/derivaciones`: "400, 403, 409 y 428"; int. `migracion`: "indicaciones de 1 a 2000…"; comp. `derivar.test.tsx` | **PENDIENTE** |
-| 7 | Doble derivación: 409 `EXPEDIENTE_YA_DERIVADO` | Completa | int. `concurrencia`: "dos operadores a la vez sobre el mismo ingreso"; `derivar-ingreso`: "después ya no se puede derivar como ingreso" | **PENDIENTE** (dos pestañas) |
-| 8 | "Área sin personal": aviso y deja derivar | Parcial | comp. `derivar.test.tsx` (aviso); int. `concurrencia` y `derivar-ingreso` (el área activa se acepta). La regla es una **propuesta** pendiente del instituto | **PENDIENTE** |
-| 9 | Bandeja de Secretaría: etiqueta y exclusión de otra área | Completa | int. `bandeja`; e2e `derivacion-bandeja` (QS-9 a QS-11 y "otra área no lo ve") | **PENDIENTE** |
-| 10 | Abrir y descargar: eventos con `origen: DERIVACION` | Completa | int. `acceso`: "abrir y descargar con una derivación vigente queda auditado…" | **PENDIENTE** |
-| 11 | Confirmar la recepción y la carrera de dos personas | Completa | int. `acceso`; `concurrencia`: "dos confirmaciones simultáneas"; e2e `derivacion-bandeja` | **PENDIENTE** |
-| 12 | Derivar desde el área a Dirección en una operación | Completa | int. `derivar-area`: "H3-E1…"; `atomicidad`; `concurrencia` | **PENDIENTE** |
-| 13 | Quien derivó pierde los documentos; "Enviados" | Completa | int. `derivar-area`: "H3-E7…"; `enviados-recorrido`: "H3-E8…"; e2e `derivacion-acceso`: "un área que ya derivó recibe 403 y ve solo el registro de su actuación (QS-13)" | **PENDIENTE** |
-| 14 | Dirección no deriva lo que no recibió | Completa | int. `derivar-area`: "H3-E3…" | **PENDIENTE** |
-| 15 | Confirmar y devolver con motivo; el área anterior recupera el acceso | Completa | int. `devolucion`: "H4-E6…"; e2e `derivacion-devolucion` (QS-15 a QS-19) | **PENDIENTE** |
-| 16 | Devolver sin motivo: 400 | Completa | int. `devolucion`: "H4-E2…" | **PENDIENTE** |
-| 17 | Devoluciones sin límite | Completa | int. `devolucion`: "H4-E4…" | **PENDIENTE** |
-| 18 | Devolver sin confirmar; Mesa de Partes confirma, descarga y vuelve a derivar | Completa | int. `devolucion`: "H4-E3 y D6…"; unit. `devolver-derivacion.use-case`; e2e `derivacion-devolucion` | **PENDIENTE** |
-| 19 | Mesa de Partes no devuelve: 409 `MESA_PARTES_NO_DEVUELVE` | Completa | int. `devolucion`: "D10: Mesa de Partes no devuelve…"; e2e `derivacion-devolucion` | **PENDIENTE** |
+| 1 | Bandeja de Recepción "Por derivar" | Completa | comp. `bandeja.test.tsx`; e2e `derivacion-ingreso` | **OK 2026-12-09** |
+| 2 | Preselección del área y aviso de revisado | Completa | int. `derivar-ingreso`: "la preparación sugiere el área congelada…"; e2e `derivacion-ingreso` | **OK 2026-12-09** |
+| 3 | Derivar E1 y sus eventos (cronometrar) | Completa | int. `derivar-ingreso`: "registra todos los datos, revisa, marca derivado y deja los dos eventos"; e2e `derivacion-ingreso` | **OK 2026-12-09**. Evidencia en `historial.evento` (consulta SQL de solo lectura): `INGRESO_REVISADO` + `EXPEDIENTE_DERIVADO` con `operador.mp`. Cronometraje: ver SC-001 |
+| 4 | Fuera del catálogo: sin sugerencia | Completa | e2e `derivacion-ingreso`: "fuera del catálogo…(H1-E4)"; comp. `derivar.test.tsx` | **OK 2026-12-09** |
+| 5 | Cambiar el área sugerida | Completa | int. `derivar-ingreso` (se guarda `areaSugeridaId` y `areaDestinoId`); unit. `derivar-expediente.use-case` | **OK 2026-12-09**. Evidencia en `historial.evento` (consulta SQL de solo lectura): `areaSugeridaId` distinto de `areaDestinoId` |
+| 6 | Sin indicaciones o sin finalidad: 400 | Completa | cont. `POST …/derivaciones`: "400, 403, 409 y 428"; int. `migracion`: "indicaciones de 1 a 2000…"; comp. `derivar.test.tsx` | **OK 2026-12-09** |
+| 7 | Doble derivación: 409 `EXPEDIENTE_YA_DERIVADO` | Completa | int. `concurrencia`: "dos operadores a la vez sobre el mismo ingreso"; `derivar-ingreso`: "después ya no se puede derivar como ingreso" | **OK 2026-12-09** |
+| 8 | "Área sin personal": aviso y deja derivar | Parcial | comp. `derivar.test.tsx` (aviso); int. `concurrencia` y `derivar-ingreso` (el área activa se acepta). La regla es una **propuesta** pendiente del instituto | **OK 2026-12-09** |
+| 9 | Bandeja de Secretaría: etiqueta y exclusión de otra área | Completa | int. `bandeja`; e2e `derivacion-bandeja` (QS-9 a QS-11 y "otra área no lo ve") | **OK 2026-12-09** |
+| 10 | Abrir y descargar: eventos con `origen: DERIVACION` | Completa | int. `acceso`: "abrir y descargar con una derivación vigente queda auditado…" | **OK 2026-12-09**. Evidencia en `historial.evento` (consulta SQL de solo lectura): `EXPEDIENTE_CONSULTADO` y `DOCUMENTO_DESCARGADO` con `origen: DERIVACION`, actor `secretaria.uno` |
+| 11 | Confirmar la recepción y la carrera de dos personas | Completa | int. `acceso`; `concurrencia`: "dos confirmaciones simultáneas"; e2e `derivacion-bandeja` | **OK 2026-12-09** |
+| 12 | Derivar desde el área a Dirección en una operación | Completa | int. `derivar-area`: "H3-E1…"; `atomicidad`; `concurrencia` | **OK 2026-12-09** |
+| 13 | Quien derivó pierde los documentos; "Enviados" | Completa | int. `derivar-area`: "H3-E7…"; `enviados-recorrido`: "H3-E8…"; e2e `derivacion-acceso`: "un área que ya derivó recibe 403 y ve solo el registro de su actuación (QS-13)" | **OK 2026-12-09** |
+| 14 | Dirección no deriva lo que no recibió | Completa | int. `derivar-area`: "H3-E3…" | Cubierto por tests de integración (acceso forzado a la API); **sin prueba manual** |
+| 15 | Confirmar y devolver con motivo; el área anterior recupera el acceso | Completa | int. `devolucion`: "H4-E6…"; e2e `derivacion-devolucion` (QS-15 a QS-19) | **OK 2026-12-09** |
+| 16 | Devolver sin motivo: 400 | Completa | int. `devolucion`: "H4-E2…" | **OK 2026-12-09** |
+| 17 | Devoluciones sin límite | Completa | int. `devolucion`: "H4-E4…" | **OK 2026-12-09** |
+| 18 | Devolver sin confirmar; Mesa de Partes confirma, descarga y vuelve a derivar | Completa | int. `devolucion`: "H4-E3 y D6…"; unit. `devolver-derivacion.use-case`; e2e `derivacion-devolucion` | **OK 2026-12-09** |
+| 19 | Mesa de Partes no devuelve: 409 `MESA_PARTES_NO_DEVUELVE` | Completa | int. `devolucion`: "D10: Mesa de Partes no devuelve…"; e2e `derivacion-devolucion` | **OK 2026-12-09** |
 | 20 | Derivar un oficio a tres áreas con un PDF | **DIFERIDO (US5): quitado del quickstart como disponible** | — | **PENDIENTE** hasta implementar T147 a T153 |
-| 21 | Varios destinos: 409 `DERIVACION_MULTIPLE_NO_PERMITIDA` / `ATENCION_YA_VIGENTE` | **Parcial (la segunda mitad está DIFERIDA con la historia 5)** | La primera mitad (varios destinos en un expediente que no admite derivación múltiple) ya responde 409 `DERIVACION_MULTIPLE_NO_PERMITIDA`, **porque hoy cualquier operación con más de un destino se rechaza**: unit. `politica-derivacion`: "más de un destino se rechaza siempre" y `derivar-expediente.use-case`: "varios destinos todavía no se admiten" (en verde). La segunda mitad (dos destinos para atención en un oficio, `ATENCION_YA_VIGENTE`, y el cambio con `DERIVACION_ATENCION_SIMULTANEA=true`) no se puede ejercer sin la historia 5 | **PENDIENTE** (primera mitad) y hasta implementar T147 a T153 (segunda) |
-| 22 | Mesa de Partes sobre un expediente derivado: sin descarga | Completa | e2e `derivacion-acceso`: "tras derivar ve datos y lista, y no puede descargar (QS-22)"; int. de la 002 afectada (`recepcion/bandeja-virtual`) | **PENDIENTE** |
-| 23 | Desactivar un área con y sin derivaciones | Parcial | int. `concurrencia`: "desactivar un área y derivar hacia ella…", "desactivar el área de origen y devolver hacia ella…"; `devolucion`: "D16: no se devuelve a un área desactivada"; `administracion/areas`. El alcance de D16 (qué impide desactivar) está pendiente del instituto | **PENDIENTE** (a, b y c del quickstart) |
-| 24 | Administrador: 403 + `ACCESO_DENEGADO` | Completa | int. `acceso`: "el administrador del sistema recibe 403 en las rutas del área (FR-001, QS-24)" | **PENDIENTE** |
-| 25 | Voucher solo para atención | Completa | int. `voucher` (3 pruebas); k6 con la etiqueta `esperado:403` (1349 respuestas 403 esperadas, sin contar como error) | **PENDIENTE** |
+| 21 | Varios destinos: 409 `DERIVACION_MULTIPLE_NO_PERMITIDA` / `ATENCION_YA_VIGENTE` | **Parcial (la segunda mitad está DIFERIDA con la historia 5)** | La primera mitad (varios destinos en un expediente que no admite derivación múltiple) ya responde 409 `DERIVACION_MULTIPLE_NO_PERMITIDA`, **porque hoy cualquier operación con más de un destino se rechaza**: unit. `politica-derivacion`: "más de un destino se rechaza siempre" y `derivar-expediente.use-case`: "varios destinos todavía no se admiten" (en verde). La segunda mitad (dos destinos para atención en un oficio, `ATENCION_YA_VIGENTE`, y el cambio con `DERIVACION_ATENCION_SIMULTANEA=true`) no se puede ejercer sin la historia 5 | Primera mitad: cubierta por tests de integración (acceso forzado a la API), **sin prueba manual**. Segunda mitad: **DIFERIDA** (historia 5) |
+| 22 | Mesa de Partes sobre un expediente derivado: sin descarga | Completa | e2e `derivacion-acceso`: "tras derivar ve datos y lista, y no puede descargar (QS-22)"; int. de la 002 afectada (`recepcion/bandeja-virtual`) | **OK 2026-12-09** |
+| 23 | Desactivar un área con y sin derivaciones | Parcial | int. `concurrencia`: "desactivar un área y derivar hacia ella…", "desactivar el área de origen y devolver hacia ella…"; `devolucion`: "D16: no se devuelve a un área desactivada"; `administracion/areas`. El alcance de D16 (qué impide desactivar) está pendiente del instituto | **OK 2026-12-09 solo el caso (a)** (`AREA_EN_USO`: 2 usuarios, 1 tipo, 3 derivaciones pendientes). Casos (b) y (c): cubiertos por tests de integración, **sin prueba manual** |
+| 24 | Administrador: 403 + `ACCESO_DENEGADO` | Completa | int. `acceso`: "el administrador del sistema recibe 403 en las rutas del área (FR-001, QS-24)" | **OK 2026-12-09** |
+| 25 | Voucher solo para atención | Completa | int. `voucher` (3 pruebas); k6 con la etiqueta `esperado:403` (1349 respuestas 403 esperadas, sin contar como error) | **OK 2026-12-09** |
 
 ### Escenarios sin cobertura
 
@@ -171,13 +171,34 @@ aplica el escenario 22 de esta guía; el 15 sigue valiendo.
 | Verificación periódica con los documentos de la derivación (FR-033) | int. `recepcion/verificar-documentos-derivacion`; en verde el 2026-12-09 |
 | Unitarias de la 002 | Dentro de las 614 unitarias del backend: en verde |
 | Frontend de la 002 | Dentro de las 153 pruebas de componentes: en verde |
-| Recorrido manual de los 23 escenarios de la 002 | **PENDIENTE** (T165) |
+| Recorrido manual de los 23 escenarios de la 002 | **PENDIENTE** (no consta en la validación manual del 2026-12-09) |
 
 ## Lo que queda pendiente de esta validación
 
-- [ ] **T165** Parte automática hecha (2026-12-09). Falta el recorrido manual de los 25
-      escenarios y completar las cifras `[N]` de integración y E2E y el estado de la CI.
+- [x] **T165** Parte automática y recorrido manual hechos y registrados (2026-12-09).
 - [ ] **T166** k6 de la 003 y de la 002 en el servidor del instituto, y hardware del equipo.
 - [ ] **T167** SC-001 (10 derivaciones cronometradas) y SC-002 (prueba con personal básico).
 - [ ] Decisión sobre el arreglo de `npm audit` del backend (2 moderadas de producción en `node-pg-migrate`; 22 más de desarrollo).
 - [ ] Implementar la historia 5 o dejarla fuera con aprobación (escenarios 20 y 21, FR-023, FR-024).
+
+## Hallazgos de la validación manual (para el final)
+
+Observados en el recorrido manual del 2026-12-09. **No están resueltos**: se anotan para decidir al
+final.
+
+- a. La primera derivación del operador no mostró mensaje de confirmación (las siguientes sí).
+- b. El recorrido muestra códigos internos de rol (`operador_mesa_partes`, `usuario_area`).
+- c. El detalle de Recepción no indica la clase de cada documento (voucher) ni una línea de voucher
+  recibido.
+- d. Registro presencial: los dos botones de archivo tienen texto distinto.
+- e. Si el mismo archivo se sube como documento y como voucher, se descarta uno sin avisar (000004).
+- f. El aviso de área sin personal no dice la consecuencia (la spec propone «nadie podrá confirmar la
+  recepción»).
+- g. En Enviados el motivo de una devolución aparece sin rótulo.
+- h. **[PROPUESTA]** Recorrido: valorar la opción C (textos reservados; se ve el camino, pero motivo
+  e indicaciones solo donde el área participó) y una presentación resumida. Requiere enmendar la
+  spec antes del código y validar con el instituto.
+- i. **[PENDIENTE 005]** La consulta del ciudadano debe mostrar solo el área actual y el estado, sin
+  motivos ni indicaciones internas.
+- j. FR-016: criterio del proyecto: un área que recibe por conocimiento no deriva (hoy solo puede
+  devolver); validar con el instituto. FR-015 sigue **[PENDIENTE]**.

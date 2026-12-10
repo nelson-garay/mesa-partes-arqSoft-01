@@ -417,10 +417,11 @@ ya editó en los otros. Las fichas de áreas y de tipos de trámite tienen el mi
 
 ### Tareas manuales (las hace el responsable)
 
-- [ ] T165 [MANUAL] Con Docker: ejecutar integración, contrato y E2E (o revisar la CI), levantar el sistema y recorrer QS-1 a QS-25; entregar los resultados para `specs/003-derivacion-expedientes/validacion.md`
-  - *Avance (2026-12-09):* la corrida **automática** de integración, contrato (9 suites, 73 pruebas) y E2E está en verde (ver `validacion.md`). Sigue abierto el recorrido manual de QS-1 a QS-25, las cifras `[N]` de integración y E2E y el estado de la CI; por eso no se marca.
+- [X] T165 [MANUAL] Con Docker: ejecutar integración, contrato y E2E (o revisar la CI), levantar el sistema y recorrer QS-1 a QS-25; entregar los resultados para `specs/003-derivacion-expedientes/validacion.md`
+  - *Hecha (2026-12-09):* corrida automática (integración, contrato y E2E en verde) y recorrido manual de los escenarios registrados en `validacion.md`.
 - [ ] T166 [MANUAL] Ejecutar k6 (la prueba de la 003 y las dos de la 002) y anotar p95 y errores en `specs/003-derivacion-expedientes/resultados-rendimiento.md`
 - [ ] T167 [MANUAL] SC-001 (10 derivaciones cronometradas) y SC-002 (prueba con personal de nivel básico), anotados en `specs/003-derivacion-expedientes/validacion.md`
+  - *Avance (2026-12-09):* SC-001 **hecha** (CUMPLE, 10 mediciones, ver `validacion.md`); SC-002 **pendiente** (prueba con personal de nivel básico).
 - [ ] T168 [MANUAL] **Regenerar fuera de Claude Code** los diagramas `img/clases-modulo-derivacion.drawio.svg`, `img/secuencia-derivar-expediente.drawio.svg` e `img/componentes-arquitectonicos.drawio.svg` según el texto de `docs/04-modelo-c4/`: cuatro estados, `Finalidad`, `PoliticaDerivacion`, `ConsultaAcceso`, bloqueo y revisión en la secuencia, devolución y los puertos inyectados desde Recepción y Administración
 
 ---
