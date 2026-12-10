@@ -91,7 +91,10 @@ test('enviados va de la más reciente a la más antigua y filtra por estado y fe
   expect(recibidas.body.elementos.every((d: { estado: string }) => d.estado === 'RECIBIDA')).toBe(
     true,
   );
-  const hoy = new Date().toISOString().slice(0, 10);
+  // El backend interpreta `desde` y `hasta` como días de America/Lima (`LIMA` en
+  // `postgres-derivacion.repository.ts`). Con UTC, pasadas las 19:00 de Lima "hoy" ya sería mañana.
+  // El formato `en-CA` da AAAA-MM-DD.
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
   expect((await enviadosArea(secretaria, { desde: hoy, hasta: hoy })).body.total).toBeGreaterThan(
     0,
   );
