@@ -224,7 +224,7 @@ de 003**.
 ### Verificación de la fase 3 (regresión completa)
 
 - [X] T099 [MANUAL] **Regresión de 003 y 002**: correr TODA la suite (`test:unit`, `test:integration`, `test:contract`) y los E2E (`derivacion-*`, `bandeja-virtual`, `registro-presencial`, `presentacion-virtual`, `derivacion-acceso`); comparar con la línea base de T001; ninguna prueba de 001 a 003 modificada para que pase, solo ampliadas; anotar en `validacion.md` **[Cerrada: regresión completa en verde (unitarias 846, integración 491, contrato 101, E2E 53), sin regresiones en 001 a 003 frente a la línea base de T001; ver `validacion.md`.]**
-- [ ] T100 [MANUAL] Re-ejecutar `perf/derivacion.k6.js` y comparar con `specs/003-derivacion-expedientes/resultados-rendimiento.md` (SC-008 de 003 no debe empeorar más del margen de medición); anotar en `validacion.md` si no se ejecutó
+- [X] T100 [MANUAL] Re-ejecutar `perf/derivacion.k6.js` y comparar con `specs/003-derivacion-expedientes/resultados-rendimiento.md` (SC-008 de 003 no debe empeorar más del margen de medición); anotar en `validacion.md` si no se ejecutó
 - [ ] T101 [MANUAL] Verificar QS «Fase 3» y SC-009 (0 acciones sobre archivados, 0 pérdidas de historial); la comprobación automática está en T075, T076 y T120
 
 **Punto de control**: el flujo se cierra; las bandejas ya no crecen sin fin y 003 sigue intacta.

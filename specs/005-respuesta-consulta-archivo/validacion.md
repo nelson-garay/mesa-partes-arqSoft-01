@@ -152,8 +152,40 @@ Las pruebas unitarias nuevas (T074, T075 y los casos de uso) se vieron fallar an
 | T079 (contrato) | `cd backend && npm run test:contract -- tests/contract/archivo.contract.test.ts` | **pasa** (ver la regresión completa arriba) |
 | T080 (E2E) | `docker compose -f docker-compose.yml -f docker-compose.pruebas.yml down -v && docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d --build`; luego `cd e2e && npm test` | **3 de 3 pasan** (`archivo.spec.ts`, base limpia, 2026-12-12); falta la corrida completa de `npm test` |
 | T099 regresión completa | `cd backend && npm run test:unit && npm run test:integration && npm run test:contract` (stack detenido) y los E2E con base limpia; comparar con la línea base de T001 | **cerrada**: unitarias (846; base 643), integración (491), contrato (101) y E2E (53) en verde, comparadas con la línea base de T001 y con la fase 0: **sin regresiones en 001 a 003** |
-| T100 rendimiento | volver a correr `perf/derivacion.k6.js` y comparar con `specs/003-derivacion-expedientes/resultados-rendimiento.md` | _por registrar_ |
+| T100 rendimiento | volver a correr `perf/derivacion.k6.js` y comparar con `specs/003-derivacion-expedientes/resultados-rendimiento.md` | **ejecutada**: umbrales en ✓; ver «Resultado de T100» abajo |
 | T101 | recorrer a mano la QS «Fase 3» y SC-009 | _por registrar_ |
+
+### Resultado de T100 (k6, `perf/derivacion.k6.js`, 2026-12-12)
+
+Medido por la persona responsable: 30 usuarios concurrentes, 5 min, precarga de 6000 expedientes y 11000
+derivaciones; 6872 iteraciones.
+
+| Medida | Resultado | Umbral |
+|--------|-----------|--------|
+| Umbrales de k6 | los 6 en ✓ | — |
+| Checks | 100 % (22720 de 22720) | — |
+| p95 de `sc008:si` | **390,04 ms** | ≤ 2000 ms |
+| `http_req_failed` | 0,00 % (0 de 21551 peticiones) | — |
+| `esperado_409` | 37 | conteo informativo |
+| `esperado_403_voucher` | 1169 | conteo informativo |
+
+p95 por operación:
+
+| Operación | p95 |
+|-----------|-----|
+| Bandeja | 452,15 ms |
+| Derivación | 104,56 ms |
+| Devolución | 233,32 ms |
+| Recepción | 246,27 ms |
+
+Comparación con la 003: la referencia de `specs/003-derivacion-expedientes/resultados-rendimiento.md` tenía p95
+entre 69 y 175 ms. Los valores de ahora son más altos, pero todos quedan muy por debajo del umbral de SC-008
+(2000 ms), que se cumple con holgura. No se midió qué causa la diferencia, así que no se le atribuye ninguna;
+tampoco se sabe si las condiciones de carga (volumen de precarga, máquina) son idénticas a las de la 003.
+
+La bandeja es la operación más lenta (p95 452,15 ms). Mejora opcional y no bloqueante: correr un `EXPLAIN` sobre
+la consulta de la bandeja con el índice recreado por la migración 012 (`derivacion_bandeja_vigente`) y revisar
+si el plan es el esperado.
 
 ### Notas
 
