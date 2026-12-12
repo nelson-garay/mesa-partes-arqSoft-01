@@ -244,12 +244,12 @@ de 003**.
 - [ ] T108 [MANUAL] Prueba de usabilidad con personal y administrados de nivel básico de computación (SC-002 y SC-003: responder y archivar al primer intento; encontrar estado y área en 30 s; descargar la respuesta); anotar resultados en `validacion.md`
 - [ ] T109 [MANUAL] Comprobar SC-004 (aviso encolado en la misma operación; llega en 15 minutos o menos; un fallo de correo afecta a 0 respuestas) con Mailpit y un SMTP caído, y SC-008 (todo con registro, salvo los bloqueados posteriores); anotar en `validacion.md`
 - [ ] T110 [P] Fusionar y revisar `backend/openapi/openapi.yaml` completo y volver a correr las pruebas de contrato de 001 a 005
-- [ ] T111 Redactar `specs/005-respuesta-consulta-archivo/validacion.md` con las cifras reales de la línea base, la regresión, SC-001 a SC-011 y lo recortado o no ejecutado (como la 003)
-- [ ] T112 [P] Actualizar `docs/03-diseño-de-software/diseño-interno-de-modulos.md` con los módulos `respuestas` y `consulta`, el archivo en Derivación, las reglas y los flujos (responder, consultar, archivar)
-- [ ] T113 [P] Actualizar `docs/04-modelo-c4/Nivel4-Diagrama-de-Codigo.md` con las clases nuevas (`Respuesta`, `PoliticaRespuesta`, `PoliticaIntentos`, `ArchivoExpediente`) y coherencia con T112
-- [ ] T114 [P] Nota de despliegue en `README.md`: si algún día hay otro proxy delante de Caddy, cambiar `trust proxy` y `trusted_proxies` juntos (D3), y las variables nuevas
+- [X] T111 Redactar `specs/005-respuesta-consulta-archivo/validacion.md` con las cifras reales de la línea base, la regresión, SC-001 a SC-011 y lo recortado o no ejecutado (como la 003)
+- [X] T112 [P] Actualizar `docs/03-diseño-de-software/diseño-interno-de-modulos.md` con los módulos `respuestas` y `consulta`, el archivo en Derivación, las reglas y los flujos (responder, consultar, archivar)
+- [X] T113 [P] Actualizar `docs/04-modelo-c4/Nivel4-Diagrama-de-Codigo.md` con las clases nuevas (`Respuesta`, `PoliticaRespuesta`, `PoliticaIntentos`, `ArchivoExpediente`) y coherencia con T112
+- [X] T114 [P] Nota de despliegue en `README.md`: si algún día hay otro proxy delante de Caddy, cambiar `trust proxy` y `trusted_proxies` juntos (D3), y las variables nuevas
 - [ ] T115 [MANUAL] Verificación final de la fase: T112, T113 y **T116 cerradas antes de integrar el PR** (excepción de `plan.md`, «Seguimiento de complejidad»), CI en verde, sin secretos en el diff, `typecheck`, `lint`, `depcruise` y `prettier --check`
-- [ ] T116 [P] Actualizar `docs/02-arquitectura-software/componentes-arquitectonicos.md` con las filas de Respuestas, Consulta y el archivo en Derivación. **Obligatoria: debe cerrarse antes de integrar el PR** (condición de la excepción registrada en `plan.md`, «Seguimiento de complejidad»; Principio VIII)
+- [X] T116 [P] Actualizar `docs/02-arquitectura-software/componentes-arquitectonicos.md` con las filas de Respuestas, Consulta y el archivo en Derivación. **Obligatoria: debe cerrarse antes de integrar el PR** (condición de la excepción registrada en `plan.md`, «Seguimiento de complejidad»; Principio VIII)
 - [ ] T117 [P] *(opcional)* Regenerar los diagramas SVG que cambian (`img/clases-modulo-respuestas.drawio.svg`, `img/secuencia-consultar-seguimiento.drawio.svg`, `img/componentes-arquitectonicos.drawio.svg`) para que coincidan con `docs/` y el C4
 
 **Punto de control**: evidencia completa de las fases 1 a 3 y documentación al día (T112, T113 y T116 cerradas). Si el tiempo falta, solo T117 (SVG, opcional) se omite, sin afectar nada.

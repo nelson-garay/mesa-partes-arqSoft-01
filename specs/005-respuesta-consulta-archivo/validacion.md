@@ -215,3 +215,109 @@ si el plan es el esperado.
   `general`, y Playwright omite los proyectos dependientes si falla algo en el principal.
 - Segunda corrida de `archivo.spec.ts`: **3 pasan, 0 fallan**.
 
+## Verificación de la fase 4 (T102 a T116)
+
+Fase de cierre. Lo hecho aquí es de **documentos y de escenarios escritos**: no se ejecutó ninguna prueba,
+ni lint, ni Docker, ni k6 (el desarrollador corría k6 en la misma máquina). Las filas «por registrar» las
+llena la persona responsable con el resultado real.
+
+### Escrito en esta fase (sin ejecutar)
+
+| Tarea | Entregable | Estado |
+|-------|------------|--------|
+| T102 | `e2e/flujo-completo-005.spec.ts` (responder → consultar → archivar → consultar) | escrita, sin correr (T102 sigue `[ ]` en `tasks.md`) |
+| T103 | `perf/consulta.k6.js` (30 consultas a la vez: 70 % aciertos, 30 % código inexistente) | escrita, sin correr (T103 sigue `[ ]`) |
+| T104 | `perf/respuestas.k6.js` (10 operadores, 15 usuarios de área y 5 de Dirección) | escrita, sin correr (T104 sigue `[ ]`) |
+| T105 | `perf/precargar-respuestas.sql` (respuestas y archivados sobre los expedientes de la precarga de 003) | escrita, sin correr (T105 sigue `[ ]`). `sembrar-usuarios-perf.ts` no se modificó (ver «Desviación de T105») |
+| T112, T113, T116 | `docs/03-diseño-de-software/diseño-interno-de-modulos.md` (sección 7), `docs/04-modelo-c4/Nivel4-DiagramadeCodigo.md` (sección 3.1) y `docs/02-arquitectura-software/componentes-arquitectonicos.md` | **cerradas**, con lo implementado (ver «Documentación») |
+| T114 | `README.md`, sección «Respuesta, consulta de seguimiento y archivo» | cerrada |
+
+### Documentación (T112, T113, T116, T115)
+
+- Describen lo **realmente implementado**: módulos `respuestas` y `consulta`, el archivo dentro de `derivacion`,
+  los puertos, los contadores en PostgreSQL (ADR-017), el estado calculado y «Archivado».
+- **No hay conformidad del voucher** (historia 2, migración 013): se dice así en los tres documentos; sigue
+  pendiente (Principio III).
+- **Diagramas SVG (T117, opcional): no regenerados.** `img/clases-modulo-respuestas.drawio.svg`,
+  `img/secuencia-consultar-seguimiento.drawio.svg` y `img/componentes-arquitectonicos.drawio.svg` no cambiaron;
+  los documentos lo advierten y llevan las clases y los flujos en tablas. Se anota aquí como pide `plan.md`.
+
+### Pendiente (manual)
+
+| Tarea | Comando exacto | Resultado |
+|-------|----------------|-----------|
+| T102 (E2E del flujo completo) | `cd e2e && npx playwright test flujo-completo-005.spec.ts` (con el stack de pruebas arriba: `docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d --build`) y luego `cd e2e && npm test` con base limpia | _por registrar_ |
+| T105 (precarga) | Con el sistema levantado con `perf/.env.k6`, tras `sembrar-perf` y `perf/precargar-derivacion.sql`: `docker compose exec -T postgres psql -U postgres -d mesa_partes -v ON_ERROR_STOP=1 < perf/precargar-respuestas.sql`; revisar el aviso final («N respuestas y M archivados») | _por registrar_ |
+| T106 (k6) | `k6 run perf/consulta.k6.js` y `k6 run perf/respuestas.k6.js`; anotar las cifras en [resultados-rendimiento.md](resultados-rendimiento.md) | _por registrar_ |
+| T110 (contrato) | `cd backend && npm run test:contract` (revisión del `openapi.yaml`: contiene las 9 rutas nuevas de respuestas, archivo y consulta; la conformidad no tiene rutas) | _por registrar_ |
+
+### SC-001: cronometraje de 10 respuestas (T107)
+
+Meta: 2 minutos o menos cada una, con el sistema real y personas distintas. Procedimiento: cada persona abre la
+derivación recibida, escribe el texto, adjunta un PDF y confirma; se mide desde abrir «Responder» hasta ver
+«Se registró la respuesta».
+
+| N.º | Persona (rol) | Tiempo | ≤ 2 min | Observaciones |
+|-----|---------------|--------|---------|---------------|
+| 1 a 10 | _por registrar_ | _por registrar_ | _por registrar_ | _por registrar_ |
+
+### Usabilidad, SC-002 y SC-003 (T108)
+
+| Comprobación | Participantes | Resultado | Meta |
+|--------------|---------------|-----------|------|
+| Personal responde y archiva al primer intento, sin ayuda | _por registrar_ | _por registrar_ | 90 % o más |
+| Administrado encuentra estado y área actual | _por registrar_ | _por registrar_ | 30 s o menos |
+| Administrado descarga la respuesta al primer intento | _por registrar_ | _por registrar_ | 90 % o más |
+
+(La conformidad del voucher no se prueba: no está implementada.)
+
+### SC-004 y SC-008 (T109)
+
+| Comprobación | Procedimiento | Resultado |
+|--------------|---------------|-----------|
+| Aviso encolado en la misma operación y recibido en 15 min o menos (Mailpit) | responder un expediente con correo y medir hasta ver el correo en Mailpit | _por registrar_ |
+| Un fallo del correo afecta a 0 respuestas (SMTP caído) | detener el SMTP, responder, comprobar que la respuesta se registró y el aviso reintenta | _por registrar_ |
+| Todo con registro en el historial o en la auditoría (SC-008), salvo los bloqueados posteriores | revisar el historial tras el flujo del E2E | _por registrar_ |
+
+### Criterios de éxito SC-001 a SC-011 (T111)
+
+«Automática» es la evidencia ya registrada en las fases anteriores (suites en verde); no se repitió en la fase 4.
+
+| Criterio | Evidencia automática | Evidencia manual | Estado |
+|----------|----------------------|------------------|--------|
+| SC-001 (responder en 2 min) | E2E de respuesta (T019) | T107 | manual **por registrar** |
+| SC-002 (primer intento) | — | T108 | manual **por registrar**; la parte de conformidad no aplica |
+| SC-003 (30 s y descarga) | E2E de consulta (T051) | T108 | manual **por registrar** |
+| SC-004 (aviso) | integración `aviso-respuesta`, `auditoria-consulta` | T109 | manual **por registrar** |
+| SC-005 (clave incorrecta, indistinguible, bloqueo antes de 25) | integración `consultar-seguimiento`, `tiempo-respuesta`, `contadores-intentos`, `origen-proxy`; contrato `consulta-lista-blanca` | — | **cubierto por las suites en verde** (fase 2) |
+| SC-006 (bloqueo y recuperación) | integración `contadores-intentos`, E2E de consulta | — | **cubierto por las suites en verde** (fase 2) |
+| SC-007 (lista blanca) | contrato `consulta-lista-blanca` | — | **cubierto por las suites en verde** (fase 2) |
+| SC-008 (todo con registro) | integración `auditoria-consulta`, pruebas de historial de cada caso de uso | T109 | automática en verde; manual **por registrar** |
+| SC-009 (0 acciones sobre archivados) | integración `compuerta-expediente-archivado`, `archivar-expediente`; E2E `archivo` | T101 | automática en verde; T101 **por registrar** |
+| SC-010 (concurrencia) | integración `concurrencia-archivo` | — | **cubierto por las suites en verde** (fase 3) |
+| SC-011 (30 + 30 a la vez, 95 % en 2 s) | k6 de 003 re-ejecutado (T100): p95 de `sc008:si` 390,04 ms | T106 (`consulta.k6.js` y `respuestas.k6.js`) | **por registrar** |
+
+### Recortado o no ejecutado
+
+- **Historia 2, conformidad del voucher (fase 5, migración 013): no implementada.** Es la fase recortable de
+  `plan.md`. El requisito sigue pendiente (Principio III); `RESPUESTA_EXIGE_CONFORMIDAD` solo admite `false`.
+- **T117, diagramas SVG: no regenerados** (opcional).
+- Sin ejecutar en esta fase y a cargo de la persona responsable: T101, T102 (corrida), T105 (corrida), T106 a
+  T110 y la corrida final de T115.
+
+### Desviación de T105
+
+`backend/scripts/sembrar-usuarios-perf.ts` **no se modificó**, aunque la tarea lo nombra. Motivo: los usuarios y
+las áreas que ya siembra (30 operadores, 15 usuarios de área y 5 de Dirección con el área de atención) bastan para
+los dos k6 de la 005, que crean sus expedientes por la API en `setup()`. Lo que faltaba era volumen de respuestas
+y de archivados, y se resolvió con SQL, como en la 003 (`perf/precargar-derivacion.sql`): `perf/precargar-respuestas.sql`.
+Esa precarga está escrita y **sin ejecutar**; su primera corrida es parte de T106 y puede pedir ajustes.
+
+### `perf/.env.k6` y la ruta de bloqueo por origen
+
+`perf/.env.k6` pone `CONSULTA_ORIGEN_INTENTOS=100000` **solo para carga**: k6 sale de una sola IP y con el tope de
+producción (20 por hora) bloquearía todas las consultas a los pocos segundos. Por eso **`perf/consulta.k6.js` no mide
+la ruta de bloqueo por origen (429)**: con ese tope no se alcanza. Tampoco mide el bloqueo por código: los fallos usan
+códigos inexistentes distintos. Esas rutas las cubren las pruebas de integración y de seguridad (SC-005 y SC-006),
+no el rendimiento.
+

@@ -185,6 +185,38 @@ arrancar. La pregunta concreta de cada una está en
 - **Documentos adjuntos a una derivación.** Se guardan de solo lectura, con su huella, en el mismo
   almacén que los de Recepción, y entran en la verificación semanal (`DOCUMENTOS_VERIFICACION_CRON`).
 
+### Respuesta, consulta de seguimiento y archivo
+
+El área con la atención recibida responde al administrado (texto y documentos) y puede archivar el
+expediente con un motivo; el administrado consulta su trámite en `/seguimiento` con el código y la
+clave de su cargo, sin cuenta. Estas variables están en `docker-compose.yml` con sus valores
+iniciales y se cambian en `.env` (con `docker compose up -d`):
+
+| Variable | Valor inicial | Qué controla |
+| --- | --- | --- |
+| `CONSULTA_CODIGO_INTENTOS` · `_VENTANA_MINUTOS` · `_BLOQUEO_MINUTOS` | 5 · 15 · 15 | Intentos fallidos por código de expediente antes de bloquearlo, ventana en que se cuentan y duración del bloqueo |
+| `CONSULTA_ORIGEN_INTENTOS` · `_VENTANA_MINUTOS` · `_BLOQUEO_MINUTOS` | 20 · 60 · 60 | Lo mismo por origen (IP; las IPv6 se agrupan por /64) |
+| `CONSULTA_LIMPIEZA_CRON` | `15 * * * *` | Cuándo se borran los contadores vencidos |
+| `RESPUESTA_COMPETENCIA` (*) | `ATENCION_VIGENTE` | Quién puede responder: el área con una derivación de atención recibida |
+| `RESPUESTA_EXIGE_CONFORMIDAD` (*) | `false` | Si se exige la conformidad del voucher antes de responder. **No ponga `true`: el backend no arranca**, porque la conformidad (historia 2) aún no está implementada |
+| `ARCHIVO_EXIGE_RESPUESTA` (*) | `false` | Si el área debe haber respondido antes de archivar |
+| `RESPUESTA_AVISO_URL` | `https://<DOMINIO>/seguimiento` | Dirección que lleva el aviso por correo de una respuesta |
+
+(*) Valor inicial **sin validar por el instituto**.
+
+- **Si algún día hay otro proxy delante de Caddy** (un balanceador, una CDN), cambie **juntos** el
+  `trust proxy` del backend (hoy 1) y los `trusted_proxies` del `Caddyfile`. Si se cambia solo uno,
+  el origen que se usa para limitar los intentos de consulta deja de ser la IP real: se podría
+  eludir el límite o bloquear a todos los administrados a la vez.
+- **Los contadores de intentos están en PostgreSQL**, no en Redis (ADR-017): entran en el respaldo
+  de la base y se limpian solos con `CONSULTA_LIMPIEZA_CRON`.
+- **Archivar es definitivo.** El expediente queda de solo lectura, sale de las bandejas y se ve en
+  «Archivados»; no hay reapertura. El administrado sigue consultándolo y ve «Archivado».
+- **Documentos de respuesta.** Se guardan de solo lectura, con su huella, en el mismo almacén que los
+  de Recepción y entran en la verificación semanal (`DOCUMENTOS_VERIFICACION_CRON`).
+- **Pruebas de carga con k6.** `perf/.env.k6` eleva `CONSULTA_ORIGEN_INTENTOS`: k6 sale de una sola
+  IP y con el tope de producción quedaría bloqueado. No use ese archivo en producción.
+
 ### Valores pendientes de validación por el instituto
 
 Todos son valores iniciales razonables, **no decididos por el instituto**. Cada uno se cambia
