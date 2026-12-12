@@ -225,7 +225,7 @@ llena la persona responsable con el resultado real.
 
 | Tarea | Entregable | Estado |
 |-------|------------|--------|
-| T102 | `e2e/flujo-completo-005.spec.ts` (responder → consultar → archivar → consultar) | escrita, sin correr (T102 sigue `[ ]` en `tasks.md`) |
+| T102 | `e2e/flujo-completo-005.spec.ts` (responder → consultar → archivar → consultar) | escrita; **corrida por la persona responsable: 54 de 54** (ver «Resultados manuales de la fase 4») |
 | T103 | `perf/consulta.k6.js` (30 consultas a la vez: 70 % aciertos, 30 % código inexistente) | escrita, sin correr (T103 sigue `[ ]`) |
 | T104 | `perf/respuestas.k6.js` (10 operadores, 15 usuarios de área y 5 de Dirección) | escrita, sin correr (T104 sigue `[ ]`) |
 | T105 | `perf/precargar-respuestas.sql` (respuestas y archivados sobre los expedientes de la precarga de 003) | escrita, sin correr (T105 sigue `[ ]`). `sembrar-usuarios-perf.ts` no se modificó (ver «Desviación de T105») |
@@ -242,14 +242,29 @@ llena la persona responsable con el resultado real.
   `img/secuencia-consultar-seguimiento.drawio.svg` y `img/componentes-arquitectonicos.drawio.svg` no cambiaron;
   los documentos lo advierten y llevan las clases y los flujos en tablas. Se anota aquí como pide `plan.md`.
 
-### Pendiente (manual)
+### Resultados manuales de la fase 4
 
 | Tarea | Comando exacto | Resultado |
 |-------|----------------|-----------|
-| T102 (E2E del flujo completo) | `cd e2e && npx playwright test flujo-completo-005.spec.ts` (con el stack de pruebas arriba: `docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d --build`) y luego `cd e2e && npm test` con base limpia | _por registrar_ |
+| T102 (E2E del flujo completo) | `cd e2e && npm test` (base nueva) | **54 de 54 pasan en 2,2 min** (los 53 de la fase 3 más `flujo-completo-005.spec.ts`) |
 | T105 (precarga) | Con el sistema levantado con `perf/.env.k6`, tras `sembrar-perf` y `perf/precargar-derivacion.sql`: `docker compose exec -T postgres psql -U postgres -d mesa_partes -v ON_ERROR_STOP=1 < perf/precargar-respuestas.sql`; revisar el aviso final («N respuestas y M archivados») | _por registrar_ |
 | T106 (k6) | `k6 run perf/consulta.k6.js` y `k6 run perf/respuestas.k6.js`; anotar las cifras en [resultados-rendimiento.md](resultados-rendimiento.md) | _por registrar_ |
-| T110 (contrato) | `cd backend && npm run test:contract` (revisión del `openapi.yaml`: contiene las 9 rutas nuevas de respuestas, archivo y consulta; la conformidad no tiene rutas) | _por registrar_ |
+| T110 (contrato) | `cd backend && npm run test:contract` (el `openapi.yaml` contiene las 9 rutas nuevas; la conformidad no tiene rutas) | **14 suites, 101 pruebas, 101 pasan**; igual que la fase 3: la fase 4 no añadió pruebas de contrato |
+
+### Comprobaciones estáticas y unitarias de T115 (ejecutadas el 2026-12-12; T115 sigue `[ ]` hasta el CI)
+
+| Comprobación | Resultado |
+|--------------|-----------|
+| `prettier --write` sobre `e2e/flujo-completo-005.spec.ts`, `perf/consulta.k6.js` y `perf/respuestas.k6.js` | sin cambios (ya estaban formateados) |
+| `prettier --check` de esos tres archivos y de `backend/` y `frontend/` completos | sin diferencias |
+| `prettier --check README.md` | **sigue fallando**, igual que en `HEAD`: la tabla de «Derivación interna de expedientes» (de la 003) usa columnas sin alinear. No se reformateó; la sección nueva de la 005 no es la causa |
+| `docs/` y `specs/` | `.prettierignore` los excluye; no se les aplicó prettier |
+| Backend: `eslint`, `tsc --noEmit`, `depcruise` | sin errores; 339 módulos, 1353 dependencias, 0 violaciones |
+| Backend: `npm run test:unit` | 65 suites, **846 pruebas, 846 pasan** |
+| Frontend: `eslint`, `tsc --noEmit` | sin errores |
+| Frontend: `npm test` | 17 suites, **183 pruebas, 183 pasan** (182 en el registro de la fase 3) |
+
+Faltan para cerrar T115: el CI en verde y la revisión de que el diff no lleve secretos.
 
 ### SC-001: cronometraje de 10 respuestas (T107)
 
@@ -302,7 +317,7 @@ derivación recibida, escribe el texto, adjunta un PDF y confirma; se mide desde
 - **Historia 2, conformidad del voucher (fase 5, migración 013): no implementada.** Es la fase recortable de
   `plan.md`. El requisito sigue pendiente (Principio III); `RESPUESTA_EXIGE_CONFORMIDAD` solo admite `false`.
 - **T117, diagramas SVG: no regenerados** (opcional).
-- Sin ejecutar en esta fase y a cargo de la persona responsable: T101, T102 (corrida), T105 (corrida), T106 a
+- Sin ejecutar en esta fase y a cargo de la persona responsable: T101, T105 (corrida), T106 a
   T110 y la corrida final de T115.
 
 ### Desviación de T105

@@ -235,7 +235,7 @@ de 003**.
 
 **Objetivo**: evidencia de punta a punta, rendimiento, validación manual y documentación.
 
-- [ ] T102 [P] E2E de punta a punta «responder → consultar → archivar → consultar» en `e2e/flujo-completo-005.spec.ts`
+- [X] T102 [P] E2E de punta a punta «responder → consultar → archivar → consultar» en `e2e/flujo-completo-005.spec.ts`
 - [ ] T103 [P] Escenario k6 de la consulta (30 consultas a la vez, mezcla de aciertos y fallos, varios orígenes) en `perf/consulta.k6.js`
 - [ ] T104 [P] Escenario k6 de respuestas, archivo y vista de archivados (30 usuarios del personal) en `perf/respuestas.k6.js`
 - [ ] T105 [P] Datos de siembra de rendimiento para respuestas y archivados en `backend/scripts/sembrar-usuarios-perf.ts` (ampliar sin cambiar lo existente)
@@ -243,7 +243,7 @@ de 003**.
 - [ ] T107 [MANUAL] **Validación manual con cronómetro (SC-001)**: 10 respuestas con texto y un documento por personas distintas, cronometradas con el sistema real; registrar cada tiempo y el resultado (meta: 2 minutos o menos cada una) en `validacion.md`, sección «SC-001»
 - [ ] T108 [MANUAL] Prueba de usabilidad con personal y administrados de nivel básico de computación (SC-002 y SC-003: responder y archivar al primer intento; encontrar estado y área en 30 s; descargar la respuesta); anotar resultados en `validacion.md`
 - [ ] T109 [MANUAL] Comprobar SC-004 (aviso encolado en la misma operación; llega en 15 minutos o menos; un fallo de correo afecta a 0 respuestas) con Mailpit y un SMTP caído, y SC-008 (todo con registro, salvo los bloqueados posteriores); anotar en `validacion.md`
-- [ ] T110 [P] Fusionar y revisar `backend/openapi/openapi.yaml` completo y volver a correr las pruebas de contrato de 001 a 005
+- [X] T110 [P] Fusionar y revisar `backend/openapi/openapi.yaml` completo y volver a correr las pruebas de contrato de 001 a 005
 - [X] T111 Redactar `specs/005-respuesta-consulta-archivo/validacion.md` con las cifras reales de la línea base, la regresión, SC-001 a SC-011 y lo recortado o no ejecutado (como la 003)
 - [X] T112 [P] Actualizar `docs/03-diseño-de-software/diseño-interno-de-modulos.md` con los módulos `respuestas` y `consulta`, el archivo en Derivación, las reglas y los flujos (responder, consultar, archivar)
 - [X] T113 [P] Actualizar `docs/04-modelo-c4/Nivel4-Diagrama-de-Codigo.md` con las clases nuevas (`Respuesta`, `PoliticaRespuesta`, `PoliticaIntentos`, `ArchivoExpediente`) y coherencia con T112
