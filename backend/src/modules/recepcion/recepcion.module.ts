@@ -328,6 +328,9 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
         marcarRevisado.siFalta({ id, usuarioId }),
       marcarDerivado: (id: string, usuarioId: string, en: Date) =>
         expedientes.marcarDerivado(id, usuarioId, en),
+      /** 005 (FR-021): una sola vez; Derivación lo invoca al archivar, en su misma transacción. */
+      marcarArchivado: (id: string, usuarioId: string, en: Date) =>
+        expedientes.marcarArchivado(id, usuarioId, en),
       /** Nombres de una página de la bandeja de un área: máximo 50 ids (003, research D7). */
       resumenesPorIds: (ids: string[]) => expedientes.resumenesPorIds(ids),
       /** Sin la clave; registra EXPEDIENTE_CONSULTADO con el origen (003). Usa la UoW abierta. */

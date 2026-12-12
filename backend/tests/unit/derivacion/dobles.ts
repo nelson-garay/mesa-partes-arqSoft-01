@@ -4,6 +4,8 @@ import {
   calcularAcceso,
   type ConsultaAcceso,
 } from '../../../src/modules/derivacion/domain/acceso.js';
+import type { ArchivoExpediente } from '../../../src/modules/derivacion/domain/archivo-expediente.js';
+import { SituacionExpediente } from '../../../src/modules/derivacion/domain/situacion-expediente.js';
 import type { ArchivosDerivacion } from '../../../src/modules/derivacion/domain/archivos.port.js';
 import type { ConsultaAreas } from '../../../src/modules/derivacion/domain/consulta-areas.port.js';
 import type {
@@ -78,6 +80,9 @@ export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
   /** Si se llena, `cambiarEstado` responde que otra persona ganó (research D2). */
   const competidor: { estado: EstadoDerivacion | null } = { estado: null };
 
+  /** 005: el acto de archivo del expediente (null: no está archivado). */
+  const archivado: { archivo: ArchivoExpediente | null } = { archivo: null };
+
   const repositorio: RepositorioDerivaciones = {
     bloquearExpediente: async () => void pasos.push('bloquear'),
     buscar: async (id) => derivaciones.find((d) => d.id === id) ?? null,
@@ -147,6 +152,22 @@ export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
       derivaciones.push(d);
     },
     insertarDocumento: async (d) => void documentos.push(d),
+    situacionDe: async (id) =>
+      new SituacionExpediente(
+        derivaciones.filter((d) => d.expedienteId === id),
+        archivado.archivo?.expedienteId === id,
+      ),
+    estaArchivado: async (id) => archivado.archivo?.expedienteId === id,
+    archivoDe: async (id) => (archivado.archivo?.expedienteId === id ? archivado.archivo : null),
+    insertarArchivo: async (a) => {
+      pasos.push('insertarArchivo');
+      archivado.archivo = a;
+    },
+    marcarDerivacionesArchivadas: async (id) => {
+      pasos.push('marcarDerivacionesArchivadas');
+      return derivaciones.filter((d) => d.expedienteId === id).length;
+    },
+    archivados: async () => ({ elementos: [], total: 0 }),
   };
 
   const expedientes: ConsultaExpedientes = {
@@ -161,6 +182,7 @@ export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
       pasos.push('marcarDerivado');
       estado.derivadoEn = en;
     },
+    marcarArchivado: async () => void pasos.push('marcarArchivado'),
     resumenesPorIds: async (ids) => {
       pasos.push(`resumenesPorIds:${ids.length}`);
       return new Map(
@@ -210,7 +232,10 @@ export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
       .map((d) => d.finalidad);
   const acceso: ConsultaAcceso = {
     tieneDerivacionVigente: async (e, a) => finalidadesVigentes(e, a).length > 0,
-    accesoDeArea: async (e, a) => calcularAcceso(finalidadesVigentes(e, a)),
+    accesoDeArea: async (e, a) => ({
+      ...calcularAcceso(finalidadesVigentes(e, a)),
+      ...(archivado.archivo?.expedienteId === e ? { archivado: true as const } : {}),
+    }),
     contarPendientesDeAccion: async () => 0,
   };
 
@@ -263,6 +288,7 @@ export function armarPuertos(resumen: Partial<ResumenExpediente> = {}) {
     filtrosBandeja,
     filtrosEnviados,
     competidor,
+    archivado,
     consultas,
     descargas,
     repositorio,

@@ -8,6 +8,8 @@ import { exigirIdempotencyKey } from '../../../shared/http/idempotencia.middlewa
 import { validar } from '../../../shared/http/validacion.middleware.js';
 import type { DerivacionController } from './derivacion.controller.js';
 import {
+  esquemaArchivar,
+  esquemaFiltrosArchivados,
   esquemaDerivar,
   esquemaDevolver,
   esquemaFiltrosBandejaArea,
@@ -100,6 +102,26 @@ export function crearRutasDerivacion(deps: {
     personal,
     validar({ params: esquemaParametrosOperacion }),
     c.descargarDocumentoDerivacion,
+  );
+  // 005 · Archivo (T093): preparar, archivar (con Idempotency-Key) y la vista de archivados.
+  router.get(
+    '/derivacion/expedientes/:expedienteId/archivo/preparacion',
+    personal,
+    validar({ params: esquemaParametrosExpediente }),
+    c.prepararArchivo,
+  );
+  router.post(
+    '/derivacion/expedientes/:expedienteId/archivo',
+    personal,
+    exigirIdempotencyKey,
+    validar({ params: esquemaParametrosExpediente, body: esquemaArchivar }),
+    c.archivar,
+  );
+  router.get(
+    '/derivacion/archivados',
+    personal,
+    validar({ query: esquemaFiltrosArchivados }),
+    c.archivados,
   );
   return router;
 }

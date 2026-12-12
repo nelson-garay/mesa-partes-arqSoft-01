@@ -73,3 +73,51 @@ test('usa la transacción abierta: ve lo que todavía no se confirmó', async ()
     });
   expect(await consulta.contarPendientesDeAccion(areaId)).toBe(0);
 });
+
+// T081 — 005 (FR-025): un expediente archivado conserva exactamente el mismo acceso (sus derivaciones
+// siguen vigentes) y solo agrega `archivado`; no cuenta como acción pendiente. Se amplía sin tocar
+// los casos de 003 de arriba.
+describe('un expediente archivado (005, FR-025)', () => {
+  const archivarPorSql = (expedienteId: string) =>
+    base.app.query(
+      'UPDATE derivacion.derivacion SET archivada_en = now() WHERE expediente_id = $1',
+      [expedienteId],
+    );
+
+  test.each([
+    ['RECIBIDA', 'ATENCION', 1],
+    ['RECIBIDA', 'CONOCIMIENTO', 0],
+    ['PENDIENTE_RECEPCION', 'ATENCION', 1],
+  ] as const)(
+    '%s de %s: mismos datos, documentos, voucher y motivo; agrega archivado',
+    async (...caso) => {
+      const [estado, finalidad, pendientesAntes] = caso;
+      const { expedienteId, areaId } = await escenario(estado, finalidad);
+      const consulta = crearConsultaAcceso(base.app);
+      const antes = await consulta.accesoDeArea(expedienteId, areaId);
+      expect(antes).not.toHaveProperty('archivado');
+      expect(await consulta.contarPendientesDeAccion(areaId)).toBe(pendientesAntes);
+
+      await archivarPorSql(expedienteId);
+      expect(await consulta.accesoDeArea(expedienteId, areaId)).toEqual({
+        ...antes,
+        archivado: true,
+      });
+      expect(await consulta.tieneDerivacionVigente(expedienteId, areaId)).toBe(true);
+      // No hay nada que hacer sobre un archivado: no cuenta ni bloquea desactivar el área.
+      expect(await consulta.contarPendientesDeAccion(areaId)).toBe(0);
+    },
+  );
+
+  test('solo se descuentan los archivados: el resto de los pendientes del área sigue contando', async () => {
+    const areaId = randomUUID();
+    const archivado = randomUUID();
+    await derivacionEn(base.app, 'RECIBIDA', { expediente_id: archivado, area_destino_id: areaId });
+    await derivacionEn(base.app, 'RECIBIDA', { area_destino_id: areaId });
+    await derivacionEn(base.app, 'PENDIENTE_RECEPCION', { area_destino_id: areaId });
+    const consulta = crearConsultaAcceso(base.app);
+    expect(await consulta.contarPendientesDeAccion(areaId)).toBe(3);
+    await archivarPorSql(archivado);
+    expect(await consulta.contarPendientesDeAccion(areaId)).toBe(2);
+  });
+});

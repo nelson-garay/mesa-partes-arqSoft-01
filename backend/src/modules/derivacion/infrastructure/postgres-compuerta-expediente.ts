@@ -19,8 +19,15 @@ export function crearCompuertaExpediente(pool: pg.Pool): CompuertaExpediente {
           AND estado IN ('PENDIENTE_RECEPCION', 'RECIBIDA')`,
       [expedienteId, areaId],
     );
-    // El archivo (migración 012) llega en la fase 3: hasta entonces nada está archivado.
-    return estadoDeArea(rows, false);
+    // T091A: el valor real, leído de la marca `archivada_en` dentro del bloqueo (migración 012).
+    const { rows: marcas } = await clienteActual(pool).query<{ archivado: boolean }>(
+      `SELECT EXISTS (
+                SELECT 1 FROM derivacion.derivacion
+                 WHERE expediente_id = $1 AND archivada_en IS NOT NULL
+              ) AS archivado`,
+      [expedienteId],
+    );
+    return estadoDeArea(rows, marcas[0]?.archivado === true);
   }
 
   return {

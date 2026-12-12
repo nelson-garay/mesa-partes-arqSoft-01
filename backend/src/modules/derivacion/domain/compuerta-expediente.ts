@@ -11,7 +11,7 @@ export interface EstadoParaActuar {
   pendienteDeRecepcion: boolean;
   /** Solo tiene derivaciones de CONOCIMIENTO vigentes. */
   soloConocimiento: boolean;
-  /** El expediente está archivado: solo lectura. Se llena desde la fase 3 (migración 012). */
+  /** El expediente está archivado: solo lectura (marca `archivada_en`, leída bajo el bloqueo). */
   archivado: boolean;
 }
 

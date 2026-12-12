@@ -72,7 +72,7 @@ Notas:
 | Contrato completo | `cd backend && npm run test:contract` | **10 suites, 81 pruebas, 81 pasan, 0 fallan** |
 | E2E (T019 y regresión) | `cd e2e && npm test` (base limpia) | **45 pruebas, 45 pasan** (una más que en la fase 0, por la prueba de la fase 1) |
 
-Nota: `archivado` sigue fijo en `false` en la compuerta hasta la migración 012; lo reemplaza T091A (fase 3).
+Nota: `archivado` estaba fijo en `false` en la compuerta; T091A (fase 3) lo reemplazó por el valor real (marca `archivada_en` leída dentro del bloqueo).
 
 ## Verificación de la fase 2 (T072)
 
@@ -118,5 +118,68 @@ Notas:
   hora): para repetir la corrida E2E hace falta la base limpia (`down -v`).
 - `tiempo-respuesta.test.ts` (T045) es estadística: si falla en una máquina cargada, repetir antes de
   tocar el código.
-- Hasta la fase 3 (migración 012) el seguimiento nunca muestra «Archivado»: `crearSeguimientoPublico`
-  devuelve `archivo: null` y lo reemplaza T095.
+- Desde la fase 3 (migración 012, T095) el seguimiento muestra «Archivado»: `crearSeguimientoPublico` lee
+  `derivacion.archivo_expediente`.
+
+## Verificación de la fase 3 (T099 a T101)
+
+### Ejecutado en la máquina de desarrollo (2026-12-12; sin Docker ni k6)
+
+| Comprobación | Resultado |
+|--------------|-----------|
+| Backend: `eslint`, `prettier --check`, `tsc --noEmit`, `depcruise` | sin errores; 339 módulos, 0 violaciones |
+| Backend: `npm run test:unit` | 65 suites, 846 pruebas, **846 pasan** |
+| Frontend: `eslint`, `prettier --check`, `tsc --noEmit`, `npm test` | sin errores; 17 suites, 182 pruebas, **182 pasan** (11 nuevas en `tests/archivar.test.tsx`) |
+| E2E: `tsc --noEmit` | sin errores |
+| OpenAPI (`backend/openapi/openapi.yaml`) | se analiza (54 rutas), sin `$ref` rotas |
+
+Las pruebas unitarias nuevas (T074, T075 y los casos de uso) se vieron fallar antes del código.
+
+### Regresión completa corrida por la persona responsable (2026-12-12)
+
+| Comprobación | Resultado |
+|--------------|-----------|
+| Integración (`npm run test:integration`) | 60 suites, 491 pruebas, **491 pasan, 0 fallan** (incluye `bandeja.test.ts` ajustado, `archivar-expediente`, `concurrencia-archivo`, `archivados`, `compuerta-expediente-archivado`, `bandeja-enviados-archivo`, `por-derivar-archivado`, `desactivar-area-archivo` y `migraciones-archivo`) |
+| Contrato (`npm run test:contract`) | 14 suites, 101 pruebas, **101 pasan, 0 fallan** (incluye `archivo.contract`) |
+| E2E `archivo.spec.ts` (tras la corrección del botón «Archivar») | 3 de 3 pasan |
+| E2E, corrida completa (`cd e2e && npm test`, base limpia, con la corrección del botón «Archivar») | 53 pruebas, **53 pasan, 0 fallan** (tres más que en la fase 2, por `archivo.spec.ts`; incluye `archivo.spec`, `consulta`, `limites-proxy` y `alerta-integridad`) |
+
+### Pendiente
+
+| Tarea | Comando exacto | Resultado |
+|-------|----------------|-----------|
+| T073, T076, T077, T078, T081 a T084, T091A (integración, y con ellas T085) | `cd backend && npm run test:integration -- tests/integration/migraciones-archivo.test.ts tests/integration/derivacion tests/integration/administracion/desactivar-area-archivo.test.ts tests/integration/recepcion/por-derivar-archivado.test.ts` (stack de compose detenido) | **pasan** (ver la regresión completa arriba) |
+| T079 (contrato) | `cd backend && npm run test:contract -- tests/contract/archivo.contract.test.ts` | **pasa** (ver la regresión completa arriba) |
+| T080 (E2E) | `docker compose -f docker-compose.yml -f docker-compose.pruebas.yml down -v && docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d --build`; luego `cd e2e && npm test` | **3 de 3 pasan** (`archivo.spec.ts`, base limpia, 2026-12-12); falta la corrida completa de `npm test` |
+| T099 regresión completa | `cd backend && npm run test:unit && npm run test:integration && npm run test:contract` (stack detenido) y los E2E con base limpia; comparar con la línea base de T001 | **cerrada**: unitarias (846; base 643), integración (491), contrato (101) y E2E (53) en verde, comparadas con la línea base de T001 y con la fase 0: **sin regresiones en 001 a 003** |
+| T100 rendimiento | volver a correr `perf/derivacion.k6.js` y comparar con `specs/003-derivacion-expedientes/resultados-rendimiento.md` | _por registrar_ |
+| T101 | recorrer a mano la QS «Fase 3» y SC-009 | _por registrar_ |
+
+### Notas
+
+- La prueba de `EXPLAIN` (T082) siembra 20 000 derivaciones y fuerza `enable_seqscan=off` solo dentro de su transacción.
+- `expediente_por_derivar` se conservó sin cambios (la prueba de 002 revisa su predicado); el filtro `archivado_en IS NULL` va en la consulta.
+
+### Cambio justificado a una prueba de 003
+
+- `backend/tests/integration/derivacion/bandeja.test.ts`, caso «las consultas de la bandeja usan los índices de D7»:
+  la migración 012 recreó `derivacion_bandeja_vigente` con `AND archivada_en IS NULL` en su predicado, y la
+  consulta de la prueba no traía ese filtro, así que Postgres no podía usar el índice parcial y elegía
+  `derivacion_bandeja`. No es una regresión de rendimiento: las consultas reales de la bandeja, de enviados y
+  del conteo de pendientes sí incluyen el filtro. Se ajustó la consulta del primer `plan()` (se agregó
+  `AND archivada_en IS NULL`) y se añadió la aserción de que sin el filtro el plan no usa el índice parcial.
+  La regla «001 a 003 solo se amplían» se respeta en lo sustancial: no se relajó ninguna comprobación, y el
+  cambio lo exige la migración 012 (aprobado por la persona responsable). Sin cambios en migraciones.
+- [MANUAL] `cd backend && npm run test:integration -- tests/integration/derivacion/bandeja.test.ts` (stack
+  detenido) — _por registrar_.
+
+### Fallo encontrado y corregido en el E2E de archivo (T080)
+
+- Primera corrida: `archivo.spec.ts:26` no encontraba el botón «Archivar» tras confirmar la recepción. Causa: defecto del
+  frontend, no de la prueba. `DetalleDerivacion.tsx` pedía la preparación del archivo una sola vez, con la derivación aún
+  pendiente de recepción, y no volvía a pedirla al confirmar. Se hizo depender el efecto del estado de la derivación y se
+  añadió la prueba de componente del paso pendiente → recibida (vista fallar antes de la corrección).
+- Las 3 pruebas de `alerta-integridad.spec.ts` no se ejecutaron porque su proyecto (`historial-alterado`) depende de
+  `general`, y Playwright omite los proyectos dependientes si falla algo en el principal.
+- Segunda corrida de `archivo.spec.ts`: **3 pasan, 0 fallan**.
+

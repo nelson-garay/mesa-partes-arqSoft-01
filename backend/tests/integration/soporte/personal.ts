@@ -303,3 +303,30 @@ export const descargarDocumentoRespuesta = (
       ),
     ),
   );
+
+// ----------------------------------------------------------------------------- 005: Archivo
+
+export const prepararArchivo = (s: SesionDePersonal, expedienteId: string) =>
+  conSesion(
+    s,
+    request(s.app).get(`${API_DERIVACION}/expedientes/${expedienteId}/archivo/preparacion`),
+  );
+
+export function archivar(
+  s: SesionDePersonal,
+  expedienteId: string,
+  motivo = 'Trámite concluido.',
+  idempotencia: string | null = randomUUID(),
+) {
+  const peticion = conSesion(
+    s,
+    request(s.app).post(`${API_DERIVACION}/expedientes/${expedienteId}/archivo`).set(CSRF),
+  );
+  if (idempotencia) peticion.set('Idempotency-Key', idempotencia);
+  return peticion.send({ motivo });
+}
+
+export const archivadosArea = (
+  s: SesionDePersonal,
+  consulta: Record<string, string | number> = {},
+) => conSesion(s, request(s.app).get(`${API_DERIVACION}/archivados`).query(consulta));

@@ -1,12 +1,21 @@
 /**
  * crearSeguimientoPublico(pool) (T062; research D6). Solo lectura y SOLO las columnas permitidas:
- * nunca `indicaciones`, `responsable_*` ni documentos. El archivo llega en la fase 3 (migración
- * 012; T095): hasta entonces ningún expediente está archivado.
+ * nunca `indicaciones`, `responsable_*` ni documentos. El archivo sale de `archivo_expediente`
+ * (migración 012; T095): solo cuándo y qué área archivó.
  */
 import type pg from 'pg';
 import type { SeguimientoPublico } from '../domain/seguimiento.js';
 
 export function crearSeguimientoPublico(pool: pg.Pool): SeguimientoPublico {
+  /** Solo la fecha y el área: nunca el motivo, quién archivó ni su rol (FR-014). */
+  async function archivoDe(expedienteId: string) {
+    const { rows } = await pool.query<{ archivado_en: Date; area_id: string }>(
+      `SELECT archivado_en, area_id FROM derivacion.archivo_expediente WHERE expediente_id = $1`,
+      [expedienteId],
+    );
+    return rows[0] ? { archivadoEn: rows[0].archivado_en, areaId: rows[0].area_id } : null;
+  }
+
   return {
     async hechosDe(expedienteId) {
       const { rows } = await pool.query<{
@@ -32,7 +41,7 @@ export function crearSeguimientoPublico(pool: pg.Pool): SeguimientoPublico {
           recibidaEn: f.recibida_en,
           vigente: f.estado === 'PENDIENTE_RECEPCION' || f.estado === 'RECIBIDA',
         })),
-        archivo: null,
+        archivo: await archivoDe(expedienteId),
       };
     },
   };

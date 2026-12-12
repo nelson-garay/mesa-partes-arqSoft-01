@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { apiArchivo, type PreparacionArchivo } from '../../api/archivo';
 import { guardarArchivo } from '../../api/archivos';
 import { ErrorApi } from '../../api/cliente';
 import { apiDerivacion, type RecorridoExpediente } from '../../api/derivacion';
@@ -20,6 +21,7 @@ import {
   type EnvioNotificacion,
 } from '../../api/recepcion';
 import Cabecera from '../../componentes/Cabecera';
+import DialogoArchivar from '../../componentes/DialogoArchivar';
 import DialogoDerivar from '../../componentes/DialogoDerivar';
 import MensajeError from '../../componentes/MensajeError';
 import Recorrido from '../../componentes/Recorrido';
@@ -57,12 +59,15 @@ export default function DetalleExpediente() {
   const [aviso2, setAviso2] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [derivando, setDerivando] = useState(false);
+  const [archivando, setArchivando] = useState(false);
+  const [paraArchivar, setParaArchivar] = useState<PreparacionArchivo | null>(null);
   const [recorrido, setRecorrido] = useState<RecorridoExpediente | null>(null);
 
   const cargar = useCallback(async () => {
     try {
       setDetalle(await apiRecepcion.detalle(id));
       setRecorrido(await apiDerivacion.recorrido(id).catch(() => null));
+      setParaArchivar(await apiArchivo.preparacion(id).catch(() => null));
       setError(null);
     } catch (e) {
       setError(e);
@@ -84,6 +89,11 @@ export default function DetalleExpediente() {
     // El recorrido no oculta el detalle si falla.
     apiDerivacion.recorrido(id).then(
       (r) => vigente && setRecorrido(r),
+      () => undefined,
+    );
+    // Si puede archivar (005, historia 4); un fallo solo oculta el botón.
+    apiArchivo.preparacion(id).then(
+      (p) => vigente && setParaArchivar(p),
       () => undefined,
     );
     return () => {
@@ -189,16 +199,43 @@ export default function DetalleExpediente() {
                   </>
                 )}
               </dl>
-              {!detalle.derivado && !derivando && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAviso2(null);
-                    setDerivando(true);
+              {!detalle.derivado &&
+                !derivando &&
+                paraArchivar?.motivoNoPuede !== 'YA_ARCHIVADO' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAviso2(null);
+                      setDerivando(true);
+                    }}
+                  >
+                    Derivar
+                  </button>
+                )}
+              {paraArchivar?.motivoNoPuede === 'YA_ARCHIVADO' && (
+                <p className="ayuda" role="note">
+                  El expediente está archivado y es de solo lectura.
+                </p>
+              )}
+              {paraArchivar?.puedeArchivar && !archivando && !derivando && (
+                <>
+                  {' '}
+                  <button type="button" className="secundario" onClick={() => setArchivando(true)}>
+                    Archivar
+                  </button>
+                </>
+              )}
+              {archivando && (
+                <DialogoArchivar
+                  expedienteId={id}
+                  codigo={detalle.codigo}
+                  alCerrar={() => setArchivando(false)}
+                  alArchivar={() => {
+                    setArchivando(false);
+                    setAviso2(`El expediente ${detalle.codigo} se archivó.`);
+                    void cargar();
                   }}
-                >
-                  Derivar
-                </button>
+                />
               )}
               {derivando && (
                 <DialogoDerivar

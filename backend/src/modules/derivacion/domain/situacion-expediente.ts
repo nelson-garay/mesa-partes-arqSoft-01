@@ -10,10 +10,24 @@ export interface DerivacionDelExpediente {
   areaDestinoId: string;
   finalidad: Finalidad;
   estado: EstadoDerivacion;
+  /** Devolución dirigida al área (Mesa de Partes archiva una devolución recibida; 005). */
+  esDevolucion?: boolean;
 }
 
 export class SituacionExpediente {
-  constructor(private readonly derivaciones: readonly DerivacionDelExpediente[]) {}
+  /**
+   * `archivado` se lee bajo el bloqueo del expediente (005, research D5): es lo que consultan todos
+   * los casos de uso de escritura. Por omisión no lo está (los casos de 003 no cambian).
+   */
+  constructor(
+    private readonly derivaciones: readonly DerivacionDelExpediente[],
+    readonly archivado: boolean = false,
+  ) {}
+
+  /** Todas las derivaciones del expediente (vigentes y cerradas), de la más antigua a la más reciente. */
+  todas(): readonly DerivacionDelExpediente[] {
+    return this.derivaciones;
+  }
 
   vigentesDe(areaId: string): DerivacionDelExpediente[] {
     return this.derivaciones.filter((d) => d.areaDestinoId === areaId && esVigente(d.estado));
@@ -28,6 +42,6 @@ export class SituacionExpediente {
    * Derivar desde un área (y volver a derivar una devolución) llega con las historias 3 y 4.
    */
   habilitaDerivar(_areaId: string, rol: string): boolean {
-    return rol === 'OPERADOR_MESA_PARTES' && this.derivaciones.length === 0;
+    return !this.archivado && rol === 'OPERADOR_MESA_PARTES' && this.derivaciones.length === 0;
   }
 }

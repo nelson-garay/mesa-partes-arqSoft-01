@@ -14,6 +14,7 @@ import type { ConsultaAreas } from '../domain/consulta-areas.port.js';
 import type { ConsultaPersonal } from '../domain/consulta-personal.port.js';
 import type { Derivacion } from '../domain/derivacion.js';
 import type { RepositorioDerivaciones } from '../domain/derivacion.repository.js';
+import { exigirNoArchivado } from '../domain/politica-derivacion.js';
 import type { RegistroHistorial } from '../domain/registro-historial.port.js';
 import { denegar, entidadDe, type UsuarioEnSesion } from './acceso-area.js';
 import type { DerivacionVista } from './derivar-expediente.command.js';
@@ -49,6 +50,8 @@ export class ConfirmarRecepcionUseCase {
           usuarioId: c.usuario.id,
           en: this.deps.reloj.ahora(),
         });
+        // RN-04 (005): bajo el bloqueo, tras validar el área y el estado (no revela el archivo a otra área).
+        exigirNoArchivado(await repositorio.situacionDe(recibida.expedienteId));
         if (!(await repositorio.cambiarEstado(recibida, 'PENDIENTE_RECEPCION'))) {
           const ahora = await repositorio.buscar(c.derivacionId);
           throw new DerivacionCambioEstadoError(ahora?.estado ?? actual.estado);

@@ -113,12 +113,23 @@ test('las consultas de la bandeja usan los índices de D7', async () => {
       cliente.release();
     }
   };
+  // Desde la migración 012 (005) el índice parcial lleva `archivada_en IS NULL` en su predicado, igual
+  // que la bandeja real: el plan solo puede usarlo si la consulta también trae ese filtro.
+  expect(
+    await plan(`SELECT * FROM derivacion.derivacion
+                 WHERE area_destino_id = '${area}'
+                   AND estado IN ('PENDIENTE_RECEPCION', 'RECIBIDA')
+                   AND archivada_en IS NULL
+                 ORDER BY creada_en, id`),
+  ).toMatch(/derivacion_bandeja_vigente/);
+  // Sin ese filtro, Postgres no puede probar el predicado del índice parcial y no lo usa: por eso la
+  // consulta de arriba lo incluye (si esta aserción falla, el índice dejó de ser parcial).
   expect(
     await plan(`SELECT * FROM derivacion.derivacion
                  WHERE area_destino_id = '${area}'
                    AND estado IN ('PENDIENTE_RECEPCION', 'RECIBIDA')
                  ORDER BY creada_en, id`),
-  ).toMatch(/derivacion_bandeja_vigente/);
+  ).not.toMatch(/derivacion_bandeja_vigente/);
   expect(
     await plan(`SELECT * FROM derivacion.derivacion
                  WHERE area_destino_id = '${area}' AND estado = 'RECIBIDA' AND finalidad = 'ATENCION'

@@ -1,8 +1,13 @@
 /** Persistencia de las derivaciones (T065, T097). Nada se borra (Principio II). */
+import type {
+  ArchivadoRegistrado,
+  ArchivoExpediente,
+  FiltrosArchivados,
+} from './archivo-expediente.js';
 import type { Derivacion } from './derivacion.js';
 import type { EstadoDerivacion } from './estado-derivacion.js';
 import type { Finalidad } from './finalidad.js';
-import type { DerivacionDelExpediente } from './situacion-expediente.js';
+import type { DerivacionDelExpediente, SituacionExpediente } from './situacion-expediente.js';
 
 export interface Operacion {
   id: string;
@@ -95,4 +100,22 @@ export interface RepositorioDerivaciones {
   vigentesDeArea(expedienteId: string, areaId: string): Promise<Derivacion[]>;
   deOperacion(operacionId: string): Promise<Derivacion[]>;
   documentoDeOperacion(operacionId: string): Promise<DocumentoDerivacion | null>;
+
+  // ---- Archivo (005, research D5)
+  /** Las derivaciones del expediente y si está archivado, leídas bajo su bloqueo. */
+  situacionDe(expedienteId: string): Promise<SituacionExpediente>;
+  /** ¿Existe el acto de archivo del expediente? */
+  estaArchivado(expedienteId: string): Promise<boolean>;
+  archivoDe(expedienteId: string): Promise<ArchivoExpediente | null>;
+  /** Inserta el acto; el expediente ya archivado lo rechaza la restricción única. */
+  insertarArchivo(archivo: ArchivoExpediente): Promise<void>;
+  /**
+   * Fija `archivada_en` en TODAS las derivaciones del expediente que aún no la tienen (vigentes y
+   * cerradas). Es la única escritura sobre ellas: no cambia estado ni datos de negocio. Devuelve
+   * cuántas marcó.
+   */
+  marcarDerivacionesArchivadas(expedienteId: string, en: Date): Promise<number>;
+  archivados(
+    filtros: FiltrosArchivados,
+  ): Promise<{ elementos: ArchivadoRegistrado[]; total: number }>;
 }

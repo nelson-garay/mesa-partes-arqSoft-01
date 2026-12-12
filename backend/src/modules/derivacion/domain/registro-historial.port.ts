@@ -6,6 +6,7 @@ export type AccionDerivacion =
   | 'DERIVACION_DEVUELTA'
   | 'DOCUMENTO_DESCARGADO'
   | 'DOCUMENTO_ALTERADO'
+  | 'EXPEDIENTE_ARCHIVADO'
   | 'ACCESO_DENEGADO';
 
 export interface EventoDerivacion {

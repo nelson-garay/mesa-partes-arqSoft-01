@@ -4,7 +4,7 @@
  */
 import type pg from 'pg';
 import { clienteActual } from '../../../shared/db/pool.js';
-import { ExpedienteYaDerivadoError } from '../../../shared/errores.js';
+import { ExpedienteArchivadoError, ExpedienteYaDerivadoError } from '../../../shared/errores.js';
 import type { DatosAdministrado } from '../domain/administrado.js';
 import type { NuevoDocumento } from '../domain/documento.js';
 import type { NuevoExpediente } from '../domain/expediente.js';
@@ -170,6 +170,7 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       revisado_en: Date | null;
       revisado_por: string | null;
       derivado_en: Date | null;
+      archivado_en: Date | null;
     }>(
       `SELECT e.id, e.codigo, e.canal, e.recibido_en,
               to_char(e.fecha_presentacion, 'YYYY-MM-DD') AS fecha_presentacion,
@@ -177,7 +178,7 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
               e.asunto, e.sin_voucher, e.clave_consulta_hash,
               a.tipo_documento, a.numero_documento, a.nombres, a.apellidos, a.razon_social, a.ruc,
               a.correo, a.correo_verificado, a.telefono, e.revisado_en, e.revisado_por,
-              e.derivado_en
+              e.derivado_en, e.archivado_en
          FROM recepcion.expediente e
          JOIN recepcion.administrado a ON a.expediente_id = e.id
         WHERE e.id = $1`,
@@ -224,6 +225,7 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       revisadoEn: f.revisado_en,
       revisadoPor: f.revisado_por,
       derivadoEn: f.derivado_en,
+      archivadoEn: f.archivado_en,
       documentos: docs.map((d) => ({
         id: d.id,
         clase: d.clase,
@@ -244,7 +246,10 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       condiciones.push(sql.replace('?', `$${params.length}`));
     };
     if (f.canal !== 'TODOS') agregar('e.canal = ?', f.canal);
-    if (f.derivacion === 'PENDIENTE') condiciones.push('e.derivado_en IS NULL');
+    // «Por derivar» (FR-012): lo archivado antes de derivarse ya no está por derivar (005, FR-021).
+    if (f.derivacion === 'PENDIENTE') {
+      condiciones.push('e.derivado_en IS NULL', 'e.archivado_en IS NULL');
+    }
     if (f.derivacion === 'DERIVADO') condiciones.push('e.derivado_en IS NOT NULL');
     if (f.revision === 'PENDIENTE') condiciones.push('e.revisado_en IS NULL');
     if (f.revision === 'REVISADO') condiciones.push('e.revisado_en IS NOT NULL');
@@ -391,6 +396,15 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
       [id, en, usuarioId],
     );
     if (rowCount === 0) throw new ExpedienteYaDerivadoError();
+  }
+
+  async marcarArchivado(id: string, usuarioId: string, en: Date): Promise<void> {
+    const { rowCount } = await this.db.query(
+      `UPDATE recepcion.expediente SET archivado_en = $2, archivado_por = $3
+        WHERE id = $1 AND archivado_en IS NULL`,
+      [id, en, usuarioId],
+    );
+    if (rowCount === 0) throw new ExpedienteArchivadoError();
   }
 
   async resumenesPorIds(ids: string[]): Promise<Map<string, ResumenParaBandeja>> {

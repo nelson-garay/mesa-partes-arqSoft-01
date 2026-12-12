@@ -25,6 +25,8 @@ export const RUTA_VERIFICACION = '/historial/verificacion';
 export const RUTA_BANDEJA_AREA = '/derivacion/bandeja';
 export const RUTA_DERIVACIONES = '/derivacion/derivaciones';
 export const RUTA_ENVIADOS = '/derivacion/enviados';
+/** Archivo (005, historia 4): los expedientes que el área archivó. */
+export const RUTA_ARCHIVADOS = '/derivacion/archivados';
 /** Sin guarda de rol: el servidor responde 403 y registra el intento (FR-015). */
 export const RUTA_USUARIOS = '/administracion/usuarios';
 export const RUTA_AREAS = '/administracion/areas';

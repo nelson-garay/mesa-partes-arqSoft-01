@@ -24,6 +24,7 @@ import { crearModuloRecepcion } from './modules/recepcion/index.js';
 import {
   crearDocumentosRespuesta,
   crearModuloRespuestas,
+  crearRespuestasDelArea,
   crearRespuestasPublicas,
 } from './modules/respuestas/index.js';
 import type { AlmacenCache } from './shared/cache.js';
@@ -160,6 +161,9 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     areas: administracion.areas,
     usuarios: administracion.usuarios,
     politica: config.derivacion,
+    // 005 (FR-020): el archivo y la regla «haber respondido antes», por un puerto de Respuestas.
+    archivo: config.archivo,
+    respuestas: crearRespuestasDelArea(pool),
     requerirRol,
     subida: recepcion.subidaPersonal,
     reloj,

@@ -27,10 +27,12 @@ import Seguimiento from './paginas/publico/Seguimiento';
 import BandejaArea from './paginas/derivacion/BandejaArea';
 import DetalleDerivacion from './paginas/derivacion/DetalleDerivacion';
 import Enviados from './paginas/derivacion/Enviados';
+import Archivados from './paginas/archivo/Archivados';
 import { ROLES_DERIVACION } from './sesion/roles-derivacion';
 import {
   RUTA_AREAS,
   RUTA_BANDEJA,
+  RUTA_ARCHIVADOS,
   RUTA_BANDEJA_AREA,
   RUTA_DERIVACIONES,
   RUTA_ENVIADOS,
@@ -77,6 +79,7 @@ export const enrutador = createBrowserRouter([
         children: [
           { path: RUTA_BANDEJA_AREA, element: <BandejaArea /> },
           { path: RUTA_ENVIADOS, element: <Enviados /> },
+          { path: RUTA_ARCHIVADOS, element: <Archivados /> },
           { path: `${RUTA_DERIVACIONES}/:id`, element: <DetalleDerivacion /> },
         ],
       },

@@ -2,7 +2,11 @@
  * MarcarRevisadoUseCase (T101; FR-026): el operador marca un ingreso VIRTUAL como revisado. No hay
  * rechazo ni devolución (FR-012): solo se guarda quién y cuándo, sin tocar lo presentado.
  */
-import { NoEncontradoError, ReglaNegocioError } from '../../../shared/errores.js';
+import {
+  ExpedienteArchivadoError,
+  NoEncontradoError,
+  ReglaNegocioError,
+} from '../../../shared/errores.js';
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
 import type { Reloj } from '../../../shared/reloj.js';
 import type { RepositorioExpedientes } from '../domain/expediente.repository.js';
@@ -22,6 +26,8 @@ export class MarcarRevisadoUseCase {
     return this.deps.uow.ejecutar(async () => {
       const c = await this.deps.expedientes.obtenerCompleto(entrada.id);
       if (!c) throw noEncontrado();
+      // Un expediente archivado es de solo lectura (005, RN-04).
+      if (c.archivadoEn) throw new ExpedienteArchivadoError();
       if (c.canal !== 'VIRTUAL') {
         throw new ReglaNegocioError(
           'Solo los ingresos virtuales se marcan como revisados.',
@@ -41,6 +47,7 @@ export class MarcarRevisadoUseCase {
     return this.deps.uow.ejecutar(async () => {
       const c = await this.deps.expedientes.obtenerCompleto(entrada.id);
       if (!c) throw noEncontrado();
+      if (c.archivadoEn) throw new ExpedienteArchivadoError();
       if (c.canal !== 'VIRTUAL' || c.revisadoEn) return false;
       await this.marcar(c, entrada.usuarioId, { origen: 'DERIVACION' });
       return true;

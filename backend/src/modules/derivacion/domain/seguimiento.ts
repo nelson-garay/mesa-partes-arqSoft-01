@@ -13,7 +13,7 @@ export interface HechosDeDerivacion {
   vigente: boolean;
 }
 
-/** Hasta la migración 012 (fase 3) no hay archivo. */
+/** El acto de archivo, sin motivo ni responsable (migración 012). */
 export interface HechosDeArchivo {
   archivadoEn: Date;
   areaId: string | null;

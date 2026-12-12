@@ -21,6 +21,7 @@ import type {
   OperacionRegistrada,
   RepositorioDerivaciones,
 } from '../domain/derivacion.repository.js';
+import { exigirNoArchivado } from '../domain/politica-derivacion.js';
 import type { RegistroHistorial } from '../domain/registro-historial.port.js';
 import { denegar, entidadDe, type UsuarioEnSesion } from './acceso-area.js';
 import { derivacionNoEncontrada } from './confirmar-recepcion.use-case.js';
@@ -78,6 +79,8 @@ export class DevolverDerivacionUseCase {
           operacionId: uuidv7(),
           en: ahora,
         });
+        // RN-04 (005): bajo el bloqueo, tras validar quién devuelve y el estado.
+        exigirNoArchivado(await repositorio.situacionDe(actual.expedienteId));
         // No se devuelve a un área desactivada; el bloqueo impide que se desactive mientras tanto.
         const [origen] = await this.deps.areas.bloquearActivas([devolucion.areaDestinoId]);
         if (!origen?.activa) throw new AreaInactivaError();

@@ -25,6 +25,7 @@ tags:
   - name: Derivación
   - name: Respuestas
   - name: Consulta pública
+  - name: Archivo
 
 paths:
   /sesion:
@@ -1100,7 +1101,8 @@ paths:
           description: |
             Una regla lo impide (`codigo` = EXPEDIENTE_YA_DERIVADO | RECEPCION_NO_CONFIRMADA |
             DERIVACION_MULTIPLE_NO_PERMITIDA | ATENCION_YA_VIGENTE | AREA_INACTIVA |
-            AREA_DESTINO_IGUAL_ORIGEN | DERIVACION_CAMBIO_ESTADO | ADJUNTO_NO_DISPONIBLE)
+            AREA_DESTINO_IGUAL_ORIGEN | DERIVACION_CAMBIO_ESTADO | ADJUNTO_NO_DISPONIBLE |
+            EXPEDIENTE_ARCHIVADO)
           content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaDerivacion' } } }
         '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
 
@@ -1183,7 +1185,7 @@ paths:
           content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409':
-          description: Ya no está pendiente (`codigo` = DERIVACION_CAMBIO_ESTADO, con `estadoActual`)
+          description: Ya no está pendiente (`codigo` = DERIVACION_CAMBIO_ESTADO, con `estadoActual`) o el expediente está archivado (`codigo` = EXPEDIENTE_ARCHIVADO)
           content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaDerivacion' } } }
 
   /derivacion/derivaciones/{derivacionId}/devolucion:
@@ -1224,7 +1226,7 @@ paths:
         '403': { $ref: '#/components/responses/Prohibido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409':
-          description: DERIVACION_CAMBIO_ESTADO | MESA_PARTES_NO_DEVUELVE | AREA_INACTIVA
+          description: DERIVACION_CAMBIO_ESTADO | MESA_PARTES_NO_DEVUELVE | AREA_INACTIVA | EXPEDIENTE_ARCHIVADO
           content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaDerivacion' } } }
         '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
 
@@ -1567,6 +1569,98 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
 
+  # -------------------------------------------------------------- Archivo (005, historia 4)
+  /derivacion/expedientes/{expedienteId}/archivo/preparacion:
+    get:
+      tags: [Archivo]
+      summary: ¿Puede el usuario archivar este expediente? (FR-020 a FR-022)
+      description: |
+        Indica si puede archivar y, si no, el motivo: `SIN_ATENCION_VIGENTE`,
+        `PENDIENTE_DE_RECEPCION` (primero debe confirmarse o devolverse), `EXPEDIENTE_DERIVADO`
+        (Mesa de Partes), `EXIGE_RESPUESTA`, `YA_ARCHIVADO` o `ROL_SIN_PERMISO`. No registra un evento.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Preparación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparacionArchivo' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /derivacion/expedientes/{expedienteId}/archivo:
+    post:
+      tags: [Archivo]
+      summary: Archivar el expediente (FR-020 a FR-024)
+      description: |
+        Una sola transacción bajo el bloqueo por expediente: el acto, la marca `archivada_en` en TODAS
+        las derivaciones (única escritura sobre ellas), la marca en el expediente y el evento
+        `EXPEDIENTE_ARCHIVADO`. No cierra ni cambia el estado de ninguna derivación ni borra nada.
+        Un área sin atención vigente, o Mesa de Partes con un expediente ya derivado, recibe 403 y
+        queda `ACCESO_DENEGADO`. Un reintento de la misma persona con el mismo motivo responde 200
+        con el archivo ya registrado.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              additionalProperties: false
+              properties:
+                motivo: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '201':
+          description: Expediente archivado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArchivoDelExpediente' }
+        '200':
+          description: Reintento; el archivo ya registrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArchivoDelExpediente' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: |
+            `EXPEDIENTE_ARCHIVADO` (ya estaba), `DERIVACION_PENDIENTE_DE_RECEPCION` o
+            `ARCHIVO_EXIGE_RESPUESTA`. El que llega segundo ve el estado actual y no crea registros.
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+
+  /derivacion/archivados:
+    get:
+      tags: [Archivo]
+      summary: Vista de archivados (FR-025)
+      description: |
+        Para un área: los expedientes archivados en los que participó como origen o destino de alguna
+        derivación. Para Mesa de Partes: todos. De la fecha de archivo más reciente a la más antigua.
+        El nombre del administrado solo se incluye si el área conserva el acceso a datos.
+      parameters:
+        - { $ref: '#/components/parameters/Pagina' }
+        - { $ref: '#/components/parameters/TamanoPagina' }
+        - { name: codigo, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Página de archivados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaArchivados' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+
   /publico/seguimiento:
     post:
       tags: [Consulta pública]
@@ -1772,6 +1866,11 @@ components:
     DemasiadasPeticionesPublico:
       description: Se superó un límite de uso del formulario público (FR-022)
       headers: { Retry-After: { schema: { type: integer } } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+    ExpedienteArchivado:
+      description: |
+        `EXPEDIENTE_ARCHIVADO` (RN-04): un expediente archivado es de solo lectura. Se comprueba dentro
+        del bloqueo por expediente al derivar, confirmar la recepción, devolver, responder y archivar.
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
     ConsultaNoAutorizada:
       description: |
@@ -2364,6 +2463,58 @@ components:
               type: [string, 'null']
               description: Nombre o razón social; null en las derivaciones cerradas (FR-009, FR-026)
 
+    PreparacionArchivo:
+      type: object
+      required: [puedeArchivar]
+      properties:
+        puedeArchivar: { type: boolean }
+        titulo: { type: string, enum: [AREA, MESA_DE_PARTES] }
+        motivoNoPuede:
+          type: string
+          enum:
+            - SIN_ATENCION_VIGENTE
+            - PENDIENTE_DE_RECEPCION
+            - EXPEDIENTE_DERIVADO
+            - EXIGE_RESPUESTA
+            - YA_ARCHIVADO
+            - ROL_SIN_PERMISO
+
+    ArchivoDelExpediente:
+      type: object
+      required: [expedienteId, archivadoEn, area, titulo, motivo]
+      properties:
+        expedienteId: { type: string, format: uuid }
+        archivadoEn: { type: string, format: date-time }
+        area: { type: string }
+        archivadoPor: { type: string, description: Nombre; solo para el personal }
+        titulo: { type: string, enum: [AREA, MESA_DE_PARTES] }
+        motivo: { type: string }
+
+    ResumenArchivado:
+      type: object
+      required: [expedienteId, codigo, archivadoEn, area]
+      properties:
+        expedienteId: { type: string, format: uuid }
+        codigo: { type: string }
+        tipoTramite: { type: [string, 'null'] }
+        administrado:
+          type: [string, 'null']
+          description: Solo si el área conserva el acceso a datos (FR-026 de 003)
+        archivadoEn: { type: string, format: date-time }
+        area: { type: string }
+        archivadoPor: { type: string }
+
+    PaginaArchivados:
+      type: object
+      required: [total, pagina, tamanoPagina, items]
+      properties:
+        total: { type: integer }
+        pagina: { type: integer }
+        tamanoPagina: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ResumenArchivado' }
+
     DetalleParaArea:
       type: object
       required: [expedienteId, codigo, canal, recibidoEn, administrado, documentos, derivacionesVigentes]
@@ -2384,6 +2535,11 @@ components:
         administrado: { $ref: '#/components/schemas/DatosAdministrado' }
         documentos: { type: array, items: { $ref: '#/components/schemas/DocumentoRecibido' } }
         derivacionesVigentes: { type: array, items: { $ref: '#/components/schemas/Derivacion' } }
+        archivo:
+          description: El acto de archivo (005); nulo si el expediente no está archivado
+          oneOf:
+            - { $ref: '#/components/schemas/ArchivoDelExpediente' }
+            - { type: 'null' }
 
     # ---- Respuestas
     PreparacionRespuesta:
