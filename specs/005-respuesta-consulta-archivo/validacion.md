@@ -248,7 +248,7 @@ llena la persona responsable con el resultado real.
 |-------|----------------|-----------|
 | T102 (E2E del flujo completo) | `cd e2e && npm test` (base nueva) | **54 de 54 pasan en 2,2 min** (los 53 de la fase 3 más `flujo-completo-005.spec.ts`) |
 | T105 (precarga) | Con el sistema levantado con `perf/.env.k6`, tras `sembrar-perf` y `perf/precargar-derivacion.sql`: `docker compose exec -T postgres psql -U postgres -d mesa_partes -v ON_ERROR_STOP=1 < perf/precargar-respuestas.sql`; revisar el aviso final («N respuestas y M archivados») | _por registrar_ |
-| T106 (k6) | `k6 run perf/consulta.k6.js` y `k6 run perf/respuestas.k6.js`; anotar las cifras en [resultados-rendimiento.md](resultados-rendimiento.md) | _por registrar_ |
+| T106 (k6) | `k6 run perf/consulta.k6.js` y `k6 run perf/respuestas.k6.js` | **ejecutada**: umbrales en ✓ y p95 muy por debajo de 2000 ms; cifras en «Resultado de T106» |
 | T110 (contrato) | `cd backend && npm run test:contract` (el `openapi.yaml` contiene las 9 rutas nuevas; la conformidad no tiene rutas) | **14 suites, 101 pruebas, 101 pasan**; igual que la fase 3: la fase 4 no añadió pruebas de contrato |
 
 ### Comprobaciones estáticas y unitarias de T115 (ejecutadas el 2026-12-12; T115 sigue `[ ]` hasta el CI)
@@ -265,6 +265,23 @@ llena la persona responsable con el resultado real.
 | Frontend: `npm test` | 17 suites, **183 pruebas, 183 pasan** (182 en el registro de la fase 3) |
 
 Faltan para cerrar T115: el CI en verde y la revisión de que el diff no lleve secretos.
+
+### Resultado de T106 (k6, 2026-12-12)
+
+Medido por la persona responsable, 30 usuarios concurrentes durante 5 minutos por escenario. Detalle y notas en
+[resultados-rendimiento.md](resultados-rendimiento.md).
+
+| Escenario | Iteraciones · peticiones | Umbrales | Checks | p95 (umbral ≤ 2000 ms) | `http_req_failed` | Esperadas |
+|-----------|--------------------------|----------|--------|------------------------|-------------------|-----------|
+| `consulta.k6.js` | 7456 · 7519 | 4 en ✓ | 100 % (12743 de 12743) | consulta 381,99 ms; aciertos 388,13 ms; fallos 374,41 ms | 0,00 % (0 de 7519) | `esperado_401` = 2232 |
+| `respuestas.k6.js` | 7474 · 20050 | 5 en ✓ | 100 % (20050 de 20050) | respuesta 243,04 ms; archivo 120,14 ms; archivados 44,89 ms; `sc011:si` 46,87 ms | 0,00 % (0 de 20050) | `esperado_409` = 18 |
+
+- `consulta.k6.js` **no mide el bloqueo por origen (429) ni por código** (`perf/.env.k6` eleva
+  `CONSULTA_ORIGEN_INTENTOS`; los fallos usan códigos inexistentes distintos).
+- Observación sin causa atribuida: `min=0s` en la operación «archivados» de `respuestas.k6.js`.
+- Los dos escenarios se corrieron por separado; SC-011 habla de 30 usuarios del personal y 30 consultas a la vez,
+  y esa mezcla simultánea no se midió.
+- La precarga de volumen (T105) se informa aparte: **no se registra aquí** qué volumen tenía la base.
 
 ### SC-001: cronometraje de 10 respuestas (T107)
 
@@ -310,15 +327,15 @@ derivación recibida, escribe el texto, adjunta un PDF y confirma; se mide desde
 | SC-008 (todo con registro) | integración `auditoria-consulta`, pruebas de historial de cada caso de uso | T109 | automática en verde; manual **por registrar** |
 | SC-009 (0 acciones sobre archivados) | integración `compuerta-expediente-archivado`, `archivar-expediente`; E2E `archivo` | T101 | automática en verde; T101 **por registrar** |
 | SC-010 (concurrencia) | integración `concurrencia-archivo` | — | **cubierto por las suites en verde** (fase 3) |
-| SC-011 (30 + 30 a la vez, 95 % en 2 s) | k6 de 003 re-ejecutado (T100): p95 de `sc008:si` 390,04 ms | T106 (`consulta.k6.js` y `respuestas.k6.js`) | **por registrar** |
+| SC-011 (30 + 30 a la vez, 95 % en 2 s) | k6 de 003 re-ejecutado (T100): p95 de `sc008:si` 390,04 ms | T106: consulta p95 381,99 ms; `sc011:si` p95 46,87 ms (30 usuarios, 5 min por escenario, corridos por separado) | **cumple en cada escenario** (ver la nota de «Resultado de T106») |
 
 ### Recortado o no ejecutado
 
 - **Historia 2, conformidad del voucher (fase 5, migración 013): no implementada.** Es la fase recortable de
   `plan.md`. El requisito sigue pendiente (Principio III); `RESPUESTA_EXIGE_CONFORMIDAD` solo admite `false`.
 - **T117, diagramas SVG: no regenerados** (opcional).
-- Sin ejecutar en esta fase y a cargo de la persona responsable: T101, T105 (corrida), T106 a
-  T110 y la corrida final de T115.
+- Sin ejecutar en esta fase y a cargo de la persona responsable: T101, T105 (corrida), T107 a
+  T109 y la corrida final de T115.
 
 ### Desviación de T105
 

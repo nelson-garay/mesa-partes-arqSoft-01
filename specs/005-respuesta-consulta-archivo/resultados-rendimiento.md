@@ -1,8 +1,7 @@
 # Resultados de rendimiento de la 005 (T106; SC-011)
 
-**Estado**: **por registrar.** Los escenarios (`perf/consulta.k6.js` y `perf/respuestas.k6.js`) están escritos y
-**no se han ejecutado**. Este archivo no contiene ninguna cifra medida; la persona responsable las completa
-con lo que entregue k6.
+**Estado**: **medido** (T106), con 30 usuarios concurrentes durante 5 minutos en cada escenario, por la
+persona responsable. Las cifras son las que entregó k6; no se les atribuye ninguna causa que no se haya medido.
 
 ## Criterio
 
@@ -33,33 +32,48 @@ k6 run perf/respuestas.k6.js
 | Dato | Valor |
 |------|-------|
 | Equipo | _por registrar_ |
-| Precarga | _por registrar_ |
-| Fecha | _por registrar_ |
+| Precarga | _por registrar_ (la persona responsable la informará aparte; ver T105) |
+| Duración y carga | 30 usuarios concurrentes, 5 minutos por escenario |
 
 ## Resultados de `perf/consulta.k6.js`
 
+7456 iteraciones y 7519 peticiones.
+
 | Medida | Resultado | Umbral |
 |--------|-----------|--------|
-| Umbrales de k6 | _por registrar_ | todos en ✓ |
-| p95 de la consulta (aciertos y fallos) | _por registrar_ | ≤ 2000 ms |
-| p95 de los aciertos | _por registrar_ | ≤ 2000 ms |
-| p95 de los fallos (código inexistente) | _por registrar_ | ≤ 2000 ms |
-| `http_req_failed` | _por registrar_ | 0 % |
-| `checks` | _por registrar_ | 100 % |
-| `esperado_401` | _por registrar_ | informativo |
+| Umbrales de k6 | los 4 en ✓ | todos en ✓ |
+| p95 de la consulta (aciertos y fallos) | **381,99 ms** | ≤ 2000 ms |
+| p95 de los aciertos | 388,13 ms | ≤ 2000 ms |
+| p95 de los fallos (código inexistente) | 374,41 ms | ≤ 2000 ms |
+| `http_req_failed` | 0,00 % (0 de 7519) | 0 % |
+| `checks` | 100 % (12743 de 12743) | 100 % |
+| `esperado_401` | 2232 | informativo |
+
+Alcance: este escenario **no mide el bloqueo por origen (429) ni por código** (ver «Alcance de
+`perf/consulta.k6.js`»). Los aciertos y los fallos cuestan casi lo mismo (388,13 y 374,41 ms): la verificación
+Argon2id se hace en ambos casos (D4), y el costo de D13 queda muy por debajo del umbral.
 
 ## Resultados de `perf/respuestas.k6.js`
 
+7474 iteraciones y 20050 peticiones.
+
 | Medida | Resultado | Umbral |
 |--------|-----------|--------|
-| Umbrales de k6 | _por registrar_ | todos en ✓ |
-| p95 de `sc011:si` | _por registrar_ | ≤ 2000 ms |
-| p95 de responder | _por registrar_ | ≤ 2000 ms |
-| p95 de archivar | _por registrar_ | ≤ 2000 ms |
-| p95 de la vista de archivados | _por registrar_ | ≤ 2000 ms |
-| `http_req_failed` | _por registrar_ | 0 % |
-| `checks` | _por registrar_ | 100 % |
-| `esperado_409` | _por registrar_ | informativo |
+| Umbrales de k6 | los 5 en ✓ | todos en ✓ |
+| p95 de `sc011:si` | **46,87 ms** | ≤ 2000 ms |
+| p95 de responder | 243,04 ms | ≤ 2000 ms |
+| p95 de archivar | 120,14 ms | ≤ 2000 ms |
+| p95 de la vista de archivados | 44,89 ms | ≤ 2000 ms |
+| `http_req_failed` | 0,00 % (0 de 20050) | 0 % |
+| `checks` | 100 % (20050 de 20050) | 100 % |
+| `esperado_409` | 18 | informativo |
+
+Observación, sin causa atribuida: en la operación «archivados» el mínimo de la duración es `min=0s`. No se midió
+a qué se debe y no se investigó.
+
+Nota de lectura: el p95 de `sc011:si` (46,87 ms) queda por debajo del de responder (243,04 ms) y del de archivar
+(120,14 ms). La etiqueta agrupa responder, archivar y la vista de archivados, así que su percentil depende de cuántas
+peticiones de cada operación entran; esa distribución no se midió ni se reporta aquí.
 
 ## Comparación con la 003 (T100)
 

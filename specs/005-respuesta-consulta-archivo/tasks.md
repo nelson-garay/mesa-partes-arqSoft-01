@@ -239,7 +239,7 @@ de 003**.
 - [ ] T103 [P] Escenario k6 de la consulta (30 consultas a la vez, mezcla de aciertos y fallos, varios orígenes) en `perf/consulta.k6.js`
 - [ ] T104 [P] Escenario k6 de respuestas, archivo y vista de archivados (30 usuarios del personal) en `perf/respuestas.k6.js`
 - [ ] T105 [P] Datos de siembra de rendimiento para respuestas y archivados en `backend/scripts/sembrar-usuarios-perf.ts` (ampliar sin cambiar lo existente)
-- [ ] T106 [MANUAL] Correr `perf/consulta.k6.js` y `perf/respuestas.k6.js`; verificar SC-011 (95 % en 2 s o menos, sin errores) y que el costo de Argon2id de la consulta no la degrade (D13); anotar cifras en `specs/005-respuesta-consulta-archivo/resultados-rendimiento.md`
+- [X] T106 [MANUAL] Correr `perf/consulta.k6.js` y `perf/respuestas.k6.js`; verificar SC-011 (95 % en 2 s o menos, sin errores) y que el costo de Argon2id de la consulta no la degrade (D13); anotar cifras en `specs/005-respuesta-consulta-archivo/resultados-rendimiento.md`
 - [ ] T107 [MANUAL] **Validación manual con cronómetro (SC-001)**: 10 respuestas con texto y un documento por personas distintas, cronometradas con el sistema real; registrar cada tiempo y el resultado (meta: 2 minutos o menos cada una) en `validacion.md`, sección «SC-001»
 - [ ] T108 [MANUAL] Prueba de usabilidad con personal y administrados de nivel básico de computación (SC-002 y SC-003: responder y archivar al primer intento; encontrar estado y área en 30 s; descargar la respuesta); anotar resultados en `validacion.md`
 - [ ] T109 [MANUAL] Comprobar SC-004 (aviso encolado en la misma operación; llega en 15 minutos o menos; un fallo de correo afecta a 0 respuestas) con Mailpit y un SMTP caído, y SC-008 (todo con registro, salvo los bloqueados posteriores); anotar en `validacion.md`
