@@ -18,13 +18,19 @@ import {
   type RecorridoExpediente,
 } from '../../api/derivacion';
 import { NOMBRES_DE_CLASE_DOCUMENTO } from '../../api/publico';
+import { apiRespuestas, type RespuestaDelArea } from '../../api/respuestas';
 import Cabecera from '../../componentes/Cabecera';
 import DialogoDerivar from '../../componentes/DialogoDerivar';
 import DialogoDevolver from '../../componentes/DialogoDevolver';
+import DialogoResponder from '../../componentes/DialogoResponder';
 import EtiquetaFinalidad from '../../componentes/EtiquetaFinalidad';
 import MensajeError from '../../componentes/MensajeError';
 import Recorrido from '../../componentes/Recorrido';
-import { NOMBRES_DE_ESTADO, textoCambioDeEstado } from '../../etiquetas-derivacion';
+import {
+  NOMBRES_DE_AVISO,
+  NOMBRES_DE_ESTADO,
+  textoCambioDeEstado,
+} from '../../etiquetas-derivacion';
 import { RUTA_BANDEJA_AREA } from '../../sesion/Guardas';
 import { useSesion } from '../../sesion/contexto';
 
@@ -53,6 +59,12 @@ export default function DetalleDerivacion() {
   const [preparado, setPreparado] = useState<{ id: string; puede: boolean } | null>(null);
   const [derivando, setDerivando] = useState(false);
   const [devolviendo, setDevolviendo] = useState(false);
+  const [respondiendo, setRespondiendo] = useState<{ corrigeId?: string } | null>(null);
+  const [respuestas, setRespuestas] = useState<RespuestaDelArea[]>([]);
+  const [puedeResponder, setPuedeResponder] = useState<{
+    expedienteId: string;
+    tieneCorreo: boolean;
+  } | null>(null);
   const [recargas, setRecargas] = useState(0);
   const area = sesion?.usuario.area.id;
 
@@ -102,6 +114,33 @@ export default function DetalleDerivacion() {
     };
   }, [derivableId, derivableExpedienteId]);
   const puedeDerivar = derivableId !== null && preparado?.id === derivableId && preparado.puede;
+
+  // Respuestas del expediente y si el área puede responder (005, historia 1). Un fallo no oculta
+  // el resto de la pantalla: sin acceso simplemente no hay respuestas ni botón.
+  const expedienteId = derivacion?.expedienteId ?? null;
+  const puedeActuar =
+    derivacion !== null && derivacion.areaDestino.id === area && derivacion.estado === 'RECIBIDA';
+  useEffect(() => {
+    if (!expedienteId) return;
+    let vigente = true;
+    apiRespuestas.listar(expedienteId).then(
+      (r) => vigente && setRespuestas(r),
+      () => undefined,
+    );
+    if (puedeActuar) {
+      apiRespuestas.preparacion(expedienteId).then(
+        (p) =>
+          vigente &&
+          setPuedeResponder(
+            p.puedeResponder ? { expedienteId, tieneCorreo: p.tieneCorreo ?? false } : null,
+          ),
+        () => undefined,
+      );
+    }
+    return () => {
+      vigente = false;
+    };
+  }, [expedienteId, puedeActuar, recargas]);
 
   async function accion(fn: () => Promise<void>) {
     setAviso(null);
@@ -235,6 +274,11 @@ export default function DetalleDerivacion() {
                 Derivar
               </button>
             )}{' '}
+            {puedeResponder?.expedienteId === d.expedienteId && !respondiendo && (
+              <button type="button" disabled={ocupado} onClick={() => setRespondiendo({})}>
+                Responder
+              </button>
+            )}{' '}
             {puedeDevolver && !devolviendo && !derivando && (
               <button
                 type="button"
@@ -264,6 +308,21 @@ export default function DetalleDerivacion() {
           />
         )}
 
+        {d && respondiendo && puedeResponder && (
+          <DialogoResponder
+            expedienteId={d.expedienteId}
+            codigo={d.expedienteCodigo}
+            tieneCorreo={puedeResponder.tieneCorreo}
+            corrigeId={respondiendo.corrigeId}
+            alCerrar={() => setRespondiendo(null)}
+            alResponder={() => {
+              setRespondiendo(null);
+              setExito(`Se registró la respuesta del expediente ${d.expedienteCodigo}.`);
+              setRecargas((n) => n + 1);
+            }}
+          />
+        )}
+
         {d && devolviendo && (
           <DialogoDevolver
             derivacionId={d.id}
@@ -286,6 +345,56 @@ export default function DetalleDerivacion() {
           <p className="aviso" role="note">
             {SIN_ACCESO}
           </p>
+        )}
+
+        {respuestas.length > 0 && (
+          <section aria-label="Respuestas">
+            <h2>Respuestas</h2>
+            <ul className="documentos">
+              {respuestas.map((r) => (
+                <li key={r.id}>
+                  <p>
+                    <strong>{r.area.nombre}</strong> · {r.responsable.nombreUsuario} ·{' '}
+                    {fechaHora.format(new Date(r.registradaEn))}
+                    {r.corrigeId && <span className="etiqueta">Corrección</span>}
+                  </p>
+                  <p className="texto-libre">{r.texto}</p>
+                  {r.documentos.map((doc) => (
+                    <p key={doc.id}>
+                      <span>{doc.nombre}</span>{' '}
+                      <button
+                        type="button"
+                        className="secundario"
+                        aria-label={`Descargar ${doc.nombre}`}
+                        disabled={ocupado}
+                        onClick={() =>
+                          void accion(async () => {
+                            guardarArchivo(
+                              await apiRespuestas.descargarDocumento(r.expedienteId, r.id, doc.id),
+                              doc.nombre,
+                            );
+                          })
+                        }
+                      >
+                        Descargar
+                      </button>
+                    </p>
+                  ))}
+                  <p>Aviso al administrado: {NOMBRES_DE_AVISO[r.aviso.estado]}</p>
+                  {puedeResponder?.expedienteId === r.expedienteId && r.area.id === area && (
+                    <button
+                      type="button"
+                      className="secundario"
+                      disabled={ocupado || respondiendo !== null}
+                      onClick={() => setRespondiendo({ corrigeId: r.id })}
+                    >
+                      Corregir
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         {recorrido && (

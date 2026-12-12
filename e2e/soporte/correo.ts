@@ -22,6 +22,7 @@ interface MensajeMailpit extends ResumenMensaje {
 
 const ASUNTO_CODIGO = /c[oó]digo de verificaci[oó]n/i;
 const ASUNTO_CARGO = /cargo de recepci[oó]n/i;
+const ASUNTO_AVISO = /respuesta a su expediente/i;
 
 async function pedirJson<T>(url: string): Promise<T> {
   const respuesta = await fetch(url);
@@ -85,4 +86,13 @@ export async function leerCargo(correo: string, limiteMs = 30_000): Promise<Corr
 export async function borrarCorreos(): Promise<void> {
   const respuesta = await fetch(`${API}/messages`, { method: 'DELETE' });
   if (!respuesta.ok) throw new Error(`Mailpit respondió ${respuesta.status} al borrar`);
+}
+
+/** Datos del último aviso de respuesta (005) enviado a `correo`. */
+export async function leerAvisoDeRespuesta(
+  correo: string,
+  limiteMs = 30_000,
+): Promise<{ asunto: string; texto: string }> {
+  const mensaje = await esperarMensaje(correo, ASUNTO_AVISO, limiteMs);
+  return { asunto: mensaje.Subject, texto: mensaje.Text };
 }

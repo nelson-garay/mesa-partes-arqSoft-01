@@ -35,7 +35,7 @@ import { SubirAdjuntoUseCase } from './application/subir-adjunto.use-case.js';
 import { ValidarTokenEnvio } from './application/validar-token-envio.js';
 import { VerificarDocumentosUseCase } from './application/verificar-documentos.use-case.js';
 import type { AccesoDocumentos } from './domain/acceso-documentos.port.js';
-import type { DocumentosExternos } from './domain/documentos-externos.port.js';
+import type { FuentesDocumentosExternos } from './domain/documentos-externos.port.js';
 import { CalculadoraFechaPresentacion } from './domain/fecha-presentacion.js';
 import { cargarAvisoDatos } from './infrastructure/archivo-aviso-datos.js';
 import { ArchivoCalendario } from './infrastructure/archivo-calendario.js';
@@ -87,7 +87,7 @@ export interface DependenciasRecepcion {
   /** Regla de FR-026 de la 003 para las descargas de Mesa de Partes. Sin ella, todo se permite. */
   accesoDocumentos?: AccesoDocumentos;
   /** Documentos de otros módulos que se verifican con los de Recepción (FR-033 de 003). */
-  documentosExternos: DocumentosExternos;
+  documentosExternos: FuentesDocumentosExternos;
 }
 
 export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
@@ -306,6 +306,21 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
     expedientes: {
       obtenerResumen: (codigo: string) => expedientes.obtenerResumen(codigo),
       obtenerResumenPorId: (id: string) => expedientes.obtenerResumenPorId(id),
+      /**
+       * Lo que Respuestas (005) necesita para avisar: si hay correo, sin entregarlo, y si el trámite
+       * tiene costo. `null` si no existe.
+       */
+      datosParaRespuesta: async (id: string) => {
+        const c = await expedientes.obtenerCompleto(id);
+        if (!c) return null;
+        return {
+          id: c.id,
+          codigo: c.codigo,
+          correo: c.administrado.correo ?? null,
+          conCosto: c.condiciones?.costo != null && Number(c.condiciones.costo) > 0,
+          sinVoucher: c.sinVoucher,
+        };
+      },
       /** FR-032 de la 003; usa la transacción abierta. */
       marcarRevisadoSiFalta: (id: string, usuarioId: string) =>
         marcarRevisado.siFalta({ id, usuarioId }),

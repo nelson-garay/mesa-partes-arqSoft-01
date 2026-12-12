@@ -54,7 +54,10 @@ abierta** (ADR-011). Por eso debe llamarse **dentro** de una unidad de trabajo; 
 
 | Método | Devuelve | Uso |
 |---|---|---|
-| `adquirir(expedienteId, areaId)` | `Promise<EstadoParaActuar>` = `{ atencionVigente: boolean; pendienteDeRecepcion: boolean; archivado: boolean }` | `respuestas`: decide la competencia y el solo lectura **con el bloqueo ya tomado** (D11) |
+| `adquirir(expedienteId, areaId)` | `Promise<EstadoParaActuar>` = `{ atencionVigente: boolean; pendienteDeRecepcion: boolean; soloConocimiento: boolean; archivado: boolean }` | `respuestas`: decide la competencia y el solo lectura **con el bloqueo ya tomado** (D11). `soloConocimiento` distingue «solo conocimiento» de «sin atención vigente» |
+| `consultar(expedienteId, areaId)` | `Promise<EstadoParaActuar>` (mismo tipo) | Solo lectura: **no** toma el bloqueo y no exige unidad de trabajo; para la preparación (`GET .../preparacion`) |
+
+> En la fase 1 `archivado` vale `false`; T091A lo lee de `archivada_en` tras la migración 012.
 
 ### `crearSeguimientoPublico(pool): SeguimientoPublico`
 
@@ -101,7 +104,8 @@ Se suma `marcarArchivado(expedienteId, usuarioId)` y el filtro de lotes. El adap
 | Método `marcarArchivado(expedienteId, usuarioId)` | Fija `archivado_en` y `archivado_por` **una vez**; si ya está fijado, no hace nada y avisa. Lo invoca Derivación por su puerto |
 | `ExpedienteParaPortalPublico` + `localizarPorCodigo(codigo)` | Devuelve `{ id, codigo, claveHash, recibidoEn, tipoTramite }` o `null`. **Es el único lugar que expone el hash**; lo consume solo el adaptador de `consulta` |
 | `leerDocumentoVerificado(ruta, sha256)` | Ya existe en 003 como `AccesoAArchivos`; `consulta` y `respuestas` lo usan por sus puertos |
-| `DocumentosExternos` → `readonly DocumentosExternos[]` | `crearModuloRecepcion` acepta una **lista** de fuentes (D8); `aplicacion.ts` compone derivación y respuestas |
+| `DocumentosExternos` → fuente **o lista** (`FuentesDocumentosExternos`) | `crearModuloRecepcion` acepta una fuente o una lista (D8; una sola sigue valiendo, `comoListaDeFuentes`); `aplicacion.ts` compone derivación y respuestas |
+| `expedientes.datosParaRespuesta(id)` | Devuelve `{ id, codigo, correo \| null, conCosto, sinVoucher }` o `null`. Lo consume solo el adaptador de `respuestas` (el correo no sale de ese adaptador) |
 | Lista «por derivar» y marcar revisado | Filtran / niegan `archivado_en` |
 | Todo lo demás | **Sin cambio** |
 
@@ -122,6 +126,12 @@ export type { RespuestasPublicas, RespuestaParaAdministrado } from './domain/res
 |---|---|
 | `deExpediente(expedienteId)` | `Promise<RespuestaParaAdministrado[]>` = `{ id, areaNombre, registradaEn, texto, documentos: [{ id, nombre, tipoMime, tamanoBytes }] }`. **Sin** `responsable_*`, `corrige_id` interno ni `envio_id` |
 | `documentoDeExpediente(expedienteId, documentoId)` | `Promise<{ ruta, sha256, nombre, tipoMime } \| null>`. Una sola condición `id = $1 AND expediente_id = $2`: un documento ajeno o inexistente es `null` (D4) |
+
+### Casos de uso internos de Respuestas
+
+Además de registrar, preparar, listar y subir adjuntos, `respuestas` tiene `DescargarDocumentoRespuestaUseCase`
+(`application/descargar-documento-respuesta.use-case.ts`): sirve `GET /respuestas/expedientes/{id}/respuestas/{respuestaId}/documentos/{documentoId}`
+comprobando el acceso del área y leyendo el archivo con verificación de huella (ADR-012). No se exporta desde el `index`.
 
 ### `crearDocumentosRespuesta(pool): DocumentosExternos`
 
@@ -151,11 +161,11 @@ interface ModuloRespuestas { rutas: Router }
 
 | Puerto | Métodos | Implementación |
 |---|---|---|
-| `CompuertaExpediente` | `adquirir(expedienteId, areaId): Promise<EstadoParaActuar>` | Derivación, inyectada |
+| `CompuertaExpediente` | `adquirir(expedienteId, areaId)` y `consultar(expedienteId, areaId)` → `Promise<EstadoParaActuar>` | Derivación, inyectada |
 | `AccesoDeArea` | `accesoDeArea(expedienteId, areaId): Promise<{ datos: boolean; documentos: boolean; voucher: boolean; archivado: boolean }>` | `crearConsultaAcceso(pool)` de Derivación, inyectada (cumple el puerto por estructura; `respuestas` no importa el tipo `ConsultaAcceso`) |
-| `ConsultaExpedientes` | `obtener(id): { id, codigo, tieneCorreo, correo?, conCosto, sinVoucher } \| null` | Adaptador de Recepción |
+| `ConsultaExpedientes` | `obtener(id): { id, codigo, tieneCorreo, conCosto, sinVoucher } \| null` — **solo `tieneCorreo`**, nunca la dirección | Adaptador de Recepción (`datosParaRespuesta`) |
 | `ArchivosRespuesta` | `subirTemporal`, `confirmar`, `descartar`, `leerVerificado` (como `ArchivosDerivacion`) | Adaptador de Recepción |
-| `Notificador` | `programarAviso(mensaje, { envioId })`, `estadoDe(envioId)` | Adaptador de Notificaciones |
+| `Notificador` | `programarAviso(mensaje, { envioId })`, `estadosDe(expedienteId): Map<envioId, estado>` | Adaptador de Notificaciones (el correo del administrado se resuelve solo dentro de este adaptador) |
 | `RegistroHistorial` | `registrar(evento)` | Adaptador de Historial |
 | `RespuestaRepository` | persistencia propia | PostgreSQL |
 

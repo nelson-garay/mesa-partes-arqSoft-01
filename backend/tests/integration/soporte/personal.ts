@@ -251,3 +251,55 @@ export const devolver = (
       .set(CSRF)
       .set('Idempotency-Key', idempotencia),
   ).send({ motivo });
+
+// ----------------------------------------------------------------------------- 005: Respuestas
+
+export const API_RESPUESTAS = '/api/v1/respuestas';
+
+export const prepararRespuesta = (s: SesionDePersonal, expedienteId: string) =>
+  conSesion(s, request(s.app).get(`${API_RESPUESTAS}/expedientes/${expedienteId}/preparacion`));
+
+export const subirAdjuntoRespuesta = (
+  s: SesionDePersonal,
+  contenido: Buffer,
+  nombre = 'resolucion.pdf',
+) =>
+  conSesion(
+    s,
+    request(s.app)
+      .post(`${API_RESPUESTAS}/adjuntos`)
+      .set(CSRF)
+      .attach('archivo', contenido, nombre),
+  );
+
+export function responder(
+  s: SesionDePersonal,
+  expedienteId: string,
+  cuerpo: { texto?: string; adjuntos?: string[]; corrigeId?: string | null } = {},
+  idempotencia: string | null = randomUUID(),
+) {
+  const peticion = conSesion(
+    s,
+    request(s.app).post(`${API_RESPUESTAS}/expedientes/${expedienteId}/respuestas`).set(CSRF),
+  );
+  if (idempotencia) peticion.set('Idempotency-Key', idempotencia);
+  return peticion.send({ texto: 'Se atendió su solicitud.', ...cuerpo });
+}
+
+export const listarRespuestas = (s: SesionDePersonal, expedienteId: string) =>
+  conSesion(s, request(s.app).get(`${API_RESPUESTAS}/expedientes/${expedienteId}/respuestas`));
+
+export const descargarDocumentoRespuesta = (
+  s: SesionDePersonal,
+  expedienteId: string,
+  respuestaId: string,
+  documentoId: string,
+) =>
+  comoBuffer(
+    conSesion(
+      s,
+      request(s.app).get(
+        `${API_RESPUESTAS}/expedientes/${expedienteId}/respuestas/${respuestaId}/documentos/${documentoId}`,
+      ),
+    ),
+  );

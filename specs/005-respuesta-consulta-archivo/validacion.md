@@ -49,3 +49,27 @@ Notas:
   por lo que no es idéntico a la línea base de 003.
 - En una corrida anterior `reintentos-pgboss` falló una vez por inestabilidad de tiempos y pasó en las
   dos corridas siguientes (esperas medidas: 1,51 / 3,53 / 7,10 / 12,20 s y 1,50 / 2,54 / 8,70 / 10,67 s).
+
+## Verificación de la fase 1 (T037)
+
+### Ejecutado en la máquina de desarrollo (2026-12-11)
+
+| Comprobación | Resultado |
+|--------------|-----------|
+| Backend: `npm run test:unit` | 56 suites, **728 pruebas** en verde |
+| Backend: `typecheck`, `lint`, `prettier --check`, `depcruise` | sin errores ni violaciones (296 módulos, 1216 dependencias) |
+| Frontend: `npm test` | 15 suites, **164 pruebas** en verde (+9 sobre las 155 de la línea base) |
+| Frontend: `typecheck`, `lint` | sin errores |
+| E2E (`e2e/`): `tsc --noEmit` | sin errores (solo compilación; no se ejecutó) |
+
+### Resultados manuales de la fase 1 (con Docker)
+
+| Comprobación | Comando | Resultado |
+|--------------|---------|-----------|
+| Integración de respuestas y `verificar-documentos-fuentes` (T015, T016, T017) | incluidas en la regresión completa; sin corrida aparte registrada | incluidas en la regresión |
+| Contrato de respuestas (T018) | incluido en la regresión completa | incluido en la regresión |
+| Regresión de integración 001–003 y 005 | `cd backend && npm run test:integration` (stack de compose detenido) | **45 suites, 386 pruebas, 386 pasan, 0 fallan** |
+| Contrato completo | `cd backend && npm run test:contract` | **10 suites, 81 pruebas, 81 pasan, 0 fallan** |
+| E2E (T019 y regresión) | `cd e2e && npm test` (base limpia) | **45 pruebas, 45 pasan** (una más que en la fase 0, por la prueba de la fase 1) |
+
+Nota: `archivado` sigue fijo en `false` en la compuerta hasta la migración 012; lo reemplaza T091A (fase 3).

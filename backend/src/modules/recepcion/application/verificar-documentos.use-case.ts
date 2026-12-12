@@ -8,7 +8,10 @@
 import { DocumentoAlteradoError } from '../../../shared/errores.js';
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
 import type { AlmacenDocumentos } from '../domain/almacen-documentos.port.js';
-import type { DocumentosExternos } from '../domain/documentos-externos.port.js';
+import {
+  comoListaDeFuentes,
+  type FuentesDocumentosExternos,
+} from '../domain/documentos-externos.port.js';
 import type { RepositorioExpedientes } from '../domain/expediente.repository.js';
 import type { RegistroHistorial } from '../domain/registro-historial.port.js';
 
@@ -23,7 +26,7 @@ export class VerificarDocumentosUseCase {
   constructor(
     private readonly deps: {
       expedientes: Pick<RepositorioExpedientes, 'todosLosDocumentos'>;
-      documentosExternos: DocumentosExternos;
+      documentosExternos: FuentesDocumentosExternos;
       almacen: Pick<AlmacenDocumentos, 'leerVerificado' | 'recorrerDocumentos'>;
       historial: RegistroHistorial;
       uow: UnidadDeTrabajo;
@@ -31,10 +34,13 @@ export class VerificarDocumentosUseCase {
   ) {}
 
   async ejecutar(): Promise<ResultadoVerificacion> {
-    const documentos = [
+    const documentos: Array<{ ruta: string; sha256: Buffer }> = [
       ...(await this.deps.expedientes.todosLosDocumentos()),
-      ...(await this.deps.documentosExternos.todosLosDocumentos()),
     ];
+    // Cada fuente externa (derivación, respuestas) aporta sus documentos: no son huérfanos.
+    for (const fuente of comoListaDeFuentes(this.deps.documentosExternos)) {
+      documentos.push(...(await fuente.todosLosDocumentos()));
+    }
     const alterados: string[] = [];
     const faltantes: string[] = [];
     for (const d of documentos) {

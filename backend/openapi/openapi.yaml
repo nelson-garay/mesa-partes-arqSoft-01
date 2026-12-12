@@ -23,6 +23,7 @@ tags:
   - name: Portal público
   - name: Recepción
   - name: Derivación
+  - name: Respuestas
 
 paths:
   /sesion:
@@ -1410,6 +1411,161 @@ paths:
           description: DOCUMENTO_ALTERADO
           content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
 
+  # ------------------------------------------------------------ Respuestas (historia 1)
+  /respuestas/expedientes/{expedienteId}/preparacion:
+    get:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: ¿Puede el usuario responder este expediente? (FR-001, FR-005)
+      description: |
+        Indica si puede responder y, si no, el motivo. No registra un evento: no muestra datos del
+        administrado.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Preparación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparacionRespuesta' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /respuestas/adjuntos:
+    post:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: Subir un documento de respuesta, todavía sin confirmar (FR-003)
+      description: |
+        Mismas reglas y límites que `/derivacion/adjuntos` (validación del contenido real, SHA-256,
+        `temporal/`). El adjunto es del usuario que lo sube y vence según `ADJUNTO_TEMPORAL_HORAS`.
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              properties:
+                archivo: { type: string, format: binary }
+      responses:
+        '201':
+          description: Adjunto temporal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdjuntoTemporal' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '413': { $ref: '#/components/responses/ArchivoMuyGrande' }
+        '422': { $ref: '#/components/responses/ArchivoRechazado' }
+
+  /respuestas/expedientes/{expedienteId}/respuestas:
+    post:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: Registrar una respuesta (FR-001 a FR-007)
+      description: |
+        Una sola transacción (research D11): la respuesta, sus documentos, los eventos
+        `RESPUESTA_REGISTRADA` y `DOCUMENTO_RESPUESTA_INCORPORADO` y, si el expediente tiene correo,
+        el aviso encolado. Un fallo del correo no afecta el registro (RC05). No cambia las
+        derivaciones (FR-005). Para corregir una respuesta, `corrigeId` apunta a la anterior, que no
+        se modifica.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NuevaRespuesta' }
+      responses:
+        '201':
+          description: Respuesta registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RespuestaDelArea' }
+        '200':
+          description: Reintento con la misma `Idempotency-Key`; devuelve la respuesta ya registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RespuestaDelArea' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403':
+          description: |
+            El área no tiene una derivación de atención vigente, solo de conocimiento, o es Mesa de
+            Partes sin atención (escenario 4). Registra `ACCESO_DENEGADO`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: |
+            `EXPEDIENTE_ARCHIVADO` (escenario 9), `OPERACION_EN_CURSO` o la corrección de una
+            respuesta de otro expediente (`CORRECCION_INVALIDA`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '422':
+          description: Sin texto, o un documento que no pasó la validación de 002 (escenarios 5 y 6)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+    get:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: Respuestas del expediente, para el personal con acceso (FR-006, FR-028)
+      description: |
+        Las respuestas de todas las áreas, con el estado del envío de su aviso (FR-006). Quien puede
+        verlas es quien tiene acceso a los datos del expediente (`ConsultaAcceso`, ADR-015); no se
+        amplía. Registra el acceso a los datos del administrado solo si incluye el correo (no lo
+        incluye).
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Respuestas, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RespuestaDelArea' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /respuestas/expedientes/{expedienteId}/respuestas/{respuestaId}/documentos/{documentoId}:
+    get:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: Descargar un documento de respuesta, como personal
+      description: |
+        Comprueba la huella antes de entregarlo (ADR-012); registra `DOCUMENTO_DESCARGADO`. Solo
+        para quien tiene acceso a los documentos del expediente (ADR-015).
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { name: respuestaId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: documentoId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: El documento tal como se guardó
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: Documento alterado o faltante (`DOCUMENTO_ALTERADO`); se avisa a TI
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
 components:
   securitySchemes:
     cookieSesion:
@@ -2120,3 +2276,68 @@ components:
         administrado: { $ref: '#/components/schemas/DatosAdministrado' }
         documentos: { type: array, items: { $ref: '#/components/schemas/DocumentoRecibido' } }
         derivacionesVigentes: { type: array, items: { $ref: '#/components/schemas/Derivacion' } }
+
+    # ---- Respuestas
+    PreparacionRespuesta:
+      type: object
+      required: [puedeResponder]
+      properties:
+        puedeResponder: { type: boolean }
+        motivoNoPuede:
+          type: string
+          enum: [SIN_ATENCION_VIGENTE, SOLO_CONOCIMIENTO, EXPEDIENTE_ARCHIVADO, ROL_SIN_PERMISO]
+        tieneCorreo:
+          type: boolean
+          description: Si habrá aviso al administrado; no incluye el correo
+
+    NuevaRespuesta:
+      type: object
+      required: [texto]
+      additionalProperties: false
+      properties:
+        texto: { type: string, minLength: 1, maxLength: 5000 }
+        adjuntos:
+          type: array
+          maxItems: 10
+          description: Ids de adjuntos temporales propios (`/respuestas/adjuntos`)
+          items: { type: string, format: uuid }
+        corrigeId:
+          type: [string, 'null']
+          format: uuid
+          description: Respuesta anterior que esta corrige; no se modifica (FR-004)
+
+    DocumentoDeRespuesta:
+      type: object
+      required: [id, nombre, tipoMime, tamanoBytes]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        tipoMime: { type: string, enum: [application/pdf, application/zip] }
+        tamanoBytes: { type: integer }
+
+    EnvioDeAviso:
+      type: object
+      description: Estado del aviso por correo, visible para el área (FR-006)
+      required: [estado]
+      properties:
+        estado: { type: string, enum: [PENDIENTE, ENVIADO, FALLIDO, SIN_CORREO] }
+        intentos: { type: integer }
+        enviadoEn: { type: [string, 'null'], format: date-time }
+
+    RespuestaDelArea:
+      type: object
+      required: [id, expedienteId, area, responsable, registradaEn, texto, documentos, aviso]
+      properties:
+        id: { type: string, format: uuid }
+        expedienteId: { type: string, format: uuid }
+        corrigeId: { type: [string, 'null'], format: uuid }
+        area: { type: string }
+        responsable:
+          type: string
+          description: Nombre del usuario; **solo para el personal**, nunca para el administrado
+        registradaEn: { type: string, format: date-time }
+        texto: { type: string }
+        documentos:
+          type: array
+          items: { $ref: '#/components/schemas/DocumentoDeRespuesta' }
+        aviso: { $ref: '#/components/schemas/EnvioDeAviso' }

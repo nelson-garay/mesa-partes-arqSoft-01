@@ -11,6 +11,7 @@ import type { PgBoss } from 'pg-boss';
 import type { Logger } from 'pino';
 import { crearModuloAdministracion } from './modules/administracion/index.js';
 import {
+  crearCompuertaExpediente,
   crearConsultaAcceso,
   crearConsultaDocumentos,
   crearModuloDerivacion,
@@ -19,7 +20,7 @@ import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/
 import { crearModuloConsulta } from './modules/consulta/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
 import { crearModuloRecepcion } from './modules/recepcion/index.js';
-import { crearModuloRespuestas } from './modules/respuestas/index.js';
+import { crearDocumentosRespuesta, crearModuloRespuestas } from './modules/respuestas/index.js';
 import type { AlmacenCache } from './shared/cache.js';
 import type { Config } from './shared/config.js';
 import { UnidadDeTrabajoPg } from './shared/db/unidad-de-trabajo.js';
@@ -143,7 +144,8 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     // 003 (FR-026): la misma consulta de acceso decide las descargas de Mesa de Partes.
     accesoDocumentos: acceso,
     // 003 (FR-033): la verificación semanal también comprueba los documentos de derivación.
-    documentosExternos: crearConsultaDocumentos(pool),
+    // 005 (FR-027): y los de respuesta, para que no se informen como huérfanos.
+    documentosExternos: [crearConsultaDocumentos(pool), crearDocumentosRespuesta(pool)],
   });
   const derivacion = crearModuloDerivacion({
     pool,
@@ -162,8 +164,17 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     pool,
     uow,
     historial,
+    recepcion,
+    notificaciones,
+    usuarios: administracion.usuarios,
+    // ADR-015: Derivación es dueña del bloqueo y de la regla de acceso; Respuestas solo los
+    // recibe por sus propios puertos.
+    compuerta: crearCompuertaExpediente(pool),
+    acceso,
     politica: config.respuestas,
     requerirRol,
+    subida: recepcion.subidaPersonal,
+    reloj,
   });
   const consulta = crearModuloConsulta({ pool, historial, limites: config.consulta });
 

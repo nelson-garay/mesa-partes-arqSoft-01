@@ -70,43 +70,43 @@ las suites de 001 a 003 siguen en verde; el backend arranca sin rutas nuevas.
 
 ### Pruebas (primero; deben fallar)
 
-- [ ] T013 [P] [US1] Prueba unitaria de `PoliticaRespuesta` (competencia: rol Usuario de área o Dirección General, atención vigente `RECIBIDA`, no archivado; niega conocimiento, sin derivación, Mesa de Partes; texto obligatorio) en `BT/unit/respuestas/politica-respuesta.test.ts` (H1-E4, E5, E9; FR-001)
-- [ ] T014 [P] [US1] Prueba unitaria de `RegistrarRespuestaUseCase` con dobles de los puertos: orden compuerta → política → documentos → guardar → evento → aviso; sin correo no encola aviso; fallo del evento revierte y descarta los archivos; reintento con la misma clave devuelve la original; corrección valida el mismo expediente, en `BT/unit/respuestas/registrar-respuesta.use-case.test.ts` (H1-E1, E3, E7; D11)
-- [ ] T015 [P] [US1] Prueba de integración de `RespuestaRepository` y `CompuertaExpediente` con PostgreSQL real: inmutabilidad, idempotencia por `(responsable_id, clave_idempotencia)`, `corrige_id` ajeno rechazado por disparador, la compuerta toma el mismo bloqueo `derivacion:<id>` que 003; registrar una respuesta **no cambia el estado de ninguna derivación** y el área puede seguir derivando, devolviendo o archivando (H1-E8, FR-005), en `BT/integration/respuestas/respuesta.repository.test.ts` (FR-004, FR-005; D11)
-- [ ] T016 [P] [US1] Prueba de integración del aviso: la respuesta con correo encola `AVISO_RESPUESTA` en la misma transacción, el texto no contiene la respuesta, los documentos ni la clave, un fallo del correo no revierte la respuesta y el estado del envío se ve en el detalle, en `BT/integration/respuestas/aviso-respuesta.test.ts` (H1-E2, E3; FR-006; SC-004)
-- [ ] T017 [P] [US1] Prueba de integración de la verificación de documentos con varias fuentes: un documento de respuesta no se informa como huérfano y uno alterado se informa, en `BT/integration/recepcion/verificar-documentos-fuentes.test.ts` (FR-027; D8)
-- [ ] T018 [P] [US1] Prueba de contrato de `POST/GET /respuestas/*` y `GET /respuestas/expedientes/{id}/preparacion` contra `specs/005-respuesta-consulta-archivo/contracts/openapi.yaml`, incluidas las denegaciones 403 que registran `ACCESO_DENEGADO`, en `BT/contract/respuestas.contract.test.ts`
-- [ ] T019 [P] [US1] Prueba E2E «responder» (respuesta con PDF, aviso en Mailpit, otra área rechazada) en `e2e/respuesta.spec.ts`
+- [X] T013 [P] [US1] Prueba unitaria de `PoliticaRespuesta` (competencia: rol Usuario de área o Dirección General, atención vigente `RECIBIDA`, no archivado; niega conocimiento, sin derivación, Mesa de Partes; texto obligatorio) en `BT/unit/respuestas/politica-respuesta.test.ts` (H1-E4, E5, E9; FR-001)
+- [X] T014 [P] [US1] Prueba unitaria de `RegistrarRespuestaUseCase` con dobles de los puertos: orden compuerta → política → documentos → guardar → evento → aviso; sin correo no encola aviso; fallo del evento revierte y descarta los archivos; reintento con la misma clave devuelve la original; corrección valida el mismo expediente, en `BT/unit/respuestas/registrar-respuesta.use-case.test.ts` (H1-E1, E3, E7; D11)
+- [X] T015 [P] [US1] Prueba de integración de `RespuestaRepository` y `CompuertaExpediente` con PostgreSQL real: inmutabilidad, idempotencia por `(responsable_id, clave_idempotencia)`, `corrige_id` ajeno rechazado por disparador, la compuerta toma el mismo bloqueo `derivacion:<id>` que 003; registrar una respuesta **no cambia el estado de ninguna derivación** y el área puede seguir derivando, devolviendo o archivando (H1-E8, FR-005), en `BT/integration/respuestas/respuesta.repository.test.ts` (FR-004, FR-005; D11)
+- [X] T016 [P] [US1] Prueba de integración del aviso: la respuesta con correo encola `AVISO_RESPUESTA` en la misma transacción, el texto no contiene la respuesta, los documentos ni la clave, un fallo del correo no revierte la respuesta y el estado del envío se ve en el detalle, en `BT/integration/respuestas/aviso-respuesta.test.ts` (H1-E2, E3; FR-006; SC-004)
+- [X] T017 [P] [US1] Prueba de integración de la verificación de documentos con varias fuentes: un documento de respuesta no se informa como huérfano y uno alterado se informa, en `BT/integration/recepcion/verificar-documentos-fuentes.test.ts` (FR-027; D8)
+- [X] T018 [P] [US1] Prueba de contrato de `POST/GET /respuestas/*` y `GET /respuestas/expedientes/{id}/preparacion` contra `specs/005-respuesta-consulta-archivo/contracts/openapi.yaml`, incluidas las denegaciones 403 que registran `ACCESO_DENEGADO`, en `BT/contract/respuestas.contract.test.ts`
+- [X] T019 [P] [US1] Prueba E2E «responder» (respuesta con PDF, aviso en Mailpit, otra área rechazada) en `e2e/respuesta.spec.ts`
 
 ### Dominio y aplicación
 
-- [ ] T020 [P] [US1] Entidades `Respuesta` y `DocumentoRespuesta` y `PoliticaRespuesta` en `B/respuestas/domain/respuesta.ts`, `B/respuestas/domain/documento-respuesta.ts`, `B/respuestas/domain/politica-respuesta.ts` (citas: `data-model.md › respuesta.texto`, `respuesta.corrige_id`)
-- [ ] T021 [P] [US1] Puertos del consumidor en `B/respuestas/domain/`: `compuerta-expediente.port.ts`, `consulta-expedientes.port.ts`, `archivos-respuesta.port.ts`, `acceso-de-area.port.ts` (`AccesoDeArea`: regla de acceso del personal y `voucher`, propia de Respuestas, ADR-015), `notificador.port.ts`, `registro-historial.port.ts`, `respuesta.repository.ts` (contracts/api-publica-modulos.md)
-- [ ] T022 [US1] `RegistrarRespuestaUseCase` en `B/respuestas/application/registrar-respuesta.use-case.ts` (D11, D12; un solo caso de uso en la unidad de trabajo, ADR-011)
-- [ ] T023 [P] [US1] `SubirDocumentoRespuestaUseCase` en `B/respuestas/application/subir-documento-respuesta.use-case.ts` (igual que 003 `subir-documento-derivacion`)
-- [ ] T024 [P] [US1] `ListarRespuestasUseCase` y `PrepararRespuestaUseCase` en `B/respuestas/application/listar-respuestas.use-case.ts` y `B/respuestas/application/preparar-respuesta.use-case.ts` (FR-006, FR-028; acceso por el puerto `AccesoDeArea`)
+- [X] T020 [P] [US1] Entidades `Respuesta` y `DocumentoRespuesta` y `PoliticaRespuesta` en `B/respuestas/domain/respuesta.ts`, `B/respuestas/domain/documento-respuesta.ts`, `B/respuestas/domain/politica-respuesta.ts` (citas: `data-model.md › respuesta.texto`, `respuesta.corrige_id`)
+- [X] T021 [P] [US1] Puertos del consumidor en `B/respuestas/domain/`: `compuerta-expediente.port.ts`, `consulta-expedientes.port.ts`, `archivos-respuesta.port.ts`, `acceso-de-area.port.ts` (`AccesoDeArea`: regla de acceso del personal y `voucher`, propia de Respuestas, ADR-015), `notificador.port.ts`, `registro-historial.port.ts`, `respuesta.repository.ts` (contracts/api-publica-modulos.md)
+- [X] T022 [US1] `RegistrarRespuestaUseCase` en `B/respuestas/application/registrar-respuesta.use-case.ts` (D11, D12; un solo caso de uso en la unidad de trabajo, ADR-011)
+- [X] T023 [P] [US1] `SubirDocumentoRespuestaUseCase` en `B/respuestas/application/subir-documento-respuesta.use-case.ts` (igual que 003 `subir-documento-derivacion`)
+- [X] T024 [P] [US1] `ListarRespuestasUseCase` y `PrepararRespuestaUseCase` en `B/respuestas/application/listar-respuestas.use-case.ts` y `B/respuestas/application/preparar-respuesta.use-case.ts` (FR-006, FR-028; acceso por el puerto `AccesoDeArea`)
 
 ### Infraestructura y presentación
 
-- [ ] T025 [US1] `PostgresRespuestaRepository` en `B/respuestas/infrastructure/postgres-respuesta.repository.ts`
-- [ ] T026 [P] [US1] `crearCompuertaExpediente(pool)` en `B/derivacion/infrastructure/postgres-compuerta-expediente.ts` con su puerto `B/derivacion/domain/compuerta-expediente.ts`; exportarla en `B/derivacion/index.ts` (mismo bloqueo `derivacion:<id>`; falla fuera de una unidad de trabajo)
-- [ ] T027 [P] [US1] Adaptadores sobre Recepción, Notificaciones e Historial en `B/respuestas/infrastructure/recepcion-expedientes.adapter.ts`, `recepcion-archivos.adapter.ts`, `notificaciones.adapter.ts` y `historial.adapter.ts`
-- [ ] T028 [P] [US1] Plantilla `AVISO_RESPUESTA` (asunto, texto y HTML sin contenido de la respuesta ni clave; enlace `RESPUESTA_AVISO_URL`) en `B/respuestas/infrastructure/plantilla-aviso-respuesta.ts` y aceptarla en `B/notificaciones/` (lista de plantillas)
-- [ ] T029 [P] [US1] `crearDocumentosRespuesta(pool)` en `B/respuestas/infrastructure/postgres-documentos-respuesta.ts` y exportarla en `B/respuestas/index.ts`
-- [ ] T030 [US1] Ampliar `crearModuloRecepcion` para aceptar una **lista** de `DocumentosExternos` en `B/recepcion/recepcion.module.ts`, `B/recepcion/domain/documentos-externos.port.ts` y `B/recepcion/application/verificar-documentos.use-case.ts` (D8); mantener el comportamiento de 003
-- [ ] T031 [US1] Rutas, controlador y esquemas `zod` en `B/respuestas/presentation/respuestas.routes.ts`, `respuestas.controller.ts`, `respuestas.schema.ts`; `requerirRol` Usuario de área y Dirección General; `Idempotency-Key` obligatorio; denegaciones registran `ACCESO_DENEGADO` con `detalle.motivo`
-- [ ] T032 [US1] Componer en `backend/src/aplicacion.ts`: inyectar en Respuestas la compuerta (`crearCompuertaExpediente(pool)`) y `AccesoDeArea` (`crearConsultaAcceso(pool)`, que lo cumple por estructura), y pasar `[consultaDocumentosDerivacion, documentosRespuesta]` a Recepción; montar `respuestas.rutas` tras la autenticación
-- [ ] T033 [US1] Fusionar las rutas y esquemas de «Respuestas» en `backend/openapi/openapi.yaml`
+- [X] T025 [US1] `PostgresRespuestaRepository` en `B/respuestas/infrastructure/postgres-respuesta.repository.ts`
+- [X] T026 [P] [US1] `crearCompuertaExpediente(pool)` en `B/derivacion/infrastructure/postgres-compuerta-expediente.ts` con su puerto `B/derivacion/domain/compuerta-expediente.ts`; exportarla en `B/derivacion/index.ts` (mismo bloqueo `derivacion:<id>`; falla fuera de una unidad de trabajo)
+- [X] T027 [P] [US1] Adaptadores sobre Recepción, Notificaciones e Historial en `B/respuestas/infrastructure/recepcion-expedientes.adapter.ts`, `recepcion-archivos.adapter.ts`, `notificaciones.adapter.ts` y `historial.adapter.ts`
+- [X] T028 [P] [US1] Plantilla `AVISO_RESPUESTA` (asunto, texto y HTML sin contenido de la respuesta ni clave; enlace `RESPUESTA_AVISO_URL`) en `B/respuestas/infrastructure/plantilla-aviso-respuesta.ts` y aceptarla en `B/notificaciones/` (lista de plantillas)
+- [X] T029 [P] [US1] `crearDocumentosRespuesta(pool)` en `B/respuestas/infrastructure/postgres-documentos-respuesta.ts` y exportarla en `B/respuestas/index.ts`
+- [X] T030 [US1] Ampliar `crearModuloRecepcion` para aceptar una **lista** de `DocumentosExternos` en `B/recepcion/recepcion.module.ts`, `B/recepcion/domain/documentos-externos.port.ts` y `B/recepcion/application/verificar-documentos.use-case.ts` (D8); mantener el comportamiento de 003
+- [X] T031 [US1] Rutas, controlador y esquemas `zod` en `B/respuestas/presentation/respuestas.routes.ts`, `respuestas.controller.ts`, `respuestas.schema.ts`; `requerirRol` Usuario de área y Dirección General; `Idempotency-Key` obligatorio; denegaciones registran `ACCESO_DENEGADO` con `detalle.motivo`
+- [X] T032 [US1] Componer en `backend/src/aplicacion.ts`: inyectar en Respuestas la compuerta (`crearCompuertaExpediente(pool)`) y `AccesoDeArea` (`crearConsultaAcceso(pool)`, que lo cumple por estructura), y pasar `[consultaDocumentosDerivacion, documentosRespuesta]` a Recepción; montar `respuestas.rutas` tras la autenticación
+- [X] T033 [US1] Fusionar las rutas y esquemas de «Respuestas» en `backend/openapi/openapi.yaml`
 
 ### Frontend
 
-- [ ] T034 [P] [US1] Cliente de API en `frontend/src/api/respuestas.ts`
-- [ ] T035 [US1] Diálogo «Responder» (texto, adjuntos, corrección de una respuesta anterior, aviso de si hay correo) en `frontend/src/componentes/DialogoResponder.tsx` y su prueba de componente en `frontend/src/componentes/DialogoResponder.test.tsx`
-- [ ] T036 [US1] Mostrar las respuestas del expediente (con el estado del aviso) y la acción «Responder» solo si `puedeResponder` en la página de detalle de `frontend/src/paginas/derivacion/` (etiquetas en `frontend/src/etiquetas-derivacion.ts`)
+- [X] T034 [P] [US1] Cliente de API en `frontend/src/api/respuestas.ts`
+- [X] T035 [US1] Diálogo «Responder» (texto, adjuntos, corrección de una respuesta anterior, aviso de si hay correo) en `frontend/src/componentes/DialogoResponder.tsx` y su prueba de componente en `frontend/src/componentes/DialogoResponder.test.tsx`
+- [X] T036 [US1] Mostrar las respuestas del expediente (con el estado del aviso) y la acción «Responder» solo si `puedeResponder` en la página de detalle de `frontend/src/paginas/derivacion/` (etiquetas en `frontend/src/etiquetas-derivacion.ts`)
 
 ### Cierre de la fase 1
 
-- [ ] T037 [MANUAL] Verificar QS «Fase 1»: unitarias en local; integración, contrato y E2E con Docker o en CI; anotar lo no ejecutado. Regresión rápida: suites de 002 y 003 que tocan `verificar-documentos` y notificaciones
+- [X] T037 [MANUAL] Verificar QS «Fase 1»: unitarias en local; integración, contrato y E2E con Docker o en CI; anotar lo no ejecutado. Regresión rápida: suites de 002 y 003 que tocan `verificar-documentos` y notificaciones
 
 **Punto de control**: se puede responder y el administrado recibe el aviso. **MVP de la funcionalidad.**
 
@@ -209,6 +209,7 @@ de 003**.
 - [ ] T089 [US4] Recepción: método `marcarArchivado`, filtro de la lista «por derivar» y negación de marcar revisado en `B/recepcion/` y su `index.ts`; ampliar el puerto `ConsultaExpedientes` de Derivación y su adaptador `B/derivacion/infrastructure/recepcion-expedientes.adapter.ts`
 - [ ] T090 [US4] `ArchivarExpedienteUseCase` y `PrepararArchivoUseCase` en `B/derivacion/application/archivar-expediente.use-case.ts` y `preparar-archivo.use-case.ts` (bloqueo por expediente, política, acto, marcas, evento `EXPEDIENTE_ARCHIVADO`, `ACCESO_DENEGADO` si se niega)
 - [ ] T091 [US4] Comprobar `archivado` dentro del bloqueo en derivar, confirmar y devolver (`B/derivacion/application/derivar-expediente.use-case.ts`, `confirmar-recepcion.use-case.ts`, `devolver-derivacion.use-case.ts`) y en `RegistrarRespuestaUseCase` (`B/respuestas/application/registrar-respuesta.use-case.ts`), respondiendo `409 EXPEDIENTE_ARCHIVADO` (RN-04)
+- [ ] T091A [US4] Reemplazar el valor fijo `archivado = false` de `crearCompuertaExpediente` por el real (`B/derivacion/infrastructure/postgres-compuerta-expediente.ts`, `B/derivacion/domain/compuerta-expediente.ts`): leer `archivada_en` de las derivaciones del expediente **dentro del bloqueo**, tras la migración 012 (T085). **Prueba de integración primero** (`B/tests/integration/derivacion/compuerta-expediente-archivado.test.ts`): con el expediente archivado `adquirir` y `consultar` devuelven `archivado = true`; sin archivar, `false`; y `RegistrarRespuestaUseCase` responde 409 `EXPEDIENTE_ARCHIVADO` de extremo a extremo (un área sin competencia sigue recibiendo 403). Retirar la nota «fijo en `false`» de `validacion.md`.
 - [ ] T092 [P] [US4] `ConsultarArchivadosUseCase` en `B/derivacion/application/consultar-archivados.use-case.ts`
 - [ ] T093 [US4] Rutas y esquemas en `B/derivacion/presentation/derivacion.routes.ts`, `derivacion.controller.ts` y `derivacion.schema.ts` (Operador de Mesa de Partes, Usuario de área y Dirección General; `Idempotency-Key`); agregar `archivo` y `acciones` al detalle del expediente
 - [ ] T094 [US4] Componer en `backend/src/aplicacion.ts`: inyectar `RespuestasDelArea` en Derivación. En `backend/openapi/openapi.yaml` fusionar **solo** las rutas y esquemas nuevos de «Archivo»; **no repetir** las rutas de 003 que ya existen (el bloque de cambios del contrato solo documenta lo ajustado): agregar a mano el campo `archivo` al esquema del detalle del expediente y la respuesta `ExpedienteArchivado` (409) a derivar, recepción y devolución, y comprobar con las pruebas de contrato de 003 (T099)
@@ -319,7 +320,7 @@ frontend → verificación. Las tareas `[P]` de pruebas de una misma fase no com
 
 ## Resumen
 
-- **Total**: 131 tareas.
-- **Por fase**: 0 base, 12; 1 respuesta (US1), 25; 2 consulta (US3), 35; 3 archivo (US4), 29; 4 cierre, 16
+- **Total**: 132 tareas.
+- **Por fase**: 0 base, 12; 1 respuesta (US1), 25; 2 consulta (US3), 35; 3 archivo (US4), 30; 4 cierre, 16
   (1 opcional: T117); 5 conformidad (US2), 14.
 - **Manuales**: T001, T012, T037, T072, T099, T100, T101, T106 a T109, T115 y T131.
