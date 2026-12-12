@@ -1,6 +1,6 @@
 # ADR-018 · Los estados del reporte se obtienen con hechos leídos por `reportes`, sin importar otros módulos
 
-**Estado**: **Propuesta** (2026-12-12; espera aprobación) · **Funcionalidad**: 007 · **Atributos**: DA04
+**Estado**: **Aceptada** (2026-12-12) · **aprobada con dos condiciones** · **Funcionalidad**: 007 · **Atributos**: DA04
 Seguridad; DA01 Trazabilidad e integridad; DA05 Mantenibilidad · **Relacionada con**: ADR-002, ADR-015
 
 ## Contexto
@@ -59,7 +59,36 @@ del ciudadano **no se contradigan**, (3) no abrir una puerta a datos personales.
   alternativa D o E.
 - **Documentación**: agregar al C4 nivel 3 el componente Reportes (hoja) y la excepción.
 
-## Pendiente
+## Excepción a la regla 3 del C4 nivel 3 y su riesgo (condición 1 de la aprobación)
 
-Aprobación del responsable. Si prefiere cero duplicación de la precedencia, la alternativa E; si prefiere
-la lectura en la composición, la alternativa A.
+**Excepción.** La regla 3 del C4 nivel 3 dice que cada módulo es dueño de su esquema y que **nadie lee tablas
+ajenas**; ADR-015 la usó para descartar que Recepción leyera las tablas de Derivación. Este ADR **la
+incumple a propósito** en un solo caso: `reportes` lee, solo con SELECT, `recepcion.expediente`,
+`derivacion.derivacion`, `derivacion.archivo_expediente` y `respuestas.respuesta` (ocho columnas,
+[data-model.md](../data-model.md), sección 1).
+
+**Riesgo declarado.** **dependency-cruiser no detecta este acoplamiento**: analiza imports de TypeScript, no
+el texto de las consultas SQL. Nada automático del repositorio avisa si (a) `reportes` empieza a leer otra
+tabla o columna, (b) otro módulo renombra o quita una columna que `reportes` lee, o (c) cambia el significado
+de un hecho (por ejemplo, si «tener derivación» deja de bastar para ser En trámite en la consulta pública).
+El runtime lo mostraría tarde: un reporte roto o, peor, **un conteo distinto del que ve el ciudadano**.
+
+**Mitigaciones obligatorias** (tareas de la fase 1):
+
+1. **Matriz unitaria de las 8 combinaciones contra `calcularEstado`** (condición 2): obligatoria.
+2. **Prueba de integración contra `POST /publico/seguimiento`** con expedientes reales en los cuatro
+   estados (condición 2): obligatoria.
+3. **Prueba de esquema** (integración): la consulta de `reportes` se ejecuta contra la base migrada; si una
+   columna leída desaparece, falla.
+4. **Prueba de lista cerrada** (unitaria) [PROPUESTA]: el texto SQL de `postgres-lectura-de-conteos.ts` solo
+   nombra las cuatro tablas permitidas y no contiene `INSERT`, `UPDATE`, `DELETE` ni `TRUNCATE`. Es una
+   comprobación de texto, no un análisis: reduce el riesgo, no lo elimina.
+5. Cualquier funcionalidad futura que cambie los hechos de estado (por ejemplo la 004, «Observado») **debe**
+   actualizar la lectura, la precedencia y las matrices en la misma entrega: se anota en la lista de
+   verificación de esa spec.
+
+## Condiciones de la aprobación (2026-12-12)
+
+1. Este ADR declara la excepción y el riesgo (sección anterior).
+2. La matriz unitaria de las 8 combinaciones contra `calcularEstado` y la prueba de integración contra
+   `POST /publico/seguimiento` son **obligatorias**: no se recortan aunque se recorte el PDF.

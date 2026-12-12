@@ -1,6 +1,6 @@
 # ADR-020 · Conteos por periodo con rango sobre `recibido_en`; el índice solo si la medición lo exige
 
-**Estado**: **Propuesta** (2026-12-12; espera aprobación) · **Funcionalidad**: 007 · **Atributos**: DA10
+**Estado**: **Aceptada** (2026-12-12) · **aprobada con cambio de numeración** (índice = 013; fase 5 de la 005 = 014) · **Funcionalidad**: 007 · **Atributos**: DA10
 Rendimiento; DA05 Mantenibilidad · **Relacionada con**: ADR-018
 
 ## Contexto
@@ -36,8 +36,8 @@ meta interna del plan: p95 ≤ 2 s.
 
 | | Alternativa | Veredicto |
 |---|---|---|
-| **A** | **Sin índice por adelantado; medir; crear `expediente_por_ingreso (recibido_en)` en la migración 014 solo si la medición lo exige** | **Propuesta** (Principio VI) |
-| B | Crear el índice ya, en la 014 | Sencillo, pero una migración y una coordinación con la 013 que quizá no hacen falta |
+| **A** | **Sin índice por adelantado; medir; crear `expediente_por_ingreso (recibido_en)` en la migración 013 solo si la medición lo exige** | **Propuesta** (Principio VI) |
+| B | Crear el índice ya, en la 013 | Sencillo, pero una migración y una coordinación con la 013 que quizá no hacen falta |
 | C | Tabla de conteos precalculados por día | Descartada: contradice «estado actual» y añade un trabajo de mantenimiento |
 
 ## Decisión propuesta
@@ -60,7 +60,7 @@ meta interna del plan: p95 ≤ 2 s.
    `(tipo_tramite_id, recibido_en)` con un «salto» sobre la primera columna **[SUPUESTO sin verificar]**:
    no se cuenta con eso.
 6. **Puerta de decisión (fase 4).** Con la base de rendimiento: si el plan de un **día** muestra `Seq Scan`
-   sobre `recepcion.expediente` **y** el p95 de k6 supera 2 s, se escribe `014_reportes-indices.sql`
+   sobre `recepcion.expediente` **y** el p95 de k6 supera 2 s, se escribe `013_reportes-indices.sql`
    (`CREATE INDEX expediente_por_ingreso ON recepcion.expediente (recibido_en)`) y se repite la medición.
    Si no, se anota en `validacion.md` que no hizo falta.
 7. **Pruebas**:
@@ -76,11 +76,11 @@ meta interna del plan: p95 ≤ 2 s.
 
 - **Positivas**: correcta en todos los husos desde el primer día; sin migración si la base es chica;
   decisión basada en una medición y no en una suposición.
-- **Negativas**: si la medición pide el índice, la migración **014** debe integrarse **después** de que
-  la 005 decida su fase 5 (`013`), porque `checkOrder` está activo y una `013` posterior a una `014`
-  aplicada falla. Hasta entonces, un reporte de un día sobre una tabla grande puede ser lento.
+- **Negativas**: si la medición pide el índice, se usa la **013** y la reserva de la fase 5 de la 005 pasa a la
+  **014** (cambio aprobado el 2026-12-12; tarea T049). **No se usa la 014 antes que la 013** (`checkOrder` está
+  activo). Hasta que se mida, un reporte de un día sobre una tabla grande puede ser lento.
 - **Se revisa** al crecer el volumen o al agregar hechos al reporte.
 
-## Pendiente
+## Aprobación
 
-Aprobación del responsable. Y, **[PENDIENTE]**, la medición misma: nadie ha ejecutado esto.
+Aprobada el 2026-12-12 con un cambio: el índice se numera **013** y la reserva de la fase 5 de la 005 pasa a **014**. Sigue **[PENDIENTE]** la medición misma: nadie ha ejecutado esto.

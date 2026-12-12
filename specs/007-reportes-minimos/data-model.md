@@ -146,7 +146,7 @@ Va a `historial.evento` (tabla existente, solo anexar). **No requiere migración
 | `derivacion_por_expediente (expediente_id, creada_en)` | Existe | Hecho `conDerivacion` |
 | `derivacion_bandeja (area_destino_id, estado, finalidad, creada_en)` | Existe (completo) | Alcance por destino |
 | `derivacion_enviados` + `derivacion_archivadas_origen` (parciales) | Existen | Alcance por origen, si la consulta enuncia las dos ramas de `archivada_en` (D3, punto 4) |
-| `expediente_por_ingreso (recibido_en)` en `recepcion.expediente` | **No existe. CONDICIONAL [PROPUESTA]** | Periodos cortos sobre una tabla grande; **solo si** la medición lo exige (D3, punto 6). Migración `014`, **no escrita** |
+| `expediente_por_ingreso (recibido_en)` en `recepcion.expediente` | **No existe. CONDICIONAL [PROPUESTA]** | Periodos cortos sobre una tabla grande; **solo si** la medición lo exige (D3, punto 6). Migración `013`, **no escrita** |
 
 ## 8. Trazabilidad
 

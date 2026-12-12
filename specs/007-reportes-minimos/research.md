@@ -208,7 +208,7 @@ quedan como camino de endurecimiento futuro, no para esta entrega.
 6. **Decisión sobre el índice: medir primero.** La propuesta es **no** crear el índice por adelantado
    (Principio VI) y definir una **puerta de decisión** en la fase 4: si en la base de rendimiento
    (`perf/precargar-*.sql`) el `EXPLAIN (ANALYZE, BUFFERS)` de la consulta de un **día** muestra un
-   `Seq Scan` sobre `recepcion.expediente` y el p95 de k6 supera 2 s, se escribe la migración **014** con:
+   `Seq Scan` sobre `recepcion.expediente` y el p95 de k6 supera 2 s, se escribe la migración **013** con:
    `expediente_por_ingreso ON recepcion.expediente (recibido_en)`. Si no, se deja constancia en
    `validacion.md` de que no hizo falta.
 7. **Evidencia sin Docker**: este plan **no pudo** obtener un plan de ejecución. Se deja una prueba de
@@ -306,26 +306,27 @@ PDF externo: fuera de alcance (FR-019).
 
 ## D6. Migración y numeración
 
-**Decisión [PROPUESTA].**
+**Decisión. Aprobada el 2026-12-12, con cambio de numeración.**
 
 - **La 007 no necesita ninguna migración para ser correcta**: no crea tablas, columnas ni permisos
   (D2), el evento no tiene `CHECK` (D5), y el índice es condicional (D3).
-- **Si la puerta de medición lo exige, la migración es la `014`**, llamada
-  `014_reportes-indices.sql`, con un único `CREATE INDEX` sobre `recepcion.expediente (recibido_en)`.
-- **Por qué `014` y no `013`**: `specs/005-.../tasks.md` reserva `013_conformidad.sql` para su fase 5 (T118,
-  T124), que no está implementada y es recortable. Usar `013` chocaría si se implementa; usar `014` deja un
-  hueco inofensivo si se recorta.
-- **Riesgo que hay que conocer**: `checkOrder: true` (`migraciones.ts:33`). Si una base ya aplicó `014` y
-  después se integra una `013`, `node-pg-migrate` falla («Not run migration 013 is preceding already run
-  migration 014»). **Regla de integración**: la 014 se escribe e integra **solo después** de que la 005
-  decida su fase 5 (se integra con `013`, o se recorta). Según el plan 005, esa decisión es el martes 15 a
-  las 12:00; si la 014 hace falta antes, hay que acordar el orden con quien integre la 005.
+- **Si la puerta de medición lo exige, la migración es la `013`**, llamada
+  `013_reportes-indices.sql`, con un único `CREATE INDEX` sobre `recepcion.expediente (recibido_en)`.
+- **La reserva de la fase 5 de la 005 pasa a la `014`** (`014_conformidad.sql`, en lugar de
+  `013_conformidad.sql`). Hoy esa fase no está implementada (T118 y T124 de `specs/005-.../tasks.md` sin
+  marcar), así que **mover la reserva no rompe ninguna base ya migrada**: ninguna aplicó la 013 de la 005.
+- **Regla de orden** (`checkOrder: true`, `migraciones.ts:33`): **no se usa la 014 antes que la 013**.
+  Si la 013 de la 007 no se escribe (el índice no hizo falta), la 005 puede usar la 014 dejando un hueco
+  inofensivo, o volver a la 013: **eso lo decide quien integre la 005**, y se anota en su `tasks.md`.
+- **Efecto sobre la 005**: si se escribe la 013 de la 007, hay que actualizar en los artefactos de la 005
+  (`tasks.md` T118, T124, T131 y sus menciones; `plan.md`, `data-model.md`) el número 013 → 014. Es la
+  tarea T049 de esta funcionalidad; **no se hace por adelantado** y **no se toca la spec 005**.
 - La migración tendría su prueba de integración propia (el índice existe; las pruebas de migraciones de
-  001 a 005 siguen verdes) y **no se escribe en este plan**.
+  001 a 005 siguen verdes).
 
-**Alternativas.** (1) `013` ahora: choca con la 005. (2) Una carpeta de migraciones por módulo: cambia
-la herramienta. (3) Un número fuera de secuencia (p. ej. `020`): permitido por el orden lexicográfico, pero
-deja un hueco grande sin razón. Descartadas.
+**Alternativas.** (1) La 013 de la 007 y la 005 sin cambio: choca si ambas se integran. (2) `014` para la
+007 y la 013 para la 005 (la propuesta original): descartada por el responsable; deja a la 007 dependiente de
+la decisión de la fase 5 de la 005. (3) Una carpeta de migraciones por módulo: cambia la herramienta.
 
 ## D7. Periodo: contrato, validación y huso de Lima
 

@@ -1,6 +1,6 @@
 # ADR-021 · El alcance del reporte lo decide el servidor con el rol y el área de la sesión
 
-**Estado**: **Propuesta** (2026-12-12; espera aprobación) · **Funcionalidad**: 007 · **Atributos**: DA04
+**Estado**: **Aceptada** (2026-12-12) · **incluido el Administrador** · **Funcionalidad**: 007 · **Atributos**: DA04
 Seguridad · **Relacionada con**: ADR-004, ADR-015
 
 ## Contexto
@@ -64,6 +64,6 @@ Administrador recibe globales); contrato (el esquema no admite campos de expedie
 - **[PENDIENTE]** Validar con el docente los permisos del Administrador (global sin acceso a expedientes) y
   la diferencia con la HU21 («Dirección u operador»).
 
-## Pendiente
+## Aprobación
 
-Aprobación del responsable, en particular el 400 (alternativa A frente a B).
+Aprobada el 2026-12-12, **incluido el Administrador** (sin filtro de área; `areaId` → 400). Siguen **[PENDIENTE]** con el docente los permisos del Administrador y la diferencia con la HU21.

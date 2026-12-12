@@ -7,6 +7,8 @@ la constitución v1.1.0; `docs/`; y lo construido en [001](../001-base-administr
 [002](../002-recepcion-expedientes/plan.md), [003](../003-derivacion-expedientes/plan.md) y
 [005](../005-respuesta-consulta-archivo/plan.md).
 
+**Estado**: **Aprobado por el responsable el 2026-12-12** (decisiones A a H, ver «Aprobación del plan»). ADR-018 a ADR-022 pasan de borrador a **aceptados** con esa fecha.
+
 **Marcas**: **[PROPUESTA]** decisión mía que espera su aprobación; **[SUPUESTO]** dato que no pude
 comprobar; **[PENDIENTE]** depende de alguien más (docente o instituto). Nada de lo marcado
 [PROPUESTA] se da por hecho.
@@ -42,16 +44,16 @@ ADR de [adr/](adr/)):
 - **Rendimiento** (D3, **ADR-020**): periodo como rango sobre `recibido_en` convertido a instantes de
   Lima (sargable, a diferencia del patrón de la lista de Recepción). Las tres comprobaciones de
   existencia ya tienen índice. **Falta un índice por `recibido_en`** para los periodos cortos; es
-  [PROPUESTA] **condicionada a la medición**, en una migración **014** que solo se escribe si el plan de
-  consulta o k6 lo exigen. Prueba k6 acotada de 2 minutos.
+  [PROPUESTA] **condicionada a la medición**, en una migración **013** que solo se escribe si el plan de
+  consulta o k6 lo exigen (aprobado: el índice toma la 013 y la reserva de la fase 5 de la 005 pasa a la 014). Prueba k6 acotada de 2 minutos.
 - **Alcance por rol en el servidor** (D4, **ADR-021**): el área del Usuario de área y de Dirección sale de
   la sesión, nunca de la petición; el filtro de área solo lo acepta el Operador; el resto responde 400.
 - **PDF** (D5, **ADR-022**): `@cantoo/pdf-lib` como el cargo, puerto `GeneradorInformeReporte`, evento
   nuevo `REPORTE_EXPEDIENTES_GENERADO` **antes** de generar. **El catálogo de eventos y los tipos de
   entidad están en código, sin `CHECK` en la base: no requiere migración.**
-- **Migración** (D6): la **013** es de la fase 5 de la 005. La 007 **no necesita migración** para ser
-  correcta; si la medición pide el índice, usa la **014**, con una condición de orden de integración
-  (porque `checkOrder` está activo).
+- **Migración** (D6): la 007 **no necesita migración** para ser correcta. Si la medición pide el índice, usa la
+  **013**, y la reserva de la fase 5 de la 005 (conformidad del voucher) **pasa a la 014**. Nunca se escribe una
+  014 antes que la 013 (`checkOrder` está activo).
 
 ## Contexto técnico
 
@@ -64,7 +66,7 @@ ADR de [adr/](adr/)):
 **Almacenamiento**: PostgreSQL 18, **solo lectura** sobre `recepcion.expediente`,
 `derivacion.derivacion`, `derivacion.archivo_expediente` y `respuestas.respuesta` (y, para mostrar el
 nombre del área filtrada, el puerto de áreas inyectado, no una tabla). **Sin tablas ni columnas nuevas.**
-Migración: ninguna obligatoria; la 014 es condicional (D3, D6). Redis: sin uso.
+Migración: ninguna obligatoria; la 013 es condicional (D3, D6). Redis: sin uso.
 
 **Pruebas**: Jest (unitarias, integración con Testcontainers, contrato con Ajv), Jest + Testing Library,
 Playwright y k6, como en 002, 003 y 005. **Este plan no ejecuta Docker ni k6.** Todo lo que dice «se
@@ -100,17 +102,17 @@ interna del plan: **p95 ≤ 2 s** sin errores con 20 usuarios durante 2 minutos 
 |---|---|---|---|
 | I. Trazabilidad total | El reporte **no cambia** ningún expediente, así que no produce eventos de expediente. La única actuación nueva con efecto sobre terceros es **entregar un informe**: queda en el historial **antes** de generarlo, con quién, cuándo y con qué filtros. Ver el reporte en pantalla no se audita (decisión del usuario, FR-016, igual que las bandejas); las denegaciones por rol sí quedan como `ACCESO_DENEGADO` (mecanismo ya existente) | ✅ | ✅ |
 | II. Identidad del expediente | Solo lee; ninguna columna se escribe. `recibido_en` es inmutable (trigger `expediente_protegido`) | ✅ | ✅ |
-| III. Especificación primero | Todo sale de la spec. «Atendidos» y los permisos del Administrador frente a la HU21 siguen **[PENDIENTE]** y no se implementan (FR-006, FR-010). Dos decisiones del plan **piden aprobación** porque tocan algo ya entregado: mover `win-ansi.ts` a `shared/` y un código de error 503 nuevo (ver «Decisiones que necesitan su aprobación») | ✅ | ✅ |
+| III. Especificación primero | Todo sale de la spec. «Atendidos» y los permisos del Administrador frente a la HU21 siguen **[PENDIENTE]** y no se implementan (FR-006, FR-010). Dos decisiones del plan tocan algo ya entregado (mover `win-ansi.ts` a `shared/` y un error 503 nuevo) y **fueron aprobadas** (ver «Aprobación del plan») | ✅ | ✅ |
 | IV. Protección de datos y seguridad | Solo conteos, sin datos personales; el alcance se aplica en el servidor y el área sale de la sesión (ADR-021); el rol de base de datos y sus permisos no crecen (ADR-019); la consulta corre en transacción de solo lectura; `Cache-Control: no-store` en el informe | ✅ | ✅ |
 | V. Legalidad del procedimiento | No altera plazos ni estados ni crea el estado «Observado» ni «Atendido» | ✅ | ✅ |
 | VI. Simplicidad operable | Sin contenedores, tablas ni dependencias; una sola consulta agregada; el PDF reutiliza la librería y el helper del cargo; el índice y la migración **no se crean por adelantado** | ✅ | ✅ |
 | VII. Calidad verificable | Unitarias (periodo, precedencia, alcance, PDF), la **matriz de equivalencia** con la consulta pública, integración con datos reales (huso de Lima, alcance por rol, solo lectura), contrato, componentes, E2E y k6 acotada | ✅ | ✅ |
-| VIII. Arquitectura documentada y viva | **ADR-018 a ADR-022** redactados como borradores en `adr/`; **no se editó `docs/`** (espera su aprobación; ver «Actualización de `docs/`») | ✅ | ✅ (con la excepción de ADR sin aprobar) |
+| VIII. Arquitectura documentada y viva | **ADR-018 a ADR-022** redactados como borradores en `adr/`; **no se editó `docs/`** (espera su aprobación; ver «Actualización de `docs/`») | ✅ | ✅ (ADR-018 a ADR-022 aceptados el 2026-12-12) |
 | Documentación de referencia | Respeta ADR-001 a ADR-017. Es la **única excepción** a la regla 3 del C4 nivel 3 que este plan introduce, y está acotada en ADR-018 | ✅ | ✅ |
 
 **Resultado**: la puerta pasa. Hay **una excepción deliberada** (lectura de tablas ajenas, solo desde
 `reportes`, solo SELECT, solo cuatro tablas); está justificada y registrada en «Seguimiento de
-complejidad». No queda ninguna confirmación pendiente que bloquee las fases 0 y 1.
+complejidad». No queda ninguna confirmación pendiente que bloquee las fases 0 y 1; el responsable aprobó A a H el 2026-12-12.
 
 ## Seguimiento de complejidad
 
@@ -119,29 +121,35 @@ complejidad». No queda ninguna confirmación pendiente que bloquee las fases 0 
 | `reportes` lee tablas de otros tres esquemas (regla 3 del C4 nivel 3; ADR-015 rechazó esto para la autorización) | Un conteo por estado necesita unir tres esquemas en una sola instantánea. Ningún módulo es dueño de esa unión | Que cada proveedor entregue sus ids y `reportes` los combine en memoria: con AC06 (180 000 expedientes) cuesta transferir decenas de miles de ids por consulta y obliga a repetir la precedencia con datos de tres momentos distintos (ADR-018, alternativa C) |
 | Dos copias de la precedencia de estados (`consulta` y `reportes`) | `reportes` no puede importar `consulta` (FR-022) | Moverla a `shared/` ([PROPUESTA] alternativa de ADR-018, toca código de 005 ya entregado) |
 
-## Decisiones que necesitan su aprobación
+## Aprobación del plan
 
-| # | Decisión | Mi recomendación | Si no se aprueba |
+**Aprobado por el responsable el 2026-12-12.** Con esta fecha, **ADR-018 a ADR-022 pasan de borrador a
+aceptados** (como se hizo con ADR-016 y ADR-017 en la 005).
+
+| # | Decisión | Estado | Condición o ajuste del responsable |
 |---|---|---|---|
-| A | **ADR-018**: consulta de solo lectura en `reportes/infrastructure` (no en `aplicacion.ts`), con hechos y no con estados, y matriz de equivalencia | Aprobar | Alternativa A (SQL en `aplicacion.ts`) o la de `shared/`; ver ADR-018 |
-| B | **ADR-019**: sin rol de base de datos nuevo; transacción `READ ONLY` | Aprobar | Rol `lector_reportes` exige tocar `postgres/initdb` (solo corre con el volumen vacío) |
-| C | **ADR-020**: sin índice por adelantado; migración **014** condicionada a la medición | Aprobar | Crear el índice desde el inicio (la 014 pasa a obligatoria) |
-| D | **ADR-021**: `areaId` enviado por un rol que no es Operador → **400** (no se ignora en silencio) | Aprobar | Ignorarlo (más permisivo, menos visible) |
-| E | **ADR-022**: evento `REPORTE_EXPEDIENTES_GENERADO` con tipo de entidad nuevo `REPORTE`; mover `win-ansi.ts` a `src/shared/pdf/` dejando un reexporte en Recepción; error **503 `AUDITORIA_NO_DISPONIBLE`** | Aprobar las tres piezas | Copiar `win-ansi.ts` en `reportes` (duplicación); dejar el error como 500 genérico (como `CARGO_REIMPRESO`) |
-| F | El filtro `estado` es de **presentación**: la respuesta siempre trae los cuatro estados y el total (así SC-001 se comprueba siempre) y la pantalla y el PDF destacan solo el elegido | Aprobar | La respuesta solo trae el estado elegido (rompe la suma de FR-004 en esa vista) |
-| G | Año válido entre **2000 y 2100** (fuera de ese rango, 400) | Aprobar o dar otro rango | Sin rango (cualquier año de cuatro cifras) |
-| H | Exportar `INSTITUCION` desde `recepcion/index.ts` para pasarlo desde `aplicacion.ts` (hoy es una constante del módulo, no exportada) | Aprobar | Repetir la cadena en `reportes` |
+| A | **ADR-018**: consulta de solo lectura en `reportes/infrastructure`, con hechos y no con estados | **Aprobada con dos condiciones** | (1) El ADR declara **explícitamente** la excepción a la regla 3 del C4 nivel 3 y su riesgo: **dependency-cruiser no detecta el acoplamiento por SQL** (hecho en el ADR). (2) La **matriz unitaria de las 8 combinaciones contra `calcularEstado`** y la **prueba de integración contra `POST /publico/seguimiento`** son **obligatorias** y no se recortan |
+| B | **ADR-019**: sin rol de base de datos nuevo; transacción `READ ONLY` | Aprobada | — |
+| C | **ADR-020**: sin índice por adelantado; migración condicionada a la medición | **Aprobada con cambio de numeración** | Si hace falta el índice se numera **013** (`013_reportes-indices.sql`) y la reserva de la fase 5 de la 005 (`013_conformidad.sql`) **pasa a 014**. **No se usa la 014 antes que la 013** (`checkOrder`). El cambio en los artefactos de la 005 es la tarea T049 y **solo se hace si se escribe la 013** |
+| D | **ADR-021**: `areaId` enviado por un rol que no es Operador → 400 | Aprobada, **incluido el Administrador** | El Administrador tampoco tiene filtro de área |
+| E | **ADR-022**: evento `REPORTE_EXPEDIENTES_GENERADO`, tipo `REPORTE`, `win-ansi` a `shared/pdf/`, 503 `AUDITORIA_NO_DISPONIBLE` | **Aprobada con prueba** | Prueba de **historial caído que devuelve 503** (sin PDF) |
+| F | El filtro `estado` es de presentación; la respuesta trae siempre los cuatro estados y el total | Aprobada | — |
+| G | Año válido entre 2000 y 2100 | Aprobada | — |
+| H | `INSTITUCION` llega a `reportes` | Aprobada | **Inyectada desde `aplicacion.ts`, nunca importada** por `reportes` (se exporta de `recepcion/index.ts` y `aplicacion.ts` pasa la cadena) |
+
+Siguen **[PENDIENTE]** con el docente, sin cambio: el significado de «atendidos» y los permisos del
+Administrador frente a la HU21 (FR-006, FR-010).
 
 ## Actualización de `docs/` en este plan
 
-**No se editó `docs/`.** Hay decisiones transversales sin aprobar, y el plan 005 solo escribió en
-`docs/` las que ya estaban aceptadas. Cuando apruebe A a E, propongo:
+Con la aprobación, **se registraron** en `docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md`
+**ADR-018 a ADR-022** y la tabla «Estado de las decisiones de la funcionalidad 007» (el mismo trato que
+tuvieron ADR-016 y ADR-017). Lo demás **no se editó**:
 
-| Documento | Cambio propuesto |
-|---|---|
-| `docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md` | Agregar **ADR-018 a ADR-022** (texto en [adr/](adr/)) y la tabla «Estado de las decisiones de la funcionalidad 007» |
-| `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md` | Agregar el componente **Reportes** (hoja; lectura) y la excepción a la regla 3 |
-| `docs/03-diseño-de-software/`, `Nivel4`, `componentes-arquitectonicos.md` | Al cierre de la funcionalidad, como en 005 |
+| Documento | Cambio | Cuándo |
+|---|---|---|
+| `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md` | Componente **Reportes** (hoja; lectura) y la excepción a la regla 3, con su riesgo | Tarea T071 (necesaria para la defensa: es la excepción aprobada) |
+| `docs/03-diseño-de-software/`, `Nivel4`, `componentes-arquitectonicos.md`, diagramas SVG | Solo lo mínimo para la defensa | Fase 5, tareas T072 a T075 |
 
 ## Impacto en 001 a 005 (regresión)
 
@@ -169,7 +177,7 @@ demás (FR-021). Las estimaciones son de trabajo efectivo.
 | **1. Conteo** | `Periodo` y precedencia en el dominio; alcance por rol; consulta de solo lectura; casos de uso; ruta `GET /reportes/expedientes`; **matriz de equivalencia** | **1 y 2** (P1) | sáb 12 – dom 13 | Escenarios 1 a 7 de la historia 1 y 1 a 6 de la historia 2; SC-001 a SC-006 |
 | **2. Pantalla** | Página «Reportes», filtros, textos «estado actual» y «Pendientes», enlace en la cabecera | **1 y 2** (P1) | dom 13 | Pruebas de componentes y E2E de los cuatro roles |
 | **3. Informe PDF** *(recortable)* | Puerto y generador; evento previo; ruta `GET /reportes/expedientes/informe`; error 503; botón del Operador | **3** (P2) | lun 14 (mañana) | Escenarios 1 a 6 de la historia 3; SC-007 |
-| **4. Cierre** | k6 acotada, plan de consulta, decisión sobre el índice (014), `validacion.md`, docs aprobados | — | lun 14 (tarde) – mar 15 | SC-008; CI en verde |
+| **4. Cierre** | k6 acotada, plan de consulta, decisión sobre el índice (013), `validacion.md`, docs aprobados | — | lun 14 (tarde) – mar 15 | SC-008; CI en verde |
 
 **Congelamiento**: el martes 15 a las 12:00 no se agrega funcionalidad nueva (como en 005).
 
@@ -244,7 +252,7 @@ backend/
 │               └── reportes.mapper.ts
 ├── .dependency-cruiser.cjs                  # CAMBIA: dos reglas
 ├── openapi/openapi.yaml                     # CAMBIA: se fusionan las dos rutas
-├── migrations/014_reportes-indices.sql      # CONDICIONAL (solo si la medición lo exige)
+├── migrations/013_reportes-indices.sql      # CONDICIONAL (solo si la medición lo exige)
 └── tests/
     ├── unit/reportes/                       # periodo, estado, alcance, reporte, informe
     ├── integration/reportes/                # lectura, alcance, huso, solo lectura, equivalencia

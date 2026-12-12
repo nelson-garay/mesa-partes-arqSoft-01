@@ -1,6 +1,6 @@
 # ADR-022 · Informe PDF con `@cantoo/pdf-lib` y evento de auditoría registrado antes de generarlo
 
-**Estado**: **Propuesta** (2026-12-12; espera aprobación) · **Funcionalidad**: 007 (prioridad 2,
+**Estado**: **Aceptada** (2026-12-12) · **aprobada con prueba de historial caído** · **Funcionalidad**: 007 (prioridad 2,
 recortable) · **Atributos**: DA01 Trazabilidad e integridad; DA05 Mantenibilidad · **Relacionada con**:
 ADR-011, ADR-012, ADR-018
 
@@ -90,6 +90,6 @@ prueba existente de `evento-acciones-005.test.ts` se replica para la acción nue
 - **Un `GET` que deja un evento** es coherente con `EXPEDIENTE_CONSULTADO` y `CARGO_REIMPRESO`.
 - **[PENDIENTE]** No hay firma digital (fuera de alcance); el PDF lo dice expresamente.
 
-## Pendiente
+## Aprobación
 
-Aprobación del responsable de las tres piezas: el helper compartido, el 503 y el tipo de entidad.
+Aprobada el 2026-12-12 con una condición: **prueba de historial caído que devuelve 503** (con el registro de eventos fallando no se entrega ningún PDF y la respuesta es 503 `AUDITORIA_NO_DISPONIBLE`). `INSTITUCION` llega a `reportes` **inyectada desde `aplicacion.ts`, nunca importada**.

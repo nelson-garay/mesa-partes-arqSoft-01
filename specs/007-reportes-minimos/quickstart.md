@@ -96,7 +96,7 @@ código de implementación ni suites completas.
    de errores.
 3. `reportes-plan-consulta.test.ts`: sin `Seq Scan` sobre `derivacion.derivacion` ni `respuestas.respuesta`.
 4. **Puerta del índice**: si el plan de un **día** muestra `Seq Scan` sobre `recepcion.expediente` y el p95
-   supera 2 s, escribir `014_reportes-indices.sql` (condicionada, ver D6) y repetir; si no, anotar en
+   supera 2 s, escribir `013_reportes-indices.sql` (condicionada, ver D6; la reserva de la 005 pasa a la 014) y repetir; si no, anotar en
    `validacion.md` que no hizo falta.
 
 ## Comprobaciones de calidad

@@ -1,6 +1,6 @@
 # ADR-019 · El reporte lee con el rol de la aplicación, en transacción de solo lectura y sin GRANT nuevo
 
-**Estado**: **Propuesta** (2026-12-12; espera aprobación) · **Funcionalidad**: 007 · **Atributos**: DA04
+**Estado**: **Aceptada** (2026-12-12) · **Funcionalidad**: 007 · **Atributos**: DA04
 Seguridad; DA05 Mantenibilidad · **Relacionada con**: ADR-018, ADR-015
 
 ## Contexto
@@ -51,6 +51,6 @@ usan **el mismo pool y el mismo rol**, sin GRANT adicionales.
 - **Se revisa** si el instituto exige separación de funciones en la base (ver [PENDIENTE] de permisos del
   Administrador en la spec): entonces B o C, con migración y cambio en `initdb`.
 
-## Pendiente
+## Aprobación
 
-Aprobación del responsable.
+Aprobada sin condiciones el 2026-12-12.
