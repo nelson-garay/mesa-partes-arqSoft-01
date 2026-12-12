@@ -33,6 +33,9 @@ estado público).
   exactamente una asignación vigente con área obligatoria (`administracion.asignacion.area_id NOT
   NULL`; validación en `domain/asignacion.ts`), y sin asignación vigente no inicia sesión
   (`UsuarioAutenticado.areaId` es obligatorio). No existe el caso "Dirección General sin área".
+- Alineación con la decisión F del plan (2026-12-12): el filtro por estado es solo de presentación. El
+  escenario 4 de la historia 1 pasa de «solo el conteo de ese estado» a «los cuatro estados y el total, con el
+  elegido destacado»; la respuesta del servidor ya traía siempre los cuatro estados y el total.
 - Corrección (hechos verificados en el código): el alcance de Dirección General y Usuario de área
   **no** es la regla de la vista Archivados, que solo considera derivaciones ya archivadas. Es:
   expedientes donde el área del usuario fue origen o destino de alguna derivación, en cualquier
@@ -80,8 +83,9 @@ coinciden con los datos conocidos, y que la suma de los cuatro estados es igual 
    **entonces** el total y los conteos incluyen todos los días de ese mes y ninguno de otro.
 3. **Dado** lo mismo para un año, **cuando** el usuario elige el año, **entonces** el total y los
    conteos incluyen todo ese año.
-4. **Dado** que el usuario elige un estado, **cuando** consulta, **entonces** el reporte muestra
-   solo el conteo de ese estado dentro del periodo, junto con el total del periodo.
+4. **Dado** que el usuario elige un estado, **cuando** consulta, **entonces** el reporte sigue
+   mostrando los **cuatro estados y el total** del periodo, con el estado elegido **destacado**; el
+   filtro es de presentación y no oculta los demás conteos.
 5. **Dado** un periodo sin expedientes, **cuando** el usuario consulta, **entonces** el reporte
    muestra total y todos los estados en cero, sin error.
 6. **Dado** el reporte en pantalla, **cuando** se muestra, **entonces** indica con claridad que

@@ -38,7 +38,7 @@ código de implementación ni suites completas.
 3. **Esperado**: total = suma de los cuatro estados (E1 a E7 del mes); «Pendientes» = Recibido + En
    trámite; el texto «Los estados son los actuales…» visible.
 4. Cambiar a periodo **Día** y a **Año**: los conteos incluyen solo ese día / ese año.
-5. Elegir estado **Archivado**: la pantalla destaca el conteo de Archivados junto al total.
+5. Elegir estado **Archivado**: la pantalla destaca el conteo de Archivados y sigue mostrando los cuatro estados y el total.
 6. Elegir un día **sin** expedientes: ceros en todo, sin error.
 
 ### 2. Huso de Lima (SC-005)

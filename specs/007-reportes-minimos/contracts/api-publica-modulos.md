@@ -47,9 +47,9 @@ interface DependenciasReportes {
   pool: pg.Pool;                          // lectura propia de solo lectura (ADR-018, ADR-019)
   reloj: Reloj;                           // shared/reloj.ts
   requerirRol: RequerirRol;               // shared/http/autorizacion.middleware.ts
-  historial: RegistroHistorial;           // puerto de reportes; lo implementa aplicacion.ts
+  historial?: RegistroHistorial;          // OPCIONAL (solo el informe, fase del PDF); lo implementa aplicacion.ts
   areas: NombresDeAreas;                  // puerto de reportes; lo implementa aplicacion.ts
-  institucion: string;                    // [PROPUESTA H] constante de Recepción, pasada por aplicacion.ts
+  institucion?: string;                   // OPCIONAL (solo el informe); [PROPUESTA H] constante de Recepción, pasada por aplicacion.ts
 }
 
 interface ModuloReportes {
@@ -57,8 +57,10 @@ interface ModuloReportes {
 }
 ```
 
-Cuando se recorta la prioridad 2, `historial` e `institucion` dejan de usarse y la ruta del informe no se
-monta; **el resto de la interfaz no cambia** (FR-021).
+`historial` e `institucion` son **opcionales**: sin ellos el módulo no monta la ruta del informe. Cuando se
+recorta la prioridad 2 no se pasan y la ruta del informe no existe; **el resto de la interfaz no cambia**
+(FR-021). La ruta del informe vive en `presentation/reportes.informe.routes.ts` (`crearRutasInforme`) y se
+monta desde `reportes.module.ts` solo si ambos llegan (tareas T063 y T064).
 
 ---
 

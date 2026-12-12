@@ -81,6 +81,12 @@ meta interna del plan: p95 ≤ 2 s.
   activo). Hasta que se mida, un reporte de un día sobre una tabla grande puede ser lento.
 - **Se revisa** al crecer el volumen o al agregar hechos al reporte.
 
+## Coordinación con la fase 5 de la 005
+
+**La fase 5 de la 005 (conformidad del voucher; T118 y T124 de su `tasks.md`) no se empieza hasta que la 007 cierre la tarea T047** (la puerta de decisión del índice). Los artefactos de la 005 **no se renumeran todavía**: la tarea T049 lo hace solo si se escribe la 013.
+
+**Regla de numeración (decisión aprobada por el responsable el 2026-12-12):** la primera migración que se escriba toma la **013** y la segunda la **014**, **sin huecos**. Si T047 decide que no hace falta el índice, la 007 **no escribe migración** y la Fase 5 de la 005 **conserva la 013**. Si hace falta, el índice de la 007 es la **013** y la Fase 5 de la 005 pasa a la **014**. No hay huecos ni una 014 antes de la 013 (`checkOrder`). Con esto queda resuelto el punto que estaba pendiente sobre la 005.
+
 ## Aprobación
 
 Aprobada el 2026-12-12 con un cambio: el índice se numera **013** y la reserva de la fase 5 de la 005 pasa a **014**. Sigue **[PENDIENTE]** la medición misma: nadie ha ejecutado esto.

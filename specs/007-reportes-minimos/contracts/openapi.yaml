@@ -50,7 +50,7 @@ paths:
 
         La respuesta **siempre** trae el total, los cuatro estados y «pendientes», con ceros si no hay
         datos (nunca un error). El filtro `estado` es de presentación: se repite en `filtros.estado` para
-        que la pantalla destaque solo ese estado junto al total.
+        que la pantalla destaque ese estado; los cuatro estados y el total se muestran siempre.
       parameters:
         - $ref: '#/components/parameters/Periodo'
         - $ref: '#/components/parameters/Valor'
@@ -91,7 +91,7 @@ paths:
                     avisoEstadoActual: 'Los estados son los actuales de cada expediente, no los que tenía en su fecha de ingreso.'
         '400':
           description: |
-            Filtro inválido. `codigo` = `DATOS_INVALIDOS` (formato, fecha inexistente, año fuera de
+            Filtro inválido. `codigo` = `ENTRADA_INVALIDA` (formato, fecha inexistente, año fuera de
             2000 a 2100, estado desconocido, `areaId` que no es un uuid) o `FILTRO_NO_PERMITIDO`
             (`areaId` enviado por un rol que no es Operador).
           content:
@@ -189,7 +189,7 @@ components:
       name: estado
       in: query
       required: false
-      description: Estado que la pantalla y el PDF destacan junto al total (presentación; la respuesta no cambia)
+      description: Estado que la pantalla y el PDF destacan (presentación; la respuesta trae siempre los cuatro estados y el total)
       schema: { $ref: '#/components/schemas/EstadoPublico' }
     AreaId:
       name: areaId

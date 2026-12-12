@@ -351,7 +351,7 @@ la decisión de la fase 5 de la 005. (3) Una carpeta de migraciones por módulo:
 - La respuesta **siempre** trae `total`, `porEstado` (los cuatro) y `pendientes`; así SC-001 (la suma de los
   estados es igual al total) se puede comprobar en cualquier consulta.
 - El filtro `estado` es de **presentación**: el servidor lo valida y lo repite en `filtros.estado`; la
-  pantalla y el PDF destacan **solo** ese estado junto al total (escenario 4 de la historia 1). Ningún dato
+  pantalla y el PDF **destacan** ese estado y siguen mostrando los cuatro y el total (escenario 4 de la historia 1, alineado el 2026-12-12). Ningún dato
   se pierde ni se oculta en el servidor.
 - `pendientes` = `RECIBIDO` + `EN_TRAMITE`, rotulado como agrupación.
 - La respuesta repite el **aviso del estado actual** como texto, para que pantalla y PDF digan lo mismo

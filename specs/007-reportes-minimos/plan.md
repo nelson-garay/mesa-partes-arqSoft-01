@@ -119,6 +119,7 @@ complejidad». No queda ninguna confirmación pendiente que bloquee las fases 0 
 | Desviación | Por qué hace falta | Alternativa más simple descartada |
 |---|---|---|
 | `reportes` lee tablas de otros tres esquemas (regla 3 del C4 nivel 3; ADR-015 rechazó esto para la autorización) | Un conteo por estado necesita unir tres esquemas en una sola instantánea. Ningún módulo es dueño de esa unión | Que cada proveedor entregue sus ids y `reportes` los combine en memoria: con AC06 (180 000 expedientes) cuesta transferir decenas de miles de ids por consulta y obliga a repetir la precedencia con datos de tres momentos distintos (ADR-018, alternativa C) |
+| La actualización del C4 nivel 3 (componente Reportes y la excepción a la regla 3) **se aplaza a la tarea T071**, en la última fase, y no «en cada plan» como pide el principio VIII | La excepción se aprobó el 2026-12-12 y los ADR 018 a 022 ya están registrados en `docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md`; el diagrama se escribe cuando el módulo existe, para que refleje lo construido | **T071 es puerta obligatoria antes del PR: no se recorta ni siquiera si se corta el PDF** y sin ella no se integra (mismo trato que T116 en la 005). Alternativa descartada: actualizar el C4 ahora, sobre un módulo que aún no existe |
 | Dos copias de la precedencia de estados (`consulta` y `reportes`) | `reportes` no puede importar `consulta` (FR-022) | Moverla a `shared/` ([PROPUESTA] alternativa de ADR-018, toca código de 005 ya entregado) |
 
 ## Aprobación del plan
@@ -148,7 +149,7 @@ tuvieron ADR-016 y ADR-017). Lo demás **no se editó**:
 
 | Documento | Cambio | Cuándo |
 |---|---|---|
-| `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md` | Componente **Reportes** (hoja; lectura) y la excepción a la regla 3, con su riesgo | Tarea T071 (necesaria para la defensa: es la excepción aprobada) |
+| `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md` | Componente **Reportes** (hoja; lectura) y la excepción a la regla 3, con su riesgo | Tarea T071: **aplazada** desde este plan; **obligatoria y puerta antes del PR, no recortable** (ver «Seguimiento de complejidad»). Necesaria para la defensa |
 | `docs/03-diseño-de-software/`, `Nivel4`, `componentes-arquitectonicos.md`, diagramas SVG | Solo lo mínimo para la defensa | Fase 5, tareas T072 a T075 |
 
 ## Impacto en 001 a 005 (regresión)
@@ -248,6 +249,8 @@ backend/
 │           └── presentation/
 │               ├── reportes.routes.ts
 │               ├── reportes.controller.ts
+│               ├── reportes.informe.routes.ts     # (fase 3) crearRutasInforme; archivo propio
+│               ├── reportes.informe.controller.ts # (fase 3) archivo propio
 │               ├── reportes.schema.ts
 │               └── reportes.mapper.ts
 ├── .dependency-cruiser.cjs                  # CAMBIA: dos reglas
