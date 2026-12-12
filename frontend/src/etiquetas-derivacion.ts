@@ -1,6 +1,7 @@
 /** Textos de la derivación. [PENDIENTE]: los nombres los confirma el instituto (003, spec). */
 import { ErrorApi } from './api/cliente';
 import type { EstadoDerivacion, Finalidad } from './api/derivacion';
+import type { EstadoAviso } from './api/respuestas';
 
 export const NOMBRES_DE_FINALIDAD: Record<Finalidad, string> = {
   ATENCION: 'Para atención',
@@ -24,3 +25,11 @@ export function textoCambioDeEstado(error: unknown): string | null {
   const ahora = estado && estado in NOMBRES_DE_ESTADO ? NOMBRES_DE_ESTADO[estado] : null;
   return `Otra persona ya actuó sobre esta derivación.${ahora ? ` Ahora está: ${ahora}.` : ''}`;
 }
+
+/** Estado del aviso por correo de una respuesta (005, FR-007). */
+export const NOMBRES_DE_AVISO: Record<EstadoAviso, string> = {
+  PENDIENTE: 'pendiente de envío',
+  ENVIADO: 'enviado',
+  FALLIDO: 'no se pudo enviar',
+  SIN_CORREO: 'no se envió (el expediente no tiene correo)',
+};

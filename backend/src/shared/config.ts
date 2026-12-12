@@ -153,6 +153,32 @@ const esquema = z.object({
       'La regla está PENDIENTE: falta definir cómo se comprueba que un expediente está ' +
       'completo (FR-030). Use false.',
   }),
+
+  // --- 005: Respuesta, consulta y archivo (T005, research D10). Valores iniciales PENDIENTES. ---
+  CONSULTA_CODIGO_INTENTOS: entero(5),
+  CONSULTA_CODIGO_VENTANA_MINUTOS: entero(15),
+  CONSULTA_CODIGO_BLOQUEO_MINUTOS: entero(15),
+  CONSULTA_ORIGEN_INTENTOS: entero(20),
+  CONSULTA_ORIGEN_VENTANA_MINUTOS: entero(60),
+  CONSULTA_ORIGEN_BLOQUEO_MINUTOS: entero(60),
+  CONSULTA_LIMPIEZA_CRON: z.string().default('15 * * * *'),
+  // Solo se implementa la competencia por atención vigente (FR-001, D-03 PENDIENTE).
+  RESPUESTA_COMPETENCIA: z
+    .string()
+    .default('ATENCION_VIGENTE')
+    .refine((v) => v === 'ATENCION_VIGENTE', {
+      message:
+        'La regla de competencia está PENDIENTE: solo se admite ATENCION_VIGENTE hasta que el ' +
+        'instituto defina otra (FR-001).',
+    }),
+  // FR-010: exigir la conformidad del voucher está PENDIENTE de la definición del instituto.
+  RESPUESTA_EXIGE_CONFORMIDAD: booleano(false).refine((v) => v === 'false', {
+    message:
+      'La regla está PENDIENTE: el instituto aún no define si la respuesta exige la conformidad ' +
+      'del voucher (FR-010). Use false.',
+  }),
+  ARCHIVO_EXIGE_RESPUESTA: booleano(false),
+  RESPUESTA_AVISO_URL: z.string().optional(),
 });
 
 export interface Config {
@@ -192,6 +218,37 @@ export interface Config {
   };
   recepcion: ConfigRecepcion;
   derivacion: ConfigDerivacion;
+  respuestas: ConfigRespuestas;
+  consulta: ConfigConsulta;
+  archivo: ConfigArchivo;
+}
+
+/** Reglas configurables de las respuestas del área (research D10). */
+export interface ConfigRespuestas {
+  /** FR-001: única regla implementada. */
+  competencia: 'ATENCION_VIGENTE';
+  /** FR-010: solo se admite false. */
+  exigeConformidad: boolean;
+  /** FR-006: enlace que lleva el aviso al administrado. */
+  avisoUrl: string;
+}
+
+/** Límites de intentos fallidos de la consulta pública (FR-017, research D2 y D10). */
+export interface LimiteConsulta {
+  intentos: number;
+  ventanaMinutos: number;
+  bloqueoMinutos: number;
+}
+
+export interface ConfigConsulta {
+  codigo: LimiteConsulta;
+  origen: LimiteConsulta;
+  limpiezaCron: string;
+}
+
+export interface ConfigArchivo {
+  /** FR-020: exigir al menos una respuesta del área antes de archivar. */
+  exigeRespuesta: boolean;
 }
 
 /** Reglas configurables de la derivación (research D8). Todas PENDIENTES de validación. */
@@ -333,5 +390,25 @@ export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
       // La validación ya rechazó `true`.
       exigeDocumentosCompletos: false,
     },
+    respuestas: {
+      // La validación ya rechazó cualquier otro valor.
+      competencia: 'ATENCION_VIGENTE',
+      exigeConformidad: false,
+      avisoUrl: v.RESPUESTA_AVISO_URL ?? `https://${v.DOMINIO}/seguimiento`,
+    },
+    consulta: {
+      codigo: {
+        intentos: v.CONSULTA_CODIGO_INTENTOS,
+        ventanaMinutos: v.CONSULTA_CODIGO_VENTANA_MINUTOS,
+        bloqueoMinutos: v.CONSULTA_CODIGO_BLOQUEO_MINUTOS,
+      },
+      origen: {
+        intentos: v.CONSULTA_ORIGEN_INTENTOS,
+        ventanaMinutos: v.CONSULTA_ORIGEN_VENTANA_MINUTOS,
+        bloqueoMinutos: v.CONSULTA_ORIGEN_BLOQUEO_MINUTOS,
+      },
+      limpiezaCron: v.CONSULTA_LIMPIEZA_CRON,
+    },
+    archivo: { exigeRespuesta: v.ARCHIVO_EXIGE_RESPUESTA === 'true' },
   };
 }

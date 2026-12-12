@@ -5,6 +5,10 @@
  */
 import type { Request, Response } from 'express';
 import { NoAutenticadoError } from '../../../shared/errores.js';
+import type { ArchivoVista } from '../application/archivo-vista.js';
+import type { ArchivarExpedienteUseCase } from '../application/archivar-expediente.use-case.js';
+import type { ConsultarArchivadosUseCase } from '../application/consultar-archivados.use-case.js';
+import type { PrepararArchivoUseCase } from '../application/preparar-archivo.use-case.js';
 import type { ConfirmarRecepcionUseCase } from '../application/confirmar-recepcion.use-case.js';
 import type {
   ConsultarBandejaUseCase,
@@ -29,8 +33,10 @@ import type { PrepararDerivacionUseCase } from '../application/preparar-derivaci
 import type { SubirDocumentoDerivacionUseCase } from '../application/subir-documento-derivacion.use-case.js';
 import type { ArchivoDescargado } from '../domain/consulta-expedientes.port.js';
 import type {
+  ArchivarEntrada,
   DerivarEntrada,
   DevolverEntrada,
+  FiltrosArchivadosEntrada,
   FiltrosBandejaAreaEntrada,
   FiltrosEnviadosEntrada,
 } from './derivacion.schema.js';
@@ -83,8 +89,22 @@ const enviadoJson = (d: ItemEnviado) => ({
   motivoDevolucion: d.motivoDevolucion,
 });
 
+/** contracts/openapi.yaml › ArchivoDelExpediente. */
+const archivoJson = (a: ArchivoVista) => ({
+  expedienteId: a.expedienteId,
+  archivadoEn: a.archivadoEn.toISOString(),
+  area: a.area,
+  archivadoPor: a.archivadoPor,
+  titulo: a.titulo,
+  motivo: a.motivo,
+});
+
 /** contracts/openapi.yaml › DetalleParaArea. */
-const detalleJson = (e: ExpedienteVistoPorArea, vigentes: DerivacionVista[]) => {
+const detalleJson = (
+  e: ExpedienteVistoPorArea,
+  vigentes: DerivacionVista[],
+  archivo: ArchivoVista | null,
+) => {
   const a = e.administrado;
   return {
     expedienteId: e.id,
@@ -118,6 +138,8 @@ const detalleJson = (e: ExpedienteVistoPorArea, vigentes: DerivacionVista[]) => 
       incorporadoEn: d.incorporadoEn.toISOString(),
     })),
     derivacionesVigentes: vigentes.map(aJson),
+    // 005: nulo, o el acto de archivo; un expediente archivado es de solo lectura (RN-04).
+    archivo: archivo ? archivoJson(archivo) : null,
   };
 };
 
@@ -152,6 +174,9 @@ export class DerivacionController {
       recorrido: ConsultarRecorridoUseCase;
       descargarDocumento: DescargarDocumentoAreaUseCase;
       descargarDocumentoDerivacion: DescargarDocumentoDerivacionUseCase;
+      prepararArchivo: PrepararArchivoUseCase;
+      archivar: ArchivarExpedienteUseCase;
+      archivados: ConsultarArchivadosUseCase;
     },
   ) {}
 
@@ -272,7 +297,7 @@ export class DerivacionController {
       expedienteId: expedienteDe(res),
       usuario: usuarioDe(req),
     });
-    res.status(200).json(detalleJson(r.expediente, r.derivacionesVigentes));
+    res.status(200).json(detalleJson(r.expediente, r.derivacionesVigentes, r.archivo));
   };
 
   descargarDocumento = async (req: Request, res: Response): Promise<void> => {
@@ -295,5 +320,48 @@ export class DerivacionController {
       res,
       await this.d.descargarDocumentoDerivacion.ejecutar({ operacionId, usuario: usuarioDe(req) }),
     );
+  };
+
+  // ---- 005 · Archivo (T093)
+
+  prepararArchivo = async (req: Request, res: Response): Promise<void> => {
+    res.status(200).json(await this.d.prepararArchivo.ejecutar(expedienteDe(res), usuarioDe(req)));
+  };
+
+  archivar = async (req: Request, res: Response): Promise<void> => {
+    const r = await this.d.archivar.ejecutar({
+      expedienteId: expedienteDe(res),
+      usuario: usuarioDe(req),
+      motivo: (req.body as ArchivarEntrada).motivo,
+    });
+    res.status(r.repetida ? 200 : 201).json(archivoJson(r.archivo));
+  };
+
+  archivados = async (req: Request, res: Response): Promise<void> => {
+    const { tamanoPagina, ...resto } = validado<{ query: FiltrosArchivadosEntrada }>(res).query;
+    const r = await this.d.archivados.ejecutar({
+      usuario: usuarioDe(req),
+      filtros: {
+        pagina: resto.pagina,
+        tamano: tamanoPagina,
+        ...(resto.desde ? { desde: resto.desde } : {}),
+        ...(resto.hasta ? { hasta: resto.hasta } : {}),
+        ...(resto.codigo ? { codigo: resto.codigo } : {}),
+      },
+    });
+    res.status(200).json({
+      total: r.total,
+      pagina: resto.pagina,
+      tamanoPagina,
+      items: r.elementos.map((e) => ({
+        expedienteId: e.expedienteId,
+        codigo: e.codigo,
+        tipoTramite: e.tipoTramite,
+        administrado: e.administrado,
+        archivadoEn: e.archivadoEn.toISOString(),
+        area: e.area,
+        archivadoPor: e.archivadoPor,
+      })),
+    });
   };
 }

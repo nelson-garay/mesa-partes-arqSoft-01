@@ -9,28 +9,42 @@ import { calcularAcceso, type ConsultaAcceso } from '../domain/acceso.js';
 import type { Finalidad } from '../domain/finalidad.js';
 
 export function crearConsultaAcceso(pool: pg.Pool): ConsultaAcceso {
-  /** Finalidades de las derivaciones vigentes del área (índice derivacion_vigente_por_area). */
-  async function finalidadesVigentes(expedienteId: string, areaId: string): Promise<Finalidad[]> {
-    const { rows } = await clienteActual(pool).query<{ finalidad: Finalidad }>(
-      `SELECT finalidad FROM derivacion.derivacion
+  /**
+   * Finalidades de las derivaciones vigentes del área (índice derivacion_vigente_por_area) y si el
+   * expediente está archivado (la marca `archivada_en` se escribe en todas sus derivaciones).
+   */
+  async function vigentes(
+    expedienteId: string,
+    areaId: string,
+  ): Promise<{ finalidades: Finalidad[]; archivado: boolean }> {
+    const { rows } = await clienteActual(pool).query<{
+      finalidad: Finalidad;
+      archivado: boolean | null;
+    }>(
+      `SELECT finalidad, archivada_en IS NOT NULL AS archivado FROM derivacion.derivacion
         WHERE expediente_id = $1 AND area_destino_id = $2
           AND estado IN ('PENDIENTE_RECEPCION', 'RECIBIDA')`,
       [expedienteId, areaId],
     );
-    return rows.map((r) => r.finalidad);
+    return {
+      finalidades: rows.map((r) => r.finalidad),
+      archivado: rows.some((r) => r.archivado === true),
+    };
   }
 
   return {
     async tieneDerivacionVigente(expedienteId, areaId) {
-      return (await finalidadesVigentes(expedienteId, areaId)).length > 0;
+      return (await vigentes(expedienteId, areaId)).finalidades.length > 0;
     },
     async accesoDeArea(expedienteId, areaId) {
-      return calcularAcceso(await finalidadesVigentes(expedienteId, areaId));
+      const { finalidades, archivado } = await vigentes(expedienteId, areaId);
+      return { ...calcularAcceso(finalidades), ...(archivado ? { archivado: true as const } : {}) };
     },
     async contarPendientesDeAccion(areaId) {
       const { rows } = await clienteActual(pool).query<{ total: number }>(
         `SELECT count(*)::int AS total FROM derivacion.derivacion
           WHERE area_destino_id = $1
+            AND archivada_en IS NULL
             AND (estado = 'PENDIENTE_RECEPCION'
                  OR (estado = 'RECIBIDA' AND finalidad = 'ATENCION'))`,
         [areaId],

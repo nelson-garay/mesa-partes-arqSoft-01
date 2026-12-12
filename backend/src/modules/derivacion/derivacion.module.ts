@@ -18,13 +18,18 @@ import { ConsultarDerivacionUseCase } from './application/consultar-derivacion.u
 import { ConsultarEnviadosUseCase } from './application/consultar-enviados.use-case.js';
 import { ConsultarExpedienteAreaUseCase } from './application/consultar-expediente-area.use-case.js';
 import { ConsultarRecorridoUseCase } from './application/consultar-recorrido.use-case.js';
+import { ArchivarExpedienteUseCase } from './application/archivar-expediente.use-case.js';
+import { ConsultarArchivadosUseCase } from './application/consultar-archivados.use-case.js';
+import { PrepararArchivoUseCase } from './application/preparar-archivo.use-case.js';
 import { DevolverDerivacionUseCase } from './application/devolver-derivacion.use-case.js';
 import { DescargarDocumentoAreaUseCase } from './application/descargar-documento-area.use-case.js';
 import { DescargarDocumentoDerivacionUseCase } from './application/descargar-documento-derivacion.use-case.js';
 import { DerivarExpedienteUseCase } from './application/derivar-expediente.use-case.js';
 import { PrepararDerivacionUseCase } from './application/preparar-derivacion.use-case.js';
 import { SubirDocumentoDerivacionUseCase } from './application/subir-documento-derivacion.use-case.js';
+import { PoliticaArchivo } from './domain/politica-archivo.js';
 import { PoliticaDerivacion } from './domain/politica-derivacion.js';
+import type { RespuestasDelArea } from './domain/respuestas-del-area.port.js';
 import {
   AdministracionAreasAdapter,
   AdministracionPersonalAdapter,
@@ -44,6 +49,10 @@ export interface DependenciasDerivacion {
   areas: Pick<ConsultaAreas, 'obtener' | 'listarActivas' | 'bloquearActivas'>;
   usuarios: Pick<ConsultaUsuarios, 'nombresDeUsuario' | 'activosPorArea'>;
   politica: ConfigDerivacion;
+  /** 005 (FR-020): `ARCHIVO_EXIGE_RESPUESTA`. */
+  archivo: { exigeRespuesta: boolean };
+  /** Puerto del consumidor (ADR-015): solo se consulta con `archivo.exigeRespuesta`. */
+  respuestas: RespuestasDelArea;
   /** Sin él no hay rutas. */
   requerirRol?: RequerirRol;
   /** multer de Recepción, para POST /derivacion/adjuntos. */
@@ -65,6 +74,7 @@ export function crearModuloDerivacion(deps: DependenciasDerivacion) {
     conocimientoDeriva: deps.politica.conocimientoDeriva,
     atencionSimultanea: deps.politica.atencionSimultanea,
   });
+  const politicaArchivo = new PoliticaArchivo({ exigeRespuesta: deps.archivo.exigeRespuesta });
   const historial = new HistorialAdapter(deps.historial);
   const comunes = { repositorio, expedientes, areas, personal, historial, uow: deps.uow };
 
@@ -96,6 +106,19 @@ export function crearModuloDerivacion(deps: DependenciasDerivacion) {
     recorrido: new ConsultarRecorridoUseCase(comunes),
     descargarDocumento: new DescargarDocumentoAreaUseCase(comunes),
     descargarDocumentoDerivacion: new DescargarDocumentoDerivacionUseCase({ ...comunes, archivos }),
+    prepararArchivo: new PrepararArchivoUseCase({
+      repositorio,
+      expedientes,
+      respuestas: deps.respuestas,
+      politica: politicaArchivo,
+    }),
+    archivar: new ArchivarExpedienteUseCase({
+      ...comunes,
+      respuestas: deps.respuestas,
+      politica: politicaArchivo,
+      reloj,
+    }),
+    archivados: new ConsultarArchivadosUseCase(comunes),
   });
 
   return {

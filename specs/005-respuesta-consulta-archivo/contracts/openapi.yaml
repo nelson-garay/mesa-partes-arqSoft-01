@@ -1,0 +1,756 @@
+openapi: 3.1.0
+info:
+  title: Mesa de Partes – Respuesta, consulta de seguimiento y archivo
+  version: 1.0.0
+  description: |
+    Contrato de la funcionalidad 005-respuesta-consulta-archivo (ADR-009). Se suma a los de 001, 002 y
+    003: al implementarlo, estas rutas y esquemas se fusionan en `backend/openapi/openapi.yaml`.
+
+    - Rutas `/respuestas/*` y `/derivacion/*`: requieren la cookie `__Host-sesion` y el rol Usuario de
+      área o Dirección General (Operador de Mesa de Partes solo en el archivo, FR-021). El
+      Administrador del sistema recibe 403. Además del rol, cada acción comprueba el área y el
+      expediente (research D1, D5). Una denegación por esa causa responde 403 y registra
+      `ACCESO_DENEGADO`; un expediente archivado responde 409 `EXPEDIENTE_ARCHIVADO`.
+    - Rutas `/publico/seguimiento*`: **sin sesión** (ADR-004, ADR-016). Exigen código y clave en el
+      **cuerpo** de un POST, nunca en la URL (FR-018). Se montan antes de la autenticación y nunca
+      leen la sesión.
+    - Todo POST envía `X-Requested-With: mesa-partes` y el `Origin` permitido (CSRF global).
+    - Responder, registrar la conformidad y archivar exigen `Idempotency-Key` (research D11).
+    - Los errores usan application/problem+json (RFC 9457) con mensajes en español. El esquema
+      `Problema` es el de 001 y 002.
+    - Las respuestas de `/publico/seguimiento*` llevan `Cache-Control: no-store` y
+      `Referrer-Policy: no-referrer`.
+
+    **Cambios en rutas de la 003** (no se repiten aquí: ya existen en
+    `specs/003-derivacion-expedientes/contracts/openapi.yaml`; este contrato solo documenta lo ajustado):
+    - `GET /derivacion/bandeja` y `GET /derivacion/enviados`: **sin cambio de contrato**; dejan de incluir
+      los expedientes archivados (FR-025) y estos no cuentan como acción pendiente.
+    - `GET /derivacion/expedientes/{expedienteId}`: se **agrega** `archivo` (nulo, o
+      `ArchivoDelExpediente`) y `acciones` ya no ofrece derivar, recibir, devolver, responder, conformidad
+      ni archivar si está archivado. Los campos de 003 no cambian.
+    - `POST /derivacion/expedientes/{expedienteId}/derivaciones`,
+      `POST /derivacion/derivaciones/{derivacionId}/recepcion` y
+      `POST /derivacion/derivaciones/{derivacionId}/devolucion`: se **agrega** la respuesta
+      `409 EXPEDIENTE_ARCHIVADO` (`components.responses.ExpedienteArchivado`), comprobada dentro del
+      bloqueo por expediente (RN-04).
+servers:
+  - url: /api/v1
+
+tags:
+  - name: Respuestas
+  - name: Conformidad del voucher
+  - name: Archivo
+  - name: Consulta pública
+
+paths:
+  # ------------------------------------------------------------ Respuestas (historia 1)
+  /respuestas/expedientes/{expedienteId}/preparacion:
+    get:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: ¿Puede el usuario responder este expediente? (FR-001, FR-005)
+      description: |
+        Indica si puede responder y, si no, el motivo. No registra un evento: no muestra datos del
+        administrado.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Preparación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparacionRespuesta' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /respuestas/adjuntos:
+    post:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: Subir un documento de respuesta, todavía sin confirmar (FR-003)
+      description: |
+        Mismas reglas y límites que `/derivacion/adjuntos` (validación del contenido real, SHA-256,
+        `temporal/`). El adjunto es del usuario que lo sube y vence según `ADJUNTO_TEMPORAL_HORAS`.
+      parameters:
+        - { $ref: '#/components/parameters/XRequestedWith' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              properties:
+                archivo: { type: string, format: binary }
+      responses:
+        '201':
+          description: Adjunto temporal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdjuntoTemporal' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '413': { $ref: '#/components/responses/ArchivoMuyGrande' }
+        '422': { $ref: '#/components/responses/ArchivoRechazado' }
+
+  /respuestas/expedientes/{expedienteId}/respuestas:
+    post:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: Registrar una respuesta (FR-001 a FR-007)
+      description: |
+        Una sola transacción (research D11): la respuesta, sus documentos, los eventos
+        `RESPUESTA_REGISTRADA` y `DOCUMENTO_RESPUESTA_INCORPORADO` y, si el expediente tiene correo,
+        el aviso encolado. Un fallo del correo no afecta el registro (RC05). No cambia las
+        derivaciones (FR-005). Para corregir una respuesta, `corrigeId` apunta a la anterior, que no
+        se modifica.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NuevaRespuesta' }
+      responses:
+        '201':
+          description: Respuesta registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RespuestaDelArea' }
+        '200':
+          description: Reintento con la misma `Idempotency-Key`; devuelve la respuesta ya registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RespuestaDelArea' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403':
+          description: |
+            El área no tiene una derivación de atención vigente, solo de conocimiento, o es Mesa de
+            Partes sin atención (escenario 4). Registra `ACCESO_DENEGADO`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: |
+            `EXPEDIENTE_ARCHIVADO` (escenario 9), `OPERACION_EN_CURSO` o la corrección de una
+            respuesta de otro expediente (`CORRECCION_INVALIDA`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '422':
+          description: Sin texto, o un documento que no pasó la validación de 002 (escenarios 5 y 6)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+    get:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: Respuestas del expediente, para el personal con acceso (FR-006, FR-028)
+      description: |
+        Las respuestas de todas las áreas, con el estado del envío de su aviso (FR-006). Quien puede
+        verlas es quien tiene acceso a los datos del expediente (`ConsultaAcceso`, ADR-015); no se
+        amplía. Registra el acceso a los datos del administrado solo si incluye el correo (no lo
+        incluye).
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Respuestas, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RespuestaDelArea' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /respuestas/expedientes/{expedienteId}/respuestas/{respuestaId}/documentos/{documentoId}:
+    get:
+      tags: [Respuestas]
+      security: [{ cookieSesion: [] }]
+      summary: Descargar un documento de respuesta, como personal
+      description: |
+        Comprueba la huella antes de entregarlo (ADR-012); registra `DOCUMENTO_DESCARGADO`. Solo
+        para quien tiene acceso a los documentos del expediente (ADR-015).
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { name: respuestaId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: documentoId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: El documento tal como se guardó
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: Documento alterado o faltante (`DOCUMENTO_ALTERADO`); se avisa a TI
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+  # ------------------------------------------------------ Conformidad (historia 2, recortable)
+  /respuestas/expedientes/{expedienteId}/conformidad:
+    get:
+      tags: [Conformidad del voucher]
+      security: [{ cookieSesion: [] }]
+      summary: Conformidad vigente y su historia (FR-008 a FR-010)
+      description: |
+        Solo con derivación de atención vigente (`Acceso.voucher`, 003). Un área de conocimiento o
+        sin derivación recibe 403 y se registra (escenario 5). En un trámite sin costo responde
+        `ofrece: false` (escenario 4).
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Conformidad
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConformidadDelExpediente' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    post:
+      tags: [Conformidad del voucher]
+      security: [{ cookieSesion: [] }]
+      summary: Registrar la conformidad del voucher (FR-008, FR-009)
+      description: |
+        Una conformidad nueva por cada cambio; rige la última y las anteriores se conservan. Un
+        `NO_CONFORME` exige `motivo`; «recibido sin voucher» solo admite `NO_CONFORME`. No se muestra
+        al administrado (FR-011).
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NuevaConformidad' }
+      responses:
+        '201':
+          description: Conformidad registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conformidad' }
+        '200':
+          description: Reintento con la misma `Idempotency-Key`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conformidad' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: '`EXPEDIENTE_ARCHIVADO`, `OPERACION_EN_CURSO`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '422':
+          description: |
+            `MOTIVO_OBLIGATORIO`, `SIN_VOUCHER_SOLO_NO_CONFORME` o `TRAMITE_SIN_COSTO`
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+
+  # -------------------------------------------------------------- Archivo (historia 4)
+  /derivacion/expedientes/{expedienteId}/archivo/preparacion:
+    get:
+      tags: [Archivo]
+      security: [{ cookieSesion: [] }]
+      summary: ¿Puede el usuario archivar este expediente? (FR-020 a FR-022)
+      description: |
+        Indica si puede archivar y, si no, el motivo: `SIN_ATENCION_VIGENTE`,
+        `PENDIENTE_DE_RECEPCION` (primero debe confirmarse o devolverse, escenario 5),
+        `EXPEDIENTE_DERIVADO` (Mesa de Partes, escenario 3), `EXIGE_RESPUESTA` o
+        `YA_ARCHIVADO`. No registra un evento.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Preparación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparacionArchivo' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /derivacion/expedientes/{expedienteId}/archivo:
+    post:
+      tags: [Archivo]
+      security: [{ cookieSesion: [] }]
+      summary: Archivar el expediente (FR-020 a FR-024)
+      description: |
+        Una sola transacción bajo el bloqueo por expediente (research D5, D11): el acto, las marcas
+        en las derivaciones y en el expediente, y el evento `EXPEDIENTE_ARCHIVADO`. No cierra ni
+        cambia el estado de ninguna derivación ni borra nada. Un área sin derivación de atención
+        vigente, o Mesa de Partes con un expediente ya derivado, recibe 403 y queda registrado.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { $ref: '#/components/parameters/XRequestedWith' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              properties:
+                motivo: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '201':
+          description: Expediente archivado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArchivoDelExpediente' }
+        '200':
+          description: Reintento con la misma `Idempotency-Key`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArchivoDelExpediente' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: |
+            `EXPEDIENTE_ARCHIVADO` (ya estaba), `DERIVACION_PENDIENTE_DE_RECEPCION` (escenario 5) o
+            `OPERACION_EN_CURSO`. El que llega segundo ve el estado actual y no crea registros (SC-010).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+
+  /derivacion/archivados:
+    get:
+      tags: [Archivo]
+      security: [{ cookieSesion: [] }]
+      summary: Vista de archivados (FR-025)
+      description: |
+        Para un área: los expedientes archivados en los que participó como origen o destino de alguna
+        derivación. Para Mesa de Partes: todos. Orden por fecha de archivo, de la más reciente. No
+        incluye datos del administrado salvo el nombre (pedido por lote a Recepción, como la bandeja
+        de 003) y solo para quien conserva el acceso a datos (FR-026 de 003).
+      parameters:
+        - { $ref: '#/components/parameters/Pagina' }
+        - { $ref: '#/components/parameters/TamanoPagina' }
+        - { name: codigo, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Página de archivados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaArchivados' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+
+  # --------------------------------------------------------- Consulta pública (historia 3)
+  /publico/seguimiento:
+    post:
+      tags: [Consulta pública]
+      security: []
+      summary: Consultar el seguimiento de un expediente (FR-012 a FR-019)
+      description: |
+        Sin cuenta. Exige **código y clave** en el cuerpo (conocer solo el código no basta).
+
+        **Respuestas** (research D4):
+        - `200`: el seguimiento, en lenguaje del administrado.
+        - `401 CONSULTA_NO_AUTORIZADA`: código inexistente, clave incorrecta o forma inválida. **La
+          respuesta es idéntica en estos tres casos** (cuerpo, cabeceras y, dentro del margen de
+          medición, tiempo): nunca revela si un código existe.
+        - `429 CONSULTA_BLOQUEADA`: el código **o** el origen alcanzó su máximo de intentos fallidos
+          (5 en 15 min por código; 20 en 1 h por origen; valores iniciales **[PENDIENTE]**,
+          configurables). Igual para códigos existentes e inexistentes. **No dice qué límite fue ni
+          cuánto falta**: sin `Retry-After` y sin `reintentarEn`.
+
+        Cada intento se reserva antes de verificar y se devuelve si la clave fue correcta, así que el
+        límite es exacto bajo concurrencia (ADR-017). La clave nunca se registra.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredencialesDeConsulta' }
+      responses:
+        '200':
+          description: Seguimiento
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeguimientoPublico' }
+        '401': { $ref: '#/components/responses/ConsultaNoAutorizada' }
+        '429': { $ref: '#/components/responses/ConsultaBloqueada' }
+
+  /publico/seguimiento/documentos/{documentoId}:
+    post:
+      tags: [Consulta pública]
+      security: []
+      summary: Descargar un documento de respuesta (FR-015, escenarios 3 y 7)
+      description: |
+        Es un `POST` con código y clave en el cuerpo (no hay sesión del administrado ni enlaces con la
+        clave, FR-018). Verifica las credenciales **igual que la consulta** y cuenta en los mismos
+        contadores. Solo entrega documentos de **respuesta de ese expediente**: un documento de otro
+        expediente, uno inexistente o uno presentado dan la misma `401 CONSULTA_NO_AUTORIZADA`. Comprueba
+        la huella antes de entregarlo y registra `DOCUMENTO_RESPUESTA_DESCARGADO`.
+      parameters:
+        - name: documentoId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredencialesDeConsulta' }
+      responses:
+        '200':
+          description: El documento tal como se guardó
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+            X-Content-Type-Options: { schema: { type: string, const: nosniff } }
+            Content-Disposition: { schema: { type: string, examples: ['attachment; filename="respuesta.pdf"'] } }
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/ConsultaNoAutorizada' }
+        '429': { $ref: '#/components/responses/ConsultaBloqueada' }
+        '502':
+          description: |
+            Documento alterado o faltante: no se entrega; error genérico para el administrado y aviso
+            a TI (`DOCUMENTO_ALTERADO`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+components:
+  securitySchemes:
+    cookieSesion: { type: apiKey, in: cookie, name: __Host-sesion }
+
+  parameters:
+    XRequestedWith: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/parameters/XRequestedWith' }
+    IdempotencyKey: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/parameters/IdempotencyKey' }
+    Pagina: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/parameters/Pagina' }
+    TamanoPagina: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/parameters/TamanoPagina' }
+    ExpedienteId:
+      name: expedienteId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    EntradaInvalida: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/EntradaInvalida' }
+    NoAutenticado: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/NoAutenticado' }
+    Prohibido: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/Prohibido' }
+    NoEncontrado: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/NoEncontrado' }
+    FaltaIdempotencyKey: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/FaltaIdempotencyKey' }
+    ArchivoMuyGrande: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/ArchivoMuyGrande' }
+    ArchivoRechazado: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/ArchivoRechazado' }
+    ExpedienteArchivado:
+      description: |
+        `EXPEDIENTE_ARCHIVADO` (RN-04): un expediente archivado es de solo lectura. Se agrega a las rutas
+        de 003 que derivan, reciben y devuelven.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ConsultaNoAutorizada:
+      description: |
+        «El código o la clave no son correctos». **Un único cuerpo** para código inexistente, clave
+        incorrecta, forma inválida y documento ajeno o inexistente (FR-016).
+      headers:
+        Cache-Control: { schema: { type: string, const: no-store } }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemaConsulta' }
+          example:
+            type: about:blank
+            title: Consulta no autorizada
+            status: 401
+            codigo: CONSULTA_NO_AUTORIZADA
+            detail: El código o la clave no son correctos.
+    ConsultaBloqueada:
+      description: |
+        Demasiados intentos. Igual para códigos existentes e inexistentes; no dice qué límite
+        (código u origen) se alcanzó ni cuánto falta (sin `Retry-After`).
+      headers:
+        Cache-Control: { schema: { type: string, const: no-store } }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemaConsulta' }
+          example:
+            type: about:blank
+            title: Demasiados intentos
+            status: 429
+            codigo: CONSULTA_BLOQUEADA
+            detail: Se hicieron demasiados intentos. Vuelva a intentarlo más tarde.
+
+  schemas:
+    Problema: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/schemas/Problema' }
+    AdjuntoTemporal: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/schemas/AdjuntoTemporal' }
+
+    ProblemaConsulta:
+      type: object
+      description: |
+        `Problema` acotado para la consulta pública. **No** lleva el código consultado, ningún campo que
+        dependa de si el código existe ni identificadores internos.
+      required: [type, title, status, detail, codigo]
+      additionalProperties: false
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer, enum: [401, 429] }
+        codigo: { type: string, enum: [CONSULTA_NO_AUTORIZADA, CONSULTA_BLOQUEADA] }
+        detail: { type: string }
+
+    CredencialesDeConsulta:
+      type: object
+      required: [codigo, clave]
+      additionalProperties: false
+      properties:
+        codigo:
+          type: string
+          maxLength: 40
+          description: Código del expediente, por ejemplo `EXP-2026-000123`
+        clave:
+          type: string
+          maxLength: 40
+          description: |
+            Clave de consulta de 002, con o sin guiones y en mayúsculas o minúsculas
+            (`ABCD-EF12-3456`). **Nunca va en la URL ni se registra.**
+
+    # ---- Respuestas
+    PreparacionRespuesta:
+      type: object
+      required: [puedeResponder]
+      properties:
+        puedeResponder: { type: boolean }
+        motivoNoPuede:
+          type: string
+          enum: [SIN_ATENCION_VIGENTE, SOLO_CONOCIMIENTO, EXPEDIENTE_ARCHIVADO, ROL_SIN_PERMISO]
+        tieneCorreo:
+          type: boolean
+          description: Si habrá aviso al administrado; no incluye el correo
+
+    NuevaRespuesta:
+      type: object
+      required: [texto]
+      additionalProperties: false
+      properties:
+        texto: { type: string, minLength: 1, maxLength: 5000 }
+        adjuntos:
+          type: array
+          maxItems: 10
+          description: Ids de adjuntos temporales propios (`/respuestas/adjuntos`)
+          items: { type: string, format: uuid }
+        corrigeId:
+          type: [string, 'null']
+          format: uuid
+          description: Respuesta anterior que esta corrige; no se modifica (FR-004)
+
+    DocumentoDeRespuesta:
+      type: object
+      required: [id, nombre, tipoMime, tamanoBytes]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        tipoMime: { type: string, enum: [application/pdf, application/zip] }
+        tamanoBytes: { type: integer }
+
+    EnvioDeAviso:
+      type: object
+      description: Estado del aviso por correo, visible para el área (FR-006)
+      required: [estado]
+      properties:
+        estado: { type: string, enum: [PENDIENTE, ENVIADO, FALLIDO, SIN_CORREO] }
+        intentos: { type: integer }
+        enviadoEn: { type: [string, 'null'], format: date-time }
+
+    RespuestaDelArea:
+      type: object
+      required: [id, expedienteId, area, responsable, registradaEn, texto, documentos, aviso]
+      properties:
+        id: { type: string, format: uuid }
+        expedienteId: { type: string, format: uuid }
+        corrigeId: { type: [string, 'null'], format: uuid }
+        area: { type: string }
+        responsable:
+          type: string
+          description: Nombre del usuario; **solo para el personal**, nunca para el administrado
+        registradaEn: { type: string, format: date-time }
+        texto: { type: string }
+        documentos:
+          type: array
+          items: { $ref: '#/components/schemas/DocumentoDeRespuesta' }
+        aviso: { $ref: '#/components/schemas/EnvioDeAviso' }
+
+    # ---- Conformidad
+    NuevaConformidad:
+      type: object
+      required: [resultado]
+      additionalProperties: false
+      properties:
+        resultado: { type: string, enum: [CONFORME, NO_CONFORME] }
+        motivo:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Obligatorio si es `NO_CONFORME`
+
+    Conformidad:
+      type: object
+      required: [id, resultado, area, responsable, registradaEn]
+      properties:
+        id: { type: string, format: uuid }
+        resultado: { type: string, enum: [CONFORME, NO_CONFORME] }
+        motivo: { type: [string, 'null'] }
+        area: { type: string }
+        responsable: { type: string }
+        registradaEn: { type: string, format: date-time }
+        sinVoucher: { type: boolean }
+
+    ConformidadDelExpediente:
+      type: object
+      required: [ofrece]
+      properties:
+        ofrece:
+          type: boolean
+          description: Falso en un trámite sin costo (escenario 4)
+        soloNoConforme:
+          type: boolean
+          description: Verdadero si el expediente llegó «sin voucher» (escenario 3)
+        vigente:
+          oneOf:
+            - { type: 'null' }
+            - { $ref: '#/components/schemas/Conformidad' }
+        historia:
+          type: array
+          description: Las anteriores, de la más reciente a la más antigua
+          items: { $ref: '#/components/schemas/Conformidad' }
+
+    # ---- Archivo
+    PreparacionArchivo:
+      type: object
+      required: [puedeArchivar]
+      properties:
+        puedeArchivar: { type: boolean }
+        titulo: { type: string, enum: [AREA, MESA_DE_PARTES] }
+        motivoNoPuede:
+          type: string
+          enum:
+            - SIN_ATENCION_VIGENTE
+            - PENDIENTE_DE_RECEPCION
+            - EXPEDIENTE_DERIVADO
+            - EXIGE_RESPUESTA
+            - YA_ARCHIVADO
+            - ROL_SIN_PERMISO
+
+    ArchivoDelExpediente:
+      type: object
+      required: [expedienteId, archivadoEn, area, titulo, motivo]
+      properties:
+        expedienteId: { type: string, format: uuid }
+        archivadoEn: { type: string, format: date-time }
+        area: { type: string }
+        archivadoPor: { type: string, description: Nombre; solo para el personal }
+        titulo: { type: string, enum: [AREA, MESA_DE_PARTES] }
+        motivo: { type: string }
+
+    ResumenArchivado:
+      type: object
+      required: [expedienteId, codigo, archivadoEn, area]
+      properties:
+        expedienteId: { type: string, format: uuid }
+        codigo: { type: string }
+        tipoTramite: { type: [string, 'null'] }
+        administrado:
+          type: [string, 'null']
+          description: Solo si el área conserva el acceso a datos (FR-026 de 003)
+        archivadoEn: { type: string, format: date-time }
+        area: { type: string }
+        archivadoPor: { type: string }
+
+    PaginaArchivados:
+      type: object
+      required: [total, pagina, tamanoPagina, items]
+      properties:
+        total: { type: integer }
+        pagina: { type: integer }
+        tamanoPagina: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ResumenArchivado' }
+
+    # ---- Consulta pública (lista blanca, research D6)
+    SeguimientoPublico:
+      type: object
+      description: |
+        **Lista blanca**: lo que no está aquí no puede filtrarse. No hay nombres de personal, roles,
+        motivos, indicaciones, voucher, conformidad, documentos presentados, documento de identidad
+        ni correo (FR-014, SC-007).
+      required: [codigo, estado, areaActual, recibidoEn, recorrido, respuestas]
+      additionalProperties: false
+      properties:
+        codigo: { type: string }
+        estado:
+          type: string
+          enum: [RECIBIDO, EN_TRAMITE, RESPONDIDO, ARCHIVADO]
+          description: Nombres propuestos, **[PENDIENTE]** de validación por el instituto (FR-013)
+        estadoTexto:
+          type: string
+          description: El texto que se muestra («Recibido», «En trámite», «Respondido», «Archivado»)
+        areaActual: { type: string }
+        tipoTramite: { type: [string, 'null'] }
+        recibidoEn: { type: string, format: date-time }
+        recorrido:
+          type: array
+          items: { $ref: '#/components/schemas/PasoPublico' }
+        respuestas:
+          type: array
+          items: { $ref: '#/components/schemas/RespuestaPublica' }
+
+    PasoPublico:
+      type: object
+      required: [en, area, texto]
+      additionalProperties: false
+      properties:
+        en: { type: string, format: date-time }
+        area: { type: string }
+        texto:
+          type: string
+          examples: ['Recibido en Mesa de Partes', 'Enviado a Secretaría Académica', 'Respondido', 'Archivado']
+
+    RespuestaPublica:
+      type: object
+      required: [id, area, en, texto, documentos]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        area: { type: string }
+        en: { type: string, format: date-time }
+        texto: { type: string }
+        documentos:
+          type: array
+          items:
+            type: object
+            required: [id, nombre, tipoMime, tamanoBytes]
+            additionalProperties: false
+            properties:
+              id: { type: string, format: uuid }
+              nombre: { type: string }
+              tipoMime: { type: string }
+              tamanoBytes: { type: integer }

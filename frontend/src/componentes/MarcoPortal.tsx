@@ -7,7 +7,10 @@ export default function MarcoPortal({ children }: { children: ReactNode }) {
     <div className="pagina">
       <header className="cabecera">
         <strong>Mesa de Partes virtual · IES Público Manuel Antonio Hierro Pozo</strong>
-        <Link to="/iniciar-sesion">Acceso del personal</Link>
+        <nav aria-label="Portal">
+          <Link to="/seguimiento">Consultar mi trámite</Link>{' '}
+          <Link to="/iniciar-sesion">Acceso del personal</Link>
+        </nav>
       </header>
       <main className="contenido portal">{children}</main>
     </div>

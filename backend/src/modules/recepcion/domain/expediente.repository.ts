@@ -60,6 +60,8 @@ export interface ExpedienteCompleto {
   revisadoEn?: Date | null;
   revisadoPor?: string | null;
   derivadoEn?: Date | null;
+  /** Se fija una sola vez al archivar (005): un expediente archivado es de solo lectura. */
+  archivadoEn?: Date | null;
   documentos: Array<{
     id: string;
     clase: ClaseAdjunto;
@@ -140,10 +142,23 @@ export interface RepositorioExpedientes {
     documentos: NuevoDocumento[],
   ): Promise<void>;
   obtenerResumen(codigo: string): Promise<ResumenExpediente | null>;
+  /**
+   * Para la consulta pública (005, T064): el expediente por código con el hash de su clave. Es el
+   * único lugar que lo expone, y solo para el verificador de Consulta.
+   */
+  localizarPorCodigo(codigo: string): Promise<{
+    id: string;
+    codigo: string;
+    claveHash: string;
+    recibidoEn: Date;
+    tipoTramite: string | null;
+  } | null>;
   /** null si el id no tiene formato de uuid o no existe. */
   obtenerResumenPorId(id: string): Promise<ResumenExpediente | null>;
   /** Una sola vez: si ya estaba derivado, ExpedienteYaDerivadoError. */
   marcarDerivado(id: string, usuarioId: string, en: Date): Promise<void>;
+  /** Una sola vez (005): si ya estaba archivado, ExpedienteArchivadoError. */
+  marcarArchivado(id: string, usuarioId: string, en: Date): Promise<void>;
   /** Una página de la bandeja de un área, en una sola consulta por clave primaria (D7). */
   resumenesPorIds(ids: string[]): Promise<Map<string, ResumenParaBandeja>>;
 }

@@ -5,7 +5,8 @@
  */
 import type { Finalidad } from './finalidad.js';
 
-export interface Acceso {
+/** Lo que decide la regla de acceso a partir de las derivaciones vigentes (003, sin cambios). */
+export interface AccesoBase {
   /** Datos del administrado. */
   datos: boolean;
   documentos: boolean;
@@ -14,8 +15,18 @@ export interface Acceso {
   motivo: 'DERIVACION_VIGENTE' | 'SIN_DERIVACION_VIGENTE';
 }
 
+/**
+ * El acceso de un área a un expediente. `archivado` se agrega en la 005 (RN-04): el expediente
+ * archivado conserva exactamente los mismos `datos`, `documentos`, `voucher` y `motivo` (FR-025),
+ * porque sus derivaciones siguen vigentes.
+ */
+export interface Acceso extends AccesoBase {
+  /** Solo está presente (y es `true`) si el expediente está archivado: 003 no cambia de forma. */
+  archivado?: true;
+}
+
 /** `finalidades`: las de las derivaciones vigentes del área sobre el expediente. */
-export function calcularAcceso(finalidades: readonly Finalidad[]): Acceso {
+export function calcularAcceso(finalidades: readonly Finalidad[]): AccesoBase {
   const vigente = finalidades.length > 0;
   return {
     datos: vigente,
@@ -31,7 +42,8 @@ export interface ConsultaAcceso {
   /**
    * Derivaciones hacia el área que requieren acción: PENDIENTE_RECEPCION de cualquier finalidad, o
    * RECIBIDA de ATENCION. Una de conocimiento ya recibida no cuenta, aunque siga dando acceso
-   * (research D16; alcance [PENDIENTE] de validación con el instituto).
+   * (research D16; alcance [PENDIENTE] de validación con el instituto). Las de un expediente
+   * archivado no cuentan: no hay nada que hacer sobre ellas (005, FR-025).
    */
   contarPendientesDeAccion(areaId: string): Promise<number>;
 }

@@ -2,6 +2,7 @@
  * Llamadas a /derivacion/* del personal (003, contracts/openapi.yaml; T077). Derivar lleva una
  * Idempotency-Key por formulario (003 research D2).
  */
+import type { ArchivoDelExpediente } from './archivo';
 import { pedirArchivo, subirArchivo } from './archivos';
 import { solicitar } from './cliente';
 import type {
@@ -140,6 +141,8 @@ export interface DetalleParaArea {
   };
   documentos: DocumentoRecibido[];
   derivacionesVigentes: DerivacionVista[];
+  /** Presente si el expediente está archivado: de solo lectura (005, historia 4). */
+  archivo?: ArchivoDelExpediente | null;
 }
 
 export const apiDerivacion = {

@@ -273,3 +273,36 @@ export class DerivacionCambioEstadoError extends ReglaNegocioError {
     super(mensaje, 'DERIVACION_CAMBIO_ESTADO');
   }
 }
+
+// --------------------------------------------------------------------------- 005: Respuestas
+
+/** El área no puede responder el expediente (FR-001; research D1) → 403. */
+export class SinCompetenciaRespuestaError extends AccesoDenegadoError {
+  constructor(
+    codigo: 'ROL_SIN_PERMISO' | 'SOLO_CONOCIMIENTO' | 'SIN_ATENCION_VIGENTE',
+    mensaje: string,
+  ) {
+    super(mensaje, codigo);
+  }
+}
+
+/** El expediente está archivado: es de solo lectura (RN-04; FR-021) → 409. */
+export class ExpedienteArchivadoError extends ReglaNegocioError {
+  constructor(mensaje = 'El expediente está archivado: ya no admite más actuaciones.') {
+    super(mensaje, 'EXPEDIENTE_ARCHIVADO');
+  }
+}
+
+/** El área debe haber respondido antes de archivar (`ARCHIVO_EXIGE_RESPUESTA`, FR-020) → 409. */
+export class ArchivoExigeRespuestaError extends ReglaNegocioError {
+  constructor(mensaje = 'Para archivar este expediente, el área debe haber respondido antes.') {
+    super(mensaje, 'ARCHIVO_EXIGE_RESPUESTA');
+  }
+}
+
+/** Una respuesta solo corrige otra del mismo expediente (FR-004) → 409. */
+export class CorreccionInvalidaError extends ReglaNegocioError {
+  constructor(mensaje = 'Solo puede corregir una respuesta de este mismo expediente.') {
+    super(mensaje, 'CORRECCION_INVALIDA');
+  }
+}

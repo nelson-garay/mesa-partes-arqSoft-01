@@ -2,7 +2,7 @@
 
 > **Proyecto:** Sistema de Gestión Documentaria – Mesa de Partes · **Módulo detallado:** Derivación  
 > **Modelo:** C4 · Nivel 4 de 4 · **Notación:** UML  
-> **Versión:** 1.0 · diseño previo a la implementación; se actualiza al implementar el módulo
+> **Versión:** 1.1 · incluye las clases de la funcionalidad 005 (respuestas, consulta y archivo)
 
 ---
 
@@ -95,6 +95,47 @@ Mostrar **cómo está organizado el código** de un componente del nivel 3: sus 
 | Alt. | Alternativa | Si se incumple una regla u otra persona cambió el estado antes, no se guarda nada y se responde `403` o `409` |
 
 La devolución sigue el mismo esquema en una sola transacción: la original pasa a DEVUELTA y se crea la derivación inversa con el motivo (detalle en `diseño-interno-de-modulos.md`, sección 5.1).
+
+---
+
+## 3.1 Clases de la funcionalidad 005
+
+Se describen en tablas; los diagramas SVG de estas clases son opcionales (T117) y no se han regenerado. El detalle por capa está en `03-diseño-de-software/diseño-interno-de-modulos.md`, sección 7. Todas siguen la misma regla de dependencia: el dominio no conoce la infraestructura.
+
+| Clase | Módulo · capa | Tipo | Responsabilidad |
+|---|---|---|---|
+| `Respuesta` | `respuestas` · Dominio | Entidad inmutable | Respuesta del área al administrado: texto de 1 a 5000 caracteres; una corrección es otra respuesta que referencia a la anterior (`corrigeId`) |
+| `DocumentoRespuesta` | `respuestas` · Dominio | Entidad inmutable | Documento adjunto a una respuesta, guardado con su huella SHA-256 |
+| `PoliticaRespuesta` | `respuestas` · Dominio | Servicio de dominio | Decide quién responde: rol permitido y atención vigente; distingue solo conocimiento, sin atención y expediente archivado |
+| `RegistrarRespuestaUseCase` | `respuestas` · Aplicación | Caso de uso | Registra la respuesta, el historial y el aviso en una transacción, bajo el bloqueo del expediente |
+| `CompuertaExpediente` | `respuestas` · Dominio | Interfaz (puerto) | Estado para actuar: atención vigente, solo conocimiento, archivado; la implementa `PostgresCompuertaExpediente` de Derivación |
+| `PostgresRespuestaRepository` | `respuestas` · Infraestructura | Repositorio | Guarda respuestas y documentos en el esquema `respuestas` |
+| `PoliticaIntentos` | `consulta` · Dominio | Servicio de dominio | Regla «reservar antes de verificar»: máximo de intentos por ventana y bloqueo; modelo en memoria de la sentencia atómica de PostgreSQL |
+| `ContadoresDeIntentos` | `consulta` · Dominio | Interfaz (puerto) | `reservar`, `devolver` y `limpiar` los contadores por código y por origen |
+| `PostgresContadoresIntentos` | `consulta` · Infraestructura | Repositorio | Implementa el puerto con una sentencia atómica fuera de la unidad de trabajo; guarda solo un HMAC (ADR-017) |
+| `VerificadorClave` · `Argon2VerificadorClave` | `consulta` · Dominio / Infraestructura | Interfaz y adaptador | Verificación Argon2id; con un código inexistente verifica contra un hash simulado |
+| `AutenticadorConsulta` | `consulta` · Aplicación | Servicio de aplicación | Reserva, verifica y devuelve la reserva; da respuestas indistinguibles (ADR-016) |
+| `ConsultarSeguimientoUseCase` | `consulta` · Aplicación | Caso de uso | Calcula estado, área actual y recorrido con hechos neutros de otros módulos |
+| `EstadoPublico` · `calcularEstado` · `TextosPublicos` | `consulta` · Dominio | Enumeración, función y constantes | Estados Recibido, En trámite, Respondido y Archivado (nombres **[PENDIENTE]**); el texto del administrado vive solo aquí |
+| `ConsultaController` · `origen.middleware` | `consulta` · Presentación | Controlador y middleware | `POST /api/v1/publico/seguimiento` y descarga de documentos; `401` y `429` con mensaje fijo y `Cache-Control: no-store` |
+| `ArchivoExpediente` | `derivacion` · Dominio | Objeto de valor inmutable | Acto de archivar: motivo, quién, área, título y fecha; no hay reapertura |
+| `PoliticaArchivo` | `derivacion` · Dominio | Servicio de dominio | Quién archiva (área con atención recibida o Mesa de Partes en lo que ingresó) y qué lo impide |
+| `SituacionExpediente` | `derivacion` · Dominio | Objeto de valor | Gana el hecho `archivado`, leído bajo el bloqueo del expediente |
+| `ArchivarExpedienteUseCase` · `PrepararArchivoUseCase` · `ConsultarArchivadosUseCase` | `derivacion` · Aplicación | Casos de uso | Archivar con `Idempotency-Key`, preparar el diálogo y listar archivados |
+
+No hay clases de conformidad del voucher: esa fase (migración 013) no está implementada.
+
+### Secuencia: consultar seguimiento (resumen)
+
+| Paso | Origen → destino | Acción |
+|---|---|---|
+| 1 | Cliente público → `ConsultaController` | `POST /api/v1/publico/seguimiento` con código y clave en el cuerpo |
+| 2 | `ConsultaController` → `AutenticadorConsulta` | Reserva un intento por código y por origen (`ContadoresDeIntentos`); si está bloqueado, `429` |
+| 3 | `AutenticadorConsulta` → `VerificadorClave` | Verifica la clave (o un hash simulado si el código no existe); si falla, `401` con el mismo mensaje |
+| 4 | `AutenticadorConsulta` → `ContadoresDeIntentos` | En un acierto, devuelve la reserva |
+| 5 | `ConsultarSeguimientoUseCase` → puertos | Lee hechos de Recepción, Derivación y Respuestas y calcula estado, área y recorrido |
+| 6 | `ConsultarSeguimientoUseCase` → `RegistroHistorial` | Registra el evento de la consulta |
+| 7 | `ConsultaController` → cliente | Responde `200` con `no-store` |
 
 ---
 

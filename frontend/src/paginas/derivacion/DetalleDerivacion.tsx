@@ -9,6 +9,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { apiArchivo, TEXTOS_NO_PUEDE_ARCHIVAR, type PreparacionArchivo } from '../../api/archivo';
 import { guardarArchivo } from '../../api/archivos';
 import { ErrorApi } from '../../api/cliente';
 import {
@@ -18,13 +19,20 @@ import {
   type RecorridoExpediente,
 } from '../../api/derivacion';
 import { NOMBRES_DE_CLASE_DOCUMENTO } from '../../api/publico';
+import { apiRespuestas, type RespuestaDelArea } from '../../api/respuestas';
 import Cabecera from '../../componentes/Cabecera';
+import DialogoArchivar from '../../componentes/DialogoArchivar';
 import DialogoDerivar from '../../componentes/DialogoDerivar';
 import DialogoDevolver from '../../componentes/DialogoDevolver';
+import DialogoResponder from '../../componentes/DialogoResponder';
 import EtiquetaFinalidad from '../../componentes/EtiquetaFinalidad';
 import MensajeError from '../../componentes/MensajeError';
 import Recorrido from '../../componentes/Recorrido';
-import { NOMBRES_DE_ESTADO, textoCambioDeEstado } from '../../etiquetas-derivacion';
+import {
+  NOMBRES_DE_AVISO,
+  NOMBRES_DE_ESTADO,
+  textoCambioDeEstado,
+} from '../../etiquetas-derivacion';
 import { RUTA_BANDEJA_AREA } from '../../sesion/Guardas';
 import { useSesion } from '../../sesion/contexto';
 
@@ -53,6 +61,17 @@ export default function DetalleDerivacion() {
   const [preparado, setPreparado] = useState<{ id: string; puede: boolean } | null>(null);
   const [derivando, setDerivando] = useState(false);
   const [devolviendo, setDevolviendo] = useState(false);
+  const [archivando, setArchivando] = useState(false);
+  const [paraArchivar, setParaArchivar] = useState<{
+    expedienteId: string;
+    datos: PreparacionArchivo;
+  } | null>(null);
+  const [respondiendo, setRespondiendo] = useState<{ corrigeId?: string } | null>(null);
+  const [respuestas, setRespuestas] = useState<RespuestaDelArea[]>([]);
+  const [puedeResponder, setPuedeResponder] = useState<{
+    expedienteId: string;
+    tieneCorreo: boolean;
+  } | null>(null);
   const [recargas, setRecargas] = useState(0);
   const area = sesion?.usuario.area.id;
 
@@ -103,6 +122,48 @@ export default function DetalleDerivacion() {
   }, [derivableId, derivableExpedienteId]);
   const puedeDerivar = derivableId !== null && preparado?.id === derivableId && preparado.puede;
 
+  // Respuestas del expediente y si el área puede responder (005, historia 1). Un fallo no oculta
+  // el resto de la pantalla: sin acceso simplemente no hay respuestas ni botón.
+  const expedienteId = derivacion?.expedienteId ?? null;
+  const puedeActuar =
+    derivacion !== null && derivacion.areaDestino.id === area && derivacion.estado === 'RECIBIDA';
+  useEffect(() => {
+    if (!expedienteId) return;
+    let vigente = true;
+    apiRespuestas.listar(expedienteId).then(
+      (r) => vigente && setRespuestas(r),
+      () => undefined,
+    );
+    if (puedeActuar) {
+      apiRespuestas.preparacion(expedienteId).then(
+        (p) =>
+          vigente &&
+          setPuedeResponder(
+            p.puedeResponder ? { expedienteId, tieneCorreo: p.tieneCorreo ?? false } : null,
+          ),
+        () => undefined,
+      );
+    }
+    return () => {
+      vigente = false;
+    };
+  }, [expedienteId, puedeActuar, recargas]);
+
+  // Si el área puede archivar (005, historia 4): la preparación dice si puede y, si no, por qué.
+  // Depende del estado de la derivación: al confirmar la recepción cambia la respuesta.
+  const estadoDerivacion = derivacion?.estado ?? null;
+  useEffect(() => {
+    if (!expedienteId) return;
+    let vigente = true;
+    apiArchivo.preparacion(expedienteId).then(
+      (datos) => vigente && setParaArchivar({ expedienteId, datos }),
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [expedienteId, recargas, estadoDerivacion]);
+
   async function accion(fn: () => Promise<void>) {
     setAviso(null);
     setExito(null);
@@ -148,9 +209,18 @@ export default function DetalleDerivacion() {
     });
 
   const d = derivacion;
+  // Archivado: solo lectura, sin ninguna acción sobre el expediente (RN-04).
+  const archivo = expediente?.archivo ?? null;
+  const archivado = archivo !== null || paraArchivar?.datos.motivoNoPuede === 'YA_ARCHIVADO';
+  const puedeArchivarAqui =
+    d !== null &&
+    !archivado &&
+    paraArchivar?.expedienteId === d.expedienteId &&
+    paraArchivar.datos.puedeArchivar;
   const esDestino = d !== null && sesion?.usuario.area.id === d.areaDestino.id;
   // Mesa de Partes no devuelve: solo vuelve a derivar (research D10).
   const puedeDevolver =
+    !archivado &&
     esDestino &&
     sesion?.usuario.rol !== 'OPERADOR_MESA_PARTES' &&
     (d.estado === 'PENDIENTE_RECEPCION' || d.estado === 'RECIBIDA');
@@ -225,14 +295,29 @@ export default function DetalleDerivacion() {
                 </button>
               </p>
             )}
-            {esDestino && d.estado === 'PENDIENTE_RECEPCION' && (
+            {!archivado && esDestino && d.estado === 'PENDIENTE_RECEPCION' && (
               <button type="button" disabled={ocupado} onClick={() => void confirmar(d)}>
                 Confirmar recepción
               </button>
             )}
-            {puedeDerivar && !derivando && !devolviendo && (
+            {!archivado && puedeDerivar && !derivando && !devolviendo && (
               <button type="button" disabled={ocupado} onClick={() => setDerivando(true)}>
                 Derivar
+              </button>
+            )}{' '}
+            {!archivado && puedeResponder?.expedienteId === d.expedienteId && !respondiendo && (
+              <button type="button" disabled={ocupado} onClick={() => setRespondiendo({})}>
+                Responder
+              </button>
+            )}{' '}
+            {puedeArchivarAqui && !archivando && (
+              <button
+                type="button"
+                className="secundario"
+                disabled={ocupado}
+                onClick={() => setArchivando(true)}
+              >
+                Archivar
               </button>
             )}{' '}
             {puedeDevolver && !devolviendo && !derivando && (
@@ -264,6 +349,65 @@ export default function DetalleDerivacion() {
           />
         )}
 
+        {d && archivando && !archivado && (
+          <DialogoArchivar
+            expedienteId={d.expedienteId}
+            codigo={d.expedienteCodigo}
+            alCerrar={() => setArchivando(false)}
+            alArchivar={() => {
+              setArchivando(false);
+              setExito(`El expediente ${d.expedienteCodigo} se archivó.`);
+              setExpediente(null);
+              setSinAcceso(false);
+              setParaArchivar(null);
+              setRecargas((n) => n + 1);
+            }}
+          />
+        )}
+
+        {d &&
+          !archivado &&
+          paraArchivar?.expedienteId === d.expedienteId &&
+          !paraArchivar.datos.puedeArchivar &&
+          paraArchivar.datos.motivoNoPuede &&
+          esDestino && (
+            <p className="ayuda">
+              No se puede archivar: {TEXTOS_NO_PUEDE_ARCHIVAR[paraArchivar.datos.motivoNoPuede]}
+            </p>
+          )}
+
+        {archivo && (
+          <section aria-label="Archivo">
+            <h2>Expediente archivado</h2>
+            <dl className="cargo">
+              <dt>Archivado el</dt>
+              <dd>{fechaHora.format(new Date(archivo.archivadoEn))}</dd>
+              <dt>Por</dt>
+              <dd>
+                {archivo.archivadoPor ?? archivo.area} ({archivo.area})
+              </dd>
+              <dt>Motivo</dt>
+              <dd className="texto-libre">{archivo.motivo}</dd>
+            </dl>
+            <p className="ayuda">El expediente es de solo lectura: no admite más acciones.</p>
+          </section>
+        )}
+
+        {d && respondiendo && puedeResponder && (
+          <DialogoResponder
+            expedienteId={d.expedienteId}
+            codigo={d.expedienteCodigo}
+            tieneCorreo={puedeResponder.tieneCorreo}
+            corrigeId={respondiendo.corrigeId}
+            alCerrar={() => setRespondiendo(null)}
+            alResponder={() => {
+              setRespondiendo(null);
+              setExito(`Se registró la respuesta del expediente ${d.expedienteCodigo}.`);
+              setRecargas((n) => n + 1);
+            }}
+          />
+        )}
+
         {d && devolviendo && (
           <DialogoDevolver
             derivacionId={d.id}
@@ -286,6 +430,58 @@ export default function DetalleDerivacion() {
           <p className="aviso" role="note">
             {SIN_ACCESO}
           </p>
+        )}
+
+        {respuestas.length > 0 && (
+          <section aria-label="Respuestas">
+            <h2>Respuestas</h2>
+            <ul className="documentos">
+              {respuestas.map((r) => (
+                <li key={r.id}>
+                  <p>
+                    <strong>{r.area.nombre}</strong> · {r.responsable.nombreUsuario} ·{' '}
+                    {fechaHora.format(new Date(r.registradaEn))}
+                    {r.corrigeId && <span className="etiqueta">Corrección</span>}
+                  </p>
+                  <p className="texto-libre">{r.texto}</p>
+                  {r.documentos.map((doc) => (
+                    <p key={doc.id}>
+                      <span>{doc.nombre}</span>{' '}
+                      <button
+                        type="button"
+                        className="secundario"
+                        aria-label={`Descargar ${doc.nombre}`}
+                        disabled={ocupado}
+                        onClick={() =>
+                          void accion(async () => {
+                            guardarArchivo(
+                              await apiRespuestas.descargarDocumento(r.expedienteId, r.id, doc.id),
+                              doc.nombre,
+                            );
+                          })
+                        }
+                      >
+                        Descargar
+                      </button>
+                    </p>
+                  ))}
+                  <p>Aviso al administrado: {NOMBRES_DE_AVISO[r.aviso.estado]}</p>
+                  {!archivado &&
+                    puedeResponder?.expedienteId === r.expedienteId &&
+                    r.area.id === area && (
+                      <button
+                        type="button"
+                        className="secundario"
+                        disabled={ocupado || respondiendo !== null}
+                        onClick={() => setRespondiendo({ corrigeId: r.id })}
+                      >
+                        Corregir
+                      </button>
+                    )}
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         {recorrido && (

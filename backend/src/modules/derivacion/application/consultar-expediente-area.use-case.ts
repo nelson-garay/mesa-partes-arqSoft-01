@@ -20,6 +20,7 @@ import {
   type UsuarioEnSesion,
 } from './acceso-area.js';
 import type { DerivacionVista } from './derivar-expediente.command.js';
+import { vistaDeArchivo, type ArchivoVista } from './archivo-vista.js';
 import { vistaDeDerivaciones } from './vista-derivacion.js';
 
 export type ExpedienteVistoPorArea = Omit<ExpedienteParaArea, 'sinVoucher'> & {
@@ -32,7 +33,10 @@ export const expedienteNoEncontrado = () =>
 export class ConsultarExpedienteAreaUseCase {
   constructor(
     private readonly deps: {
-      repositorio: Pick<RepositorioDerivaciones, 'vigentesDeArea' | 'documentoDeOperacion'>;
+      repositorio: Pick<
+        RepositorioDerivaciones,
+        'vigentesDeArea' | 'documentoDeOperacion' | 'archivoDe'
+      >;
       expedientes: Pick<ConsultaExpedientes, 'obtener' | 'detalleParaArea'>;
       areas: Pick<ConsultaAreas, 'obtener'>;
       personal: Pick<ConsultaPersonal, 'nombresDeUsuario'>;
@@ -41,10 +45,12 @@ export class ConsultarExpedienteAreaUseCase {
     },
   ) {}
 
-  async ejecutar(c: {
-    expedienteId: string;
-    usuario: UsuarioEnSesion;
-  }): Promise<{ expediente: ExpedienteVistoPorArea; derivacionesVigentes: DerivacionVista[] }> {
+  async ejecutar(c: { expedienteId: string; usuario: UsuarioEnSesion }): Promise<{
+    expediente: ExpedienteVistoPorArea;
+    derivacionesVigentes: DerivacionVista[];
+    /** 005: el acto de archivo, o null si el expediente no está archivado. */
+    archivo: ArchivoVista | null;
+  }> {
     const { repositorio, expedientes } = this.deps;
     const resumen = await expedientes.obtener(c.expedienteId);
     if (!resumen) throw expedienteNoEncontrado();
@@ -71,6 +77,9 @@ export class ConsultarExpedienteAreaUseCase {
       const documento = await repositorio.documentoDeOperacion(d.operacionId);
       derivacionesVigentes.push(...(await vistaDeDerivaciones(this.deps, [d], documento)));
     }
-    return { expediente, derivacionesVigentes };
+    // Quien conserva el acceso lo sigue viendo, y ve que está archivado y por qué (FR-025).
+    const acto = await repositorio.archivoDe(resumen.id);
+    const archivo = acto ? await vistaDeArchivo(this.deps, acto) : null;
+    return { expediente, derivacionesVigentes, archivo };
   }
 }

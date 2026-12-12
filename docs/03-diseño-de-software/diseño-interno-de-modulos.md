@@ -2,7 +2,7 @@
 
 > **Proyecto:** Sistema de Gestión Documentaria – Mesa de Partes · **Backend:** Node.js + Express + TypeScript · **Módulo de referencia:** Derivación  
 > **Enfoque arquitectónico:** Clean Architecture dentro de cada módulo del monolito modular  
-> **Nivel C4:** 4 – Código · **Versión:** 1.1 (actualizada con el plan de `specs/003-derivacion-expedientes`)
+> **Nivel C4:** 4 – Código · **Versión:** 1.2 (añade la funcionalidad 005: respuestas, consulta y archivo)
 
 ---
 
@@ -17,6 +17,8 @@ Este documento describe **cómo se organiza el código dentro de un módulo** de
 Se usa **Derivación** como módulo de referencia; los demás módulos siguen la misma estructura. Las carpetas y los sufijos técnicos van en inglés (`domain/`, `.use-case.ts`) y los conceptos del negocio en español (`Derivacion`, `DerivarExpedienteUseCase`).
 
 > **Estado de la implementación (2026-12-09)**: están implementadas las historias 1 a 4 (derivar el ingreso, bandeja y recepción, derivar desde un área con enviados y recorrido, y devolver). La **derivación múltiple (historia 5, T147 a T153; RN-10, FR-023 y FR-024) aún no está implementada**: el diseño la describe porque está aprobada, pero el código solo admite un destino por operación.
+
+> **Cambios de la versión 1.2** (spec 005, `research.md` D1 a D13, ADR-016 y ADR-017): módulos nuevos `respuestas` y `consulta`, archivo del expediente dentro de `derivacion` y contadores de intentos en PostgreSQL; ver la sección 7. La **conformidad del voucher (historia 2, migración 013) no está implementada**: es la fase recortable y sigue pendiente.
 
 > **Cambios de la versión 1.1** (spec 003, `research.md` D1 a D15): finalidad de cada derivación, devolución, estado DERIVADA, derivación múltiple, vista de enviados, acceso por expediente (ADR-015) y rutas `/api/v1/derivacion/*`. Los diagramas `img/*derivacion*.drawio.svg` se regeneran en una tarea de la 003 para que coincidan con este texto.
 
@@ -447,3 +449,67 @@ export { crearConsultaAcceso } from './infrastructure/postgres-consulta-acceso.j
 export { crearConsultaDocumentos } from './infrastructure/postgres-consulta-documentos.js'; // FR-033
 export type { Acceso, ConsultaAcceso } from './domain/acceso.js';
 ```
+
+---
+
+## 7. Funcionalidad 005: respuestas, consulta y archivo
+
+Dos módulos nuevos con la misma estructura (`domain`, `application`, `infrastructure`, `presentation`, `*.module.ts`, `index.ts`) y una ampliación de Derivación. Ningún módulo importa a otro salvo por su `index.ts`; donde habría un ciclo, `aplicacion.ts` inyecta el puerto (ADR-015). No hay contenedores ni dependencias nuevas.
+
+### 7.1 Módulo `respuestas`
+
+| Elemento | Capa | Responsabilidad |
+|---|---|---|
+| `Respuesta`, `DocumentoRespuesta` | Dominio | Respuesta inmutable (texto de 1 a 5000 caracteres; una corrección es otra respuesta que referencia a la anterior con `corrigeId`) y sus documentos |
+| `PoliticaRespuesta` | Dominio | Quién responde: rol Usuario de área o Dirección General con una derivación de **atención** recibida; un área sin competencia recibe `403` aunque el expediente esté archivado; archivado da `409 EXPEDIENTE_ARCHIVADO` |
+| `RegistrarRespuestaUseCase` · `PrepararRespuestaUseCase` · `SubirDocumentoRespuestaUseCase` · `ListarRespuestasUseCase` · `DescargarDocumentoRespuestaUseCase` | Aplicación | Responder (bajo el bloqueo del expediente, con evento de historial y aviso encolado en la misma transacción), preparar el diálogo, subir adjuntos temporales, listar y descargar |
+| Puertos: `CompuertaExpediente`, `ConsultaExpedientes`, `ArchivosRespuesta`, `Notificador`, `RegistroHistorial`, `AccesoDeArea`, `RespuestaRepository` | Dominio | Contratos que el módulo necesita; los implementan adaptadores |
+| `PostgresRespuestaRepository`, `PostgresDocumentosRespuesta`, `PostgresRespuestasDelArea`, `PostgresRespuestasPublicas` | Infraestructura | Esquema `respuestas` (migración 010, solo inserción con disparadores). `crearRespuestasPublicas` entrega a `consulta` hechos neutros; `crearDocumentosRespuesta` aporta a Recepción la ruta y la huella para la verificación periódica |
+| `RecepcionExpedientesAdapter` · `RecepcionArchivosAdapter` · `NotificacionesAdapter` · `HistorialAdapter` | Infraestructura | Usan la API pública de Recepción, Notificaciones e Historial; los documentos de respuesta se guardan por el almacén de Recepción (enlace, 0440, SHA-256; ADR-012) |
+| `RespuestasController`, `respuestas.routes`, `respuestas.schema` | Presentación | Rutas `/api/v1/respuestas/*` |
+
+Rutas: `GET /respuestas/expedientes/{id}/preparacion`, `POST /respuestas/adjuntos`, `POST` y `GET /respuestas/expedientes/{id}/respuestas` y `GET /respuestas/expedientes/{id}/respuestas/{respuestaId}/documentos/{documentoId}`.
+
+### 7.2 Módulo `consulta` (público, sin cuenta)
+
+Es una hoja: ningún módulo lo importa; solo `aplicacion.ts` lo compone.
+
+| Elemento | Capa | Responsabilidad |
+|---|---|---|
+| `calcularEstado`, `areaActualId` | Dominio | El estado **no se guarda**: se calcula al consultar con la precedencia Archivado > Respondido > En trámite > Recibido, a partir de hechos neutros de Recepción, Derivación y Respuestas (D6) |
+| `TextosPublicos` | Dominio | Único lugar con el lenguaje del administrado (nombres de estados y recorrido, y los dos mensajes de error fijos); los nombres siguen **[PENDIENTE]** de validación |
+| `PoliticaIntentos`, `Origen`, `Credenciales` | Dominio | Regla «reservar antes de verificar», normalización del origen (IPv6 agrupado por /64) y forma del código y la clave |
+| `ConsultarSeguimientoUseCase` · `DescargarDocumentoRespuestaUseCase` · `LimpiarContadoresUseCase` | Aplicación | Consultar con respuestas indistinguibles (ADR-016), descargar solo documentos de respuesta del propio expediente y limpiar contadores vencidos |
+| Puertos: `ContadoresDeIntentos`, `VerificadorClave`, `ExpedientesPublicos`, `SeguimientoPublico`, `RespuestasPublicas`, `NombresDeAreas`, `LecturaVerificada`, `RegistroHistorial` | Dominio | Contratos del consumidor |
+| `PostgresContadoresIntentos` | Infraestructura | Contadores por código y por origen en el esquema `consulta` (migración 011). Cada llamada es una sentencia atómica **fuera de la unidad de trabajo** (reservar, verificar, devolver); solo se guarda un HMAC del código y del origen (`huella-hmac`) (ADR-017) |
+| `Argon2VerificadorClave`, `AutenticadorConsulta` (aplicación: reserva, verifica y devuelve) | Infraestructura | Verificación Argon2id; con un código inexistente se verifica contra un hash simulado para igualar el trabajo. Es la duplicación deliberada de un adaptador pequeño a cambio de no importar Recepción desde el dominio |
+| `PgbossTareasConsulta` | Infraestructura | Tarea periódica de limpieza (`CONSULTA_LIMPIEZA_CRON`) |
+| Adaptadores a Recepción, Derivación, Respuestas, Administración e Historial | Infraestructura | Usan solo los `index.ts` de esos módulos |
+| `ConsultaController`, `consulta.routes`, `consulta.schema`, `origen.middleware` | Presentación | `POST /api/v1/publico/seguimiento` y `POST /api/v1/publico/seguimiento/documentos/{documentoId}` (la clave va en el cuerpo, nunca en la URL), con `Cache-Control: no-store`; `req.ip` con `trust proxy` = 1 detrás de Caddy |
+
+### 7.3 Archivo dentro de `derivacion`
+
+| Elemento | Capa | Responsabilidad |
+|---|---|---|
+| `ArchivoExpediente` | Dominio | Acto inmutable de archivar (motivo, quién, área, título, fecha); se inserta una sola vez en `derivacion.archivo_expediente` (migración 012); no hay reapertura |
+| `PoliticaArchivo` | Dominio | Un área archiva con una atención recibida y sin derivaciones suyas pendientes de recepción (opcionalmente exige haber respondido: `ARCHIVO_EXIGE_RESPUESTA`, valor inicial no); Mesa de Partes solo archiva un expediente por derivar o una devolución recibida; el motivo es obligatorio (hasta 2000 caracteres) |
+| `SituacionExpediente` | Dominio | Gana `archivado`, que se lee bajo el bloqueo del expediente |
+| `CompuertaExpediente` | Dominio | Puerto que `respuestas` consume: dice si el área tiene la atención vigente, si es solo conocimiento y si está archivado (`crearCompuertaExpediente`) |
+| `SeguimientoPublico` | Dominio | Hechos neutros de derivación y de archivo que consume `consulta` (`crearSeguimientoPublico`) |
+| `ArchivarExpedienteUseCase` · `PrepararArchivoUseCase` · `ConsultarArchivadosUseCase` | Aplicación | Archivar con `Idempotency-Key`, preparar el diálogo y listar archivados (Mesa de Partes ve todos; un área, donde participó) |
+| `PostgresCompuertaExpediente`, `PostgresSeguimiento` | Infraestructura | Implementan los puertos anteriores sobre las tablas de Derivación |
+| Rutas | Presentación | `GET /derivacion/expedientes/{id}/archivo/preparacion`, `POST /derivacion/expedientes/{id}/archivo` y `GET /derivacion/archivados` |
+
+**Solo lectura**: una marca de una sola escritura (`archivada_en` en la derivación; `archivado_en` y `archivado_por` en el expediente) es la única excepción a la inmutabilidad de 003. Derivar, confirmar la recepción y devolver se niegan con `409 EXPEDIENTE_ARCHIVADO` dentro del bloqueo existente; la bandeja y los enviados agregan el predicado `archivada_en IS NULL` (con el índice parcial recreado por la migración 012); `ConsultaAcceso` gana `archivado` sin cambiar el significado de los demás campos.
+
+### 7.4 Flujos
+
+**Responder**: `POST /respuestas/expedientes/{id}/respuestas` → `RegistrarRespuestaUseCase` bloquea el expediente → lee `CompuertaExpediente` → `PoliticaRespuesta` (`403`/`409`) → inserta la respuesta y sus documentos → registra el evento en `Historial` → encola el aviso `AVISO_RESPUESTA` (si el expediente tiene correo), todo en una transacción; si falla el evento, no se aplica. Un fallo posterior del correo no afecta a la respuesta.
+
+**Consultar**: `POST /publico/seguimiento` → `origen.middleware` obtiene el origen → `ContadoresDeIntentos.reservar` por código y por origen (sentencia autónoma) → si está bloqueado, `429` con el mensaje fijo y un solo evento por bloqueo → verificación Argon2id (real o contra un hash simulado) → si no coincide, el mismo `401` con el mensaje fijo → si coincide, `devolver` la reserva, leer hechos de Recepción, Derivación y Respuestas, calcular estado y área actual, armar el recorrido y registrar el evento de consulta. La forma de la respuesta es la misma para código inexistente y clave incorrecta.
+
+**Archivar**: `POST /derivacion/expedientes/{id}/archivo` con `Idempotency-Key` → bloqueo del expediente → `PoliticaArchivo` (`403`/`409`) → inserta `archivo_expediente`, fija la marca una vez en las derivaciones y en el expediente y registra el evento, en una transacción. Si archivar y derivar compiten, el bloqueo decide: una gana y la otra recibe `409`.
+
+### 7.5 Configuración y límites
+
+Variables validadas con `zod` en `shared/config.ts`: `CONSULTA_CODIGO_INTENTOS` (5), `CONSULTA_CODIGO_VENTANA_MINUTOS` (15), `CONSULTA_CODIGO_BLOQUEO_MINUTOS` (15), `CONSULTA_ORIGEN_INTENTOS` (20), `CONSULTA_ORIGEN_VENTANA_MINUTOS` (60), `CONSULTA_ORIGEN_BLOQUEO_MINUTOS` (60), `CONSULTA_LIMPIEZA_CRON`, `RESPUESTA_COMPETENCIA`, `RESPUESTA_EXIGE_CONFORMIDAD` (solo `false` mientras no exista la conformidad), `ARCHIVO_EXIGE_RESPUESTA` (`false`) y `RESPUESTA_AVISO_URL`. Los valores entre paréntesis son los iniciales; las reglas marcadas **[PENDIENTE]** en la especificación siguen siendo configurables.

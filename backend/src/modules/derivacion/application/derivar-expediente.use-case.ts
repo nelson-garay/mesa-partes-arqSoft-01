@@ -31,7 +31,6 @@ import type {
 } from '../domain/derivacion.repository.js';
 import { sinPermisoDerivar, type PoliticaDerivacion } from '../domain/politica-derivacion.js';
 import type { RegistroHistorial } from '../domain/registro-historial.port.js';
-import { SituacionExpediente } from '../domain/situacion-expediente.js';
 import type {
   DerivacionVista,
   DerivarExpedienteComando,
@@ -88,7 +87,9 @@ export class DerivarExpedienteUseCase {
       desde = await repositorio.buscar(c.desdeDerivacionId);
       if (!desde || desde.expedienteId !== expediente.id) throw sinPermisoDerivar();
       politica.exigirDerivarDesdeArea(c.usuario, desde, idsDestino);
-      const situacion = new SituacionExpediente(await repositorio.deExpediente(expediente.id));
+      const situacion = await repositorio.situacionDe(expediente.id);
+      // RN-04 (005): un expediente archivado es de solo lectura; se comprueba bajo el bloqueo.
+      politica.exigirNoArchivado(situacion);
       const cierraId = c.destinos.some((d) =>
         politica.cierraAlDerivar(desde!, d.finalidad, c.usuario.rol),
       )
@@ -99,6 +100,8 @@ export class DerivarExpedienteUseCase {
       }
     } else {
       politica.exigirDerivarIngreso(c.usuario, expediente, idsDestino);
+      // Un ingreso archivado por Mesa de Partes antes de derivarse ya no se deriva.
+      politica.exigirNoArchivado(await repositorio.situacionDe(expediente.id));
     }
 
     const encontradas = await areas.bloquearActivas(idsDestino);

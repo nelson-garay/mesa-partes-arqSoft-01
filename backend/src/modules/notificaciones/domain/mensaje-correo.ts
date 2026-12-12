@@ -2,7 +2,7 @@
  * Mensaje de correo que entrega quien notifica (contracts/api-publica-modulos.md › MensajeCorreo).
  * Notificaciones no lo arma: solo lo guarda cifrado y lo envía (research D13).
  */
-export type PlantillaCorreo = 'CODIGO_VERIFICACION' | 'CARGO_RECEPCION';
+export type PlantillaCorreo = 'CODIGO_VERIFICACION' | 'CARGO_RECEPCION' | 'AVISO_RESPUESTA';
 export type TipoReferencia = 'EXPEDIENTE' | 'VERIFICACION_CORREO';
 
 export interface AdjuntoCorreo {

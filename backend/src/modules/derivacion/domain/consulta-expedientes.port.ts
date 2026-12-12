@@ -62,6 +62,8 @@ export interface ConsultaExpedientes {
   marcarRevisadoSiFalta(expedienteId: string, usuarioId: string): Promise<boolean>;
   /** Se fija una sola vez; si ya estaba derivado, ExpedienteYaDerivadoError. */
   marcarDerivado(expedienteId: string, usuarioId: string, en: Date): Promise<void>;
+  /** 005 (FR-021): se fija una sola vez, en la misma transacción del archivo. */
+  marcarArchivado(expedienteId: string, usuarioId: string, en: Date): Promise<void>;
   /** A lo sumo 50 ids (una página de la bandeja). */
   resumenesPorIds(ids: string[]): Promise<Map<string, ResumenParaBandeja>>;
   /** Recepción registra EXPEDIENTE_CONSULTADO con origen DERIVACION y estas derivaciones. */

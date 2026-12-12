@@ -3,8 +3,8 @@
  * FR-023, H1-E6, H3-E1 a H3-E3). La derivación de ingreso es de Mesa de Partes; la de un área,
  * del personal del área que recibió el expediente (Dirección General incluida, sin permiso
  * aparte). Mesa de Partes también vuelve a derivar una devolución recibida (T139; FR-001.3,
- * FR-018, historia 4). RN-04 (no derivar un
- * expediente archivado) llega con la 005.
+ * FR-018, historia 4). RN-04 (no derivar un expediente archivado) la comprueba
+ * `exigirNoArchivado`, bajo el bloqueo (005).
  */
 import {
   AccesoDenegadoError,
@@ -12,12 +12,18 @@ import {
   AtencionYaVigenteError,
   DerivacionCambioEstadoError,
   DerivacionMultipleNoPermitidaError,
+  ExpedienteArchivadoError,
   ExpedienteYaDerivadoError,
   RecepcionNoConfirmadaError,
 } from '../../../shared/errores.js';
 import type { EstadoDerivacion } from './estado-derivacion.js';
 import type { Finalidad } from './finalidad.js';
 import type { SituacionExpediente } from './situacion-expediente.js';
+
+/** Lo comparten derivar, confirmar y devolver: `409 EXPEDIENTE_ARCHIVADO` si la situación lo indica. */
+export function exigirNoArchivado(situacion: Pick<SituacionExpediente, 'archivado'>): void {
+  if (situacion.archivado) throw new ExpedienteArchivadoError();
+}
 
 export type MotivoNoPuedeDerivar =
   'SIN_PERMISO_DERIVAR' | 'EXPEDIENTE_YA_DERIVADO' | 'RECEPCION_NO_CONFIRMADA';
@@ -153,6 +159,11 @@ export class PoliticaDerivacion {
   ): boolean {
     if (rol === 'OPERADOR_MESA_PARTES' && desde.esDevolucion) return true;
     return desde.finalidad === 'ATENCION' && destino === 'ATENCION';
+  }
+
+  /** RN-04 (005): un expediente archivado es de solo lectura; se comprueba bajo el bloqueo. */
+  exigirNoArchivado(situacion: SituacionExpediente): void {
+    exigirNoArchivado(situacion);
   }
 
   /** FR-017: con la regla en no, el expediente no tiene dos áreas de atención vigentes. */

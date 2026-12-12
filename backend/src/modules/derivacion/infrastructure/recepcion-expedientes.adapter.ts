@@ -37,6 +37,10 @@ export class RecepcionExpedientesAdapter implements ConsultaExpedientes {
     return this.expedientes.marcarDerivado(expedienteId, usuarioId, en);
   }
 
+  marcarArchivado(expedienteId: string, usuarioId: string, en: Date): Promise<void> {
+    return this.expedientes.marcarArchivado(expedienteId, usuarioId, en);
+  }
+
   resumenesPorIds(ids: string[]): Promise<Map<string, ResumenParaBandeja>> {
     return this.expedientes.resumenesPorIds(ids);
   }

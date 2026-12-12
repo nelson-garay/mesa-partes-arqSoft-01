@@ -88,3 +88,28 @@ export const esquemaDevolver = z
   .strict();
 
 export type DevolverEntrada = z.infer<typeof esquemaDevolver>;
+
+// ------------------------------------------------------------------ 005 · Archivo (T093)
+
+/** FR-020: el motivo es siempre obligatorio. */
+export const esquemaArchivar = z
+  .object({
+    motivo: z
+      .string()
+      .trim()
+      .min(1, 'Escriba el motivo del archivo.')
+      .max(2000, 'El motivo admite hasta 2000 caracteres.'),
+  })
+  .strict();
+
+export type ArchivarEntrada = z.infer<typeof esquemaArchivar>;
+
+export const esquemaFiltrosArchivados = z.object({
+  desde: fechaIso.optional(),
+  hasta: fechaIso.optional(),
+  codigo: z.string().trim().min(1).max(40).optional(),
+  pagina: z.coerce.number().int().min(1).default(1),
+  tamanoPagina: z.coerce.number().int().min(1).max(TAMANO_MAXIMO_PAGINA).default(20),
+});
+
+export type FiltrosArchivadosEntrada = z.infer<typeof esquemaFiltrosArchivados>;

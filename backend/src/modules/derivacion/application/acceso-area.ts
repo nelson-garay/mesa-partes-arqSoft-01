@@ -4,7 +4,7 @@
  */
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
 import { AccesoDenegadoError } from '../../../shared/errores.js';
-import { calcularAcceso, type Acceso } from '../domain/acceso.js';
+import { calcularAcceso, type AccesoBase } from '../domain/acceso.js';
 import type { Derivacion } from '../domain/derivacion.js';
 import type { RepositorioDerivaciones } from '../domain/derivacion.repository.js';
 import type { RegistroHistorial } from '../domain/registro-historial.port.js';
@@ -33,7 +33,7 @@ export async function accesoDelArea(
   repositorio: Pick<RepositorioDerivaciones, 'vigentesDeArea'>,
   expedienteId: string,
   areaId: string,
-): Promise<{ vigentes: Derivacion[]; acceso: Acceso }> {
+): Promise<{ vigentes: Derivacion[]; acceso: AccesoBase }> {
   const vigentes = await repositorio.vigentesDeArea(expedienteId, areaId);
   return { vigentes, acceso: calcularAcceso(vigentes.map((d) => d.finalidad)) };
 }
