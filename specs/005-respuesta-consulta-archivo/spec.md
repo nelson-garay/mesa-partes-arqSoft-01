@@ -277,9 +277,13 @@ deniega archivar a quien no corresponde.
 - **FR-012**: El sistema DEBE permitir consultar un expediente sin cuenta, exigiendo el **código
   del expediente y la clave de consulta** de 002. Conocer solo el código NO DEBE bastar.
 - **FR-013**: La consulta DEBE mostrar, en lenguaje del administrado:
-  - el **estado** del expediente: *Recibido* (sin derivar), *En trámite* (con derivación vigente),
-    *Respondido* (con al menos una respuesta y sin archivar) o *Archivado*
-    **[PENDIENTE]** (nombres sin validar con el instituto);
+  - el **estado** del expediente: *Recibido* (sin derivar), *En trámite* (tiene alguna derivación,
+    vigente o cerrada), *Respondido* (con al menos una respuesta y sin archivar) o *Archivado*
+    **[PENDIENTE]** (nombres sin validar con el instituto). El estado se calcula, no se guarda, con
+    la precedencia **ARCHIVADO, RESPONDIDO, EN_TRAMITE, RECIBIDO**: gana el primero que se cumple.
+    Responder no cierra la derivación (FR-005), de modo que un expediente respondido sigue en
+    trámite mientras tenga una derivación vigente, aunque la consulta muestre *Respondido* por la
+    precedencia;
   - el **área actual**: el área con derivación de atención vigente; si no hay, el área con la
     derivación vigente más reciente; si no hay ninguna, Mesa de Partes;
   - el **recorrido**: cada paso con fecha, hora, área y un texto de lo ocurrido;

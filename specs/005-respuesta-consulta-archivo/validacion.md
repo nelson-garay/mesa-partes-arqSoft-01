@@ -353,3 +353,7 @@ la ruta de bloqueo por origen (429)**: con ese tope no se alcanza. Tampoco mide 
 códigos inexistentes distintos. Esas rutas las cubren las pruebas de integración y de seguridad (SC-005 y SC-006),
 no el rendimiento.
 
+
+### Corrección de FR-013 (2026-12-12)
+
+FR-013 de `spec.md` decía «En trámite = con derivación vigente»; se corrige a «tiene alguna derivación, vigente o cerrada» para que coincida con el código probado (`estado-publico.ts`, `derivaciones.length > 0`). `research.md` (D6) y `data-model.md` ya decían lo correcto; `plan.md` y `contracts/` no repiten la frase.
