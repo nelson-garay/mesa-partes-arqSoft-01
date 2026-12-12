@@ -150,8 +150,10 @@ seguidos; comparar que las respuestas de «clave incorrecta» y «código inexis
 5. **Dado** un código con clave incorrecta, **cuando** el administrado alcanza el máximo de
    intentos fallidos permitidos para ese código en la ventana de tiempo (valor inicial: **5 en 15
    minutos**, configurable), **entonces** las consultas a ese código se bloquean temporalmente
-   (valor inicial: **15 minutos**) y el aviso de bloqueo es el mismo para códigos existentes y
-   para inexistentes; pasado el tiempo, puede volver a intentar.
+   (valor inicial: **15 minutos**) y las consultas bloqueadas reciben una respuesta **429** propia,
+   con el mismo mensaje y formato para cualquier código (existente o no), distinta de «El código o
+   la clave no son correctos», que no revela si el código existe; pasado el tiempo, puede volver a
+   intentar.
 6. **Dado** un mismo origen que acumula demasiadas consultas fallidas sobre cualquier código
    (valor inicial: **20 en 1 hora**, configurable), **cuando** sigue intentando, **entonces** se
    bloquea temporalmente (valor inicial: **1 hora**) sin importar qué códigos pruebe.
@@ -289,9 +291,12 @@ deniega archivar a quien no corresponde.
 - **FR-015**: El administrado DEBE poder descargar los documentos de respuesta de su expediente.
   Antes de entregar un documento, el sistema DEBE comprobar su huella (FR-009 de 002). No se
   entrega ningún otro documento.
-- **FR-016**: Con código inexistente, clave incorrecta, documento de otro expediente o bloqueo, la
+- **FR-016**: Con código inexistente, clave incorrecta o documento de otro expediente, la
   respuesta DEBE ser **la misma**: el mismo mensaje genérico, el mismo formato y un tiempo de
-  respuesta que no permita distinguir los casos. El sistema NUNCA DEBE revelar si un código existe.
+  respuesta que no permita distinguir los casos. El bloqueo temporal (FR-017) DEBE responder con un
+  **429 propio**, con el mismo mensaje y formato para cualquier código (existente o no) y distinto
+  del mensaje de «código o clave no son correctos». El sistema NUNCA DEBE revelar si un código
+  existe.
 - **FR-017**: El sistema DEBE limitar los intentos fallidos de consulta, con valores
   **configurables** (AC07) y pendientes de validación por el instituto:
   - **por código**: máximo **5** intentos fallidos en **15 minutos**; luego, bloqueo temporal de
@@ -343,9 +348,12 @@ deniega archivar a quien no corresponde.
   - cada archivo;
   - cada consulta de seguimiento exitosa y cada descarga de un documento de respuesta, con
     «administrado (sin cuenta)» como actor;
-  - cada consulta de seguimiento **denegada** sobre un expediente existente (clave incorrecta o
-    bloqueo; el máximo de FR-017 acota cuántas se registran) y cada intento denegado del personal
+  - cada consulta de seguimiento **denegada** sobre un expediente existente por clave incorrecta
+    (el máximo de FR-017 acota cuántas se registran) y cada intento denegado del personal
     (responder, conformidad, archivo, ver el voucher);
+  - de los intentos **bloqueados** se registra **un solo evento por bloqueo**, el que lo origina;
+    los demás intentos bloqueados van solo al registro de la aplicación (log), sin la clave ni el
+    contenido consultado;
   - una consulta denegada sobre un código **inexistente** no tiene expediente al que asociarse:
     queda en la auditoría de accesos (RF33), sin la clave ni el contenido consultado.
 
@@ -400,7 +408,9 @@ Las metas de tiempo son del proyecto para validar AC01, AC05 y AC06, no requisit
   nombres de personal, motivos o indicaciones internas, voucher o documentos presentados (hallazgos
   **b**, **h**, **i** de 003).
 - **SC-008**: El 100 % de las respuestas, conformidades, archivos, consultas del administrado y
-  consultas denegadas tiene su registro en el historial o en la auditoría (AC03).
+  consultas denegadas tiene su registro en el historial o en la auditoría (AC03), con la excepción
+  de los intentos bloqueados posteriores al que origina el bloqueo, que solo van al log de la
+  aplicación (FR-026).
 - **SC-009**: En las pruebas, **0** acciones sobre un expediente archivado (derivar, confirmar,
   devolver, responder, conformidad, archivar) y **0** pérdidas de historial al archivar.
 - **SC-010**: En las pruebas de acciones simultáneas, **0** registros duplicados o contradictorios
