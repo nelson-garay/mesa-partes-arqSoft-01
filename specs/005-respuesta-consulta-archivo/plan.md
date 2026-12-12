@@ -93,7 +93,7 @@ vez, el 95 % de las respuestas en 2 s o menos y sin errores. La consulta hace un
 **Escala/alcance**:
 
 - AC06: 180 000 expedientes. Respuestas: de 0 a 3 por expediente (≈ 300 000 filas como máximo).
-- **12 rutas REST nuevas** (2 públicas) y **4 rutas de 003 con comportamiento ajustado**
+- **12 rutas REST nuevas** (2 públicas) y **6 rutas de 003 con comportamiento ajustado** (bandeja, enviados, detalle, derivar, recepción y devolución), que se documentan en la descripción del contrato sin repetirlas
   ([contracts/openapi.yaml](contracts/openapi.yaml)).
 - **Pantallas**: nuevas, la consulta del administrado, el diálogo «Responder», el diálogo «Archivar», la
   vista de archivados y el diálogo «Conformidad del voucher»; modificadas, el detalle del expediente y las
@@ -112,7 +112,7 @@ vez, el 95 % de las respuestas en 2 s o menos y sin errores. La consulta hace un
 | V. Legalidad del procedimiento | Mesa de Partes archiva solo lo que ingresó y no requiere más curso, y no responde ni observa. El archivo no elimina nada ni reabre plazos | ✅ | ✅ |
 | VI. Simplicidad operable | Sin contenedores ni dependencias nuevas. Los contadores van en PostgreSQL, que ya se respalda, en vez de ampliar el uso de Redis (ADR-017). Los límites se ajustan con variables de entorno (D10) | ✅ | ✅ |
 | VII. Calidad verificable | Unitarias (dominio de estados, contadores, normalización de origen), integración (concurrencia real, disparadores, contadores atómicos), contrato, componentes, E2E de las 4 historias, k6 contra SC-011 y la **regresión de 003** (fase 4 y sección de impacto) | ✅ | ✅ |
-| VIII. Arquitectura documentada y viva | **ADR-016** (acceso público de consulta) y **ADR-017** (almacén de contadores) ya registrados; C4 nivel 3 y componentes actualizados; ver la sección siguiente | ✅ | ✅ |
+| VIII. Arquitectura documentada y viva | **ADR-016** (acceso público de consulta) y **ADR-017** (almacén de contadores) ya registrados; C4 nivel 3 actualizado. El resto de `docs/` se actualiza en la fase 4 como **excepción registrada** (ver «Seguimiento de complejidad»), con T116 obligatoria antes del PR | ✅ | ✅ (con excepción) |
 | Documentación de referencia | Respeta ADR-001 a ADR-015. El componente «Respuestas y Consulta» del C4 se divide en dos módulos (D1) y queda registrado | ✅ | ✅ |
 
 **Resultado**: la puerta pasa sin violaciones. La tabla de seguimiento de complejidad queda vacía. Dos
@@ -129,9 +129,11 @@ Este plan **ya aplicó** estos cambios (Principio VIII), y solo estos:
 | `docs/04-modelo-c4/Nivel3-Diagrama-de-Componentes.md` | La fila «Respuestas y Consulta» se divide en **Respuestas** y **Consulta**; se agrega el archivo a Derivación y las relaciones nuevas por puerto | D1 |
 
 **No se actualizan en este plan** (se hacen en las tareas de cierre, fase 4): el diseño interno de
-módulos (`docs/03-diseño-de-software/`), `componentes-arquitectonicos.md` y los diagramas SVG de
-`img/`. Se dejan para después porque dependen de la forma final del código y no cambian ninguna decisión.
-Queda anotado en `tasks.md`.
+módulos (`docs/03-diseño-de-software/`, T112), `Nivel4-Diagrama-de-Codigo.md` (T113),
+`componentes-arquitectonicos.md` (T116, **obligatoria**) y los diagramas SVG de `img/` (T117,
+opcional). Se dejan para después porque dependen de la forma final del código y no cambian ninguna
+decisión. Es una **excepción registrada** a la actualización «en cada plan» (Principio VIII), con su
+condición de cierre, en «Seguimiento de complejidad».
 
 ## Impacto en 003 y en 002 (regresión)
 
@@ -143,7 +145,7 @@ Cambios sobre lo ya entregado, todos aditivos o de un predicado:
 | Bandeja y enviados | Predicado `archivada_en IS NULL`; índices parciales ajustados | Medio: rendimiento (k6 de 003) | Contrato y E2E de bandeja y enviados sin cambio; mismos conteos con expedientes no archivados; plan de ejecución con `EXPLAIN` en la prueba de integración |
 | Derivar, confirmar, devolver | Se niegan con `409 EXPEDIENTE_ARCHIVADO`, dentro del bloqueo existente | Bajo | Una prueba por acción; la concurrencia archivar/derivar de SC-010 |
 | Recepción: lista «por derivar» y marcar revisado | El expediente archivado sale de la lista; no se puede marcar como revisado | Bajo | Las pruebas de 002 de lista y revisión, sin cambio |
-| Disparadores de `derivacion.derivacion` y `recepcion.expediente` | Se permite fijar **una vez** la marca nueva; todo lo demás sigue inmutable | Medio | Pruebas de migraciones de 002 y 003 (`migraciones*.test.ts`) más los casos de la marca |
+| Disparadores de `derivacion.derivacion` y `recepcion.expediente` | Se permite fijar **una vez** la marca nueva (`archivada_en`; en el expediente, `archivado_en` y `archivado_por`): única excepción a FR-006 de 003; el estado y los datos de negocio de la derivación no cambian; todo lo demás sigue inmutable | Medio | Pruebas de migraciones de 002 y 003 (`migraciones*.test.ts`) más los casos de la marca |
 | Verificación de documentos (FR-033 de 003 y FR-027) | `DocumentosExternos` pasa a recibir **varias fuentes** (derivación y respuestas) | Bajo | Prueba de que no se informan como huérfanos ni los documentos de derivación ni los de respuesta |
 | Plantillas de correo | Se agrega `AVISO_RESPUESTA` al `CHECK` de `notificaciones.envio` | Bajo | Pruebas de Notificaciones de 002 |
 
@@ -254,6 +256,9 @@ inglés (`.use-case.ts`, `.repository.ts`, `.port.ts`, `.adapter.ts`, `.routes.t
 
 ## Seguimiento de complejidad
 
-*No hay violaciones constitucionales que justificar.* Se anota como costo, no como violación, la
-**duplicación deliberada** de un adaptador Argon2 pequeño en `consulta` (D4) a cambio de no importar
-Recepción desde el dominio de la consulta.
+Se anota como costo, no como violación, la **duplicación deliberada** de un adaptador Argon2 pequeño en
+`consulta` (D4) a cambio de no importar Recepción desde el dominio de la consulta.
+
+| Excepción | Por qué es necesaria | Alternativa más simple descartada |
+|---|---|---|
+| **Principio VIII y «Documentación de referencia»**: el diseño interno de módulos (T112), `Nivel4` (T113), `componentes-arquitectonicos.md` (T116) y los SVG (T117) se actualizan en la **fase 4**, no en este plan. El ADR-016, el ADR-017 y el C4 nivel 3 **sí** se actualizaron en el plan | Esos documentos describen clases, carpetas y flujos que dependen de la **forma final del código**; escribirlos hoy obliga a rehacerlos tras la implementación y el plazo (2026-12-15, 23:00) no admite el retrabajo. Ninguno cambia una decisión ya registrada | Actualizarlos todos en el plan: se descartó por el retrabajo. **Condición de cierre**: T112, T113 y **T116 (obligatoria)** deben estar cerradas **antes de integrar el PR** (T115 lo verifica); T117 (SVG) sigue opcional y, si se omite, se anota en `validacion.md` |

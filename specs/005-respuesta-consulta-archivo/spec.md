@@ -4,7 +4,7 @@
 
 **Creada**: 2026-12-09
 
-**Estado**: Borrador
+**Estado**: Aprobada (2026-12-11)
 
 **Entrada**: descripción del usuario: "Spec 005-lite: respuesta del área, consulta de seguimiento del
 ciudadano y archivo del expediente". Cierra el flujo que dejan la 001, la 002 y la 003: lo que
@@ -152,8 +152,8 @@ seguidos; comparar que las respuestas de «clave incorrecta» y «código inexis
    minutos**, configurable), **entonces** las consultas a ese código se bloquean temporalmente
    (valor inicial: **15 minutos**) y las consultas bloqueadas reciben una respuesta **429** propia,
    con el mismo mensaje y formato para cualquier código (existente o no), distinta de «El código o
-   la clave no son correctos», que no revela si el código existe; pasado el tiempo, puede volver a
-   intentar.
+   la clave no son correctos», que no revela si el código existe ni indica el tiempo restante ni cuál
+   límite se alcanzó (sin `Retry-After`); pasado el tiempo, puede volver a intentar.
 6. **Dado** un mismo origen que acumula demasiadas consultas fallidas sobre cualquier código
    (valor inicial: **20 en 1 hora**, configurable), **cuando** sigue intentando, **entonces** se
    bloquea temporalmente (valor inicial: **1 hora**) sin importar qué códigos pruebe.
@@ -294,9 +294,10 @@ deniega archivar a quien no corresponde.
 - **FR-016**: Con código inexistente, clave incorrecta o documento de otro expediente, la
   respuesta DEBE ser **la misma**: el mismo mensaje genérico, el mismo formato y un tiempo de
   respuesta que no permita distinguir los casos. El bloqueo temporal (FR-017) DEBE responder con un
-  **429 propio**, con el mismo mensaje y formato para cualquier código (existente o no) y distinto
-  del mensaje de «código o clave no son correctos». El sistema NUNCA DEBE revelar si un código
-  existe.
+  **429 propio**, con el mismo mensaje y formato para cualquier código (existente o no), distinto
+  del mensaje de «código o clave no son correctos» y **sin indicar cuál límite (código u origen) se
+  alcanzó ni el tiempo restante** (sin la cabecera `Retry-After`). El sistema NUNCA DEBE revelar si un
+  código existe.
 - **FR-017**: El sistema DEBE limitar los intentos fallidos de consulta, con valores
   **configurables** (AC07) y pendientes de validación por el instituto:
   - **por código**: máximo **5** intentos fallidos en **15 minutos**; luego, bloqueo temporal de
@@ -329,7 +330,10 @@ deniega archivar a quien no corresponde.
   primero debe confirmarse o devolverse (constancia de recepción, OB-03).
 - **FR-023**: Un expediente archivado DEBE ser **de solo lectura**: nadie puede derivar, confirmar,
   devolver, responder, registrar la conformidad del voucher ni archivarlo otra vez (RN-04). Conserva
-  todo su historial, sus documentos y sus derivaciones sin cambios. El archivo no elimina nada.
+  todo su historial y sus documentos. Sus derivaciones **no cambian de estado ni de datos de negocio**:
+  solo reciben una marca de archivo (`archivada_en`), de **una sola escritura**, fijada al archivar; es
+  la única excepción a FR-006 de la 003 («los datos de una derivación no se modifican»), que se lee así
+  para este caso. El archivo no elimina nada.
   Reabrir un expediente archivado queda fuera de esta versión (ver Supuestos).
 - **FR-024**: El archivo NO DEBE alterar los datos presentados por el administrado, el código ni las
   condiciones congeladas.

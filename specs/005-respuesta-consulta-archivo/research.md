@@ -55,7 +55,7 @@ Grafo resultante (flecha = «usa»; `⇢` = inyección en `aplicacion.ts`, sin i
 respuestas ──► recepcion (expedientes, archivos)      [index.ts]
 respuestas ──► notificaciones (programar aviso)       [index.ts]
 respuestas ──► historial                              [index.ts]
-respuestas ⇢  derivacion (CompuertaExpediente)        [inyección; derivacion no importa respuestas]
+respuestas ⇢  derivacion (CompuertaExpediente, AccesoDeArea)   [inyección; derivacion no importa respuestas]
 
 consulta   ──► recepcion (localizar por código, descarga verificada)   [index.ts]
 consulta   ──► administracion (nombres de áreas)      [index.ts]
@@ -76,6 +76,7 @@ misma capa y así **ninguno** queda importando a otro: `dependency-cruiser` (`si
 | Declarado por | Puerto | Lo implementa | Para qué |
 |---|---|---|---|
 | `respuestas` | `CompuertaExpediente` | `derivacion` (`crearCompuertaExpediente(pool)`) | Tomar el bloqueo por expediente y saber si el área tiene atención vigente y si está archivado, **en la misma transacción** que registra la respuesta o la conformidad |
+| `respuestas` | `AccesoDeArea` | `derivacion` (`crearConsultaAcceso(pool)`, que lo cumple por estructura), inyectada | Regla de acceso del personal (FR-028) y `voucher`: `accesoDeArea(expedienteId, areaId)` → `{ datos, documentos, voucher, archivado }`. Evita tipar la dependencia con `ConsultaAcceso` de Derivación (ADR-015) |
 | `respuestas` | `ConsultaExpedientes` | adaptador sobre `recepcion` | Código, correo para el aviso, condiciones congeladas (costo), `sinVoucher`, existencia de voucher |
 | `respuestas` | `ArchivosRespuesta` | adaptador sobre `recepcion` | Subir, confirmar y leer documentos con el almacén de ADR-012 (igual que `ArchivosDerivacion`) |
 | `respuestas` | `Notificador` | adaptador sobre `notificaciones` | Encolar el aviso en la transacción (ADR-013) y leer el estado del envío |
@@ -133,8 +134,11 @@ paralelo**, no se cuenta después de fallar, sino **antes de verificar**:
    atómica, (a) reinicia la ventana si venció (o si el bloqueo ya expiró), (b) suma 1 al contador y
    (c) si el contador **supera** el máximo, fija `bloqueado_hasta = now() + bloqueo`. Devuelve si la
    petición está permitida.
-2. Si **cualquiera** de los dos contadores (código, origen) queda bloqueado, se responde con el aviso de
-   bloqueo **sin verificar la clave** (no se gasta Argon2id).
+   **Orden fijo**: primero el contador de **origen** y después el de **código**.
+2. Si el **origen** ya está bloqueado (o esta misma reserva lo bloquea), se responde `429` **sin reservar
+   ni tocar el contador del código**: un origen bloqueado no puede quemar el contador de un código ajeno.
+   Si el origen pasa y el **código** está bloqueado, se **devuelve la reserva del origen** y se responde
+   `429`. En ambos casos **no se verifica la clave** (no se gasta Argon2id).
 3. **Verificar** la clave (D4).
 4. Si la clave es **correcta**, **devolver** la reserva: `intentos = greatest(intentos - 1, 0)` sobre la
    misma ventana. Un acierto no consume cupo; así el límite cuenta **fallos**, como pide FR-017.
@@ -143,6 +147,12 @@ Con el máximo en 5, los intentos 1 a 5 se verifican y el **sexto** encuentra el
 bloqueo y no se verifica: el escenario «6 intentos fallidos seguidos» de la historia 3. Con 100
 peticiones en paralelo, solo 5 llegan a verificar; con «contar después de fallar», las 100 podrían
 verificar antes de que el primer fallo se anote.
+
+**Cada reserva y cada devolución es una sentencia autónoma, fuera de la unidad de trabajo** (ADR-011 no
+aplica: no es una actuación sobre el expediente). Se ejecuta con el `pool` (autocommit), nunca con
+`clienteActual(pool)`: se confirma **antes** de verificar la clave, de modo que **no retiene el candado de
+fila durante el Argon2id** (varios administrados tras una misma red no se bloquean entre sí) y **persiste
+aunque falle el evento o la actuación**.
 
 **Un fallo de los contadores no abre la consulta**: si la base no responde, la petición falla con el error
 genérico (cerrado), no se consulta sin límite.
@@ -229,8 +239,9 @@ sola forma de respuesta**.
 
 1. **Validar la forma** de código y clave con `zod`. Si la forma es inválida, el trabajo siguiente se
    hace igual con valores de relleno; no hay un camino «rápido» por malformado.
-2. **Reservar** los contadores de código y de origen (D2). El contador de **código** se reserva también
-   cuando el código no existe: así el bloqueo no revela existencia.
+2. **Reservar** los contadores en el orden de D2: **origen** y luego **código**; si el origen está
+   bloqueado, `429` sin tocar el código. El contador de **código** se reserva también cuando el código no
+   existe: así el bloqueo no revela existencia.
 3. **Localizar** el expediente por código (una lectura por índice único). Puede devolver nada.
 4. **Verificar con Argon2id siempre**: contra el hash real si existe, o contra un **hash simulado** si no.
    El hash simulado se calcula **una vez al arrancar**, con los mismos parámetros de Argon2id que usa
@@ -252,12 +263,13 @@ casos; la prueba de SC-005 compara **distribuciones** de tiempo, no valores suel
 | Caso | Estado HTTP | Código de error | Mensaje |
 |---|---|---|---|
 | Código inexistente, clave incorrecta, forma inválida, documento de otro expediente, documento inexistente | `401` | `CONSULTA_NO_AUTORIZADA` | «El código o la clave no son correctos» |
-| Bloqueo por código **o** por origen | `429` | `CONSULTA_BLOQUEADA` | «Se hicieron demasiados intentos. Vuelva a intentarlo después de las HH:MM» |
+| Bloqueo por código **o** por origen | `429` | `CONSULTA_BLOQUEADA` | «Se hicieron demasiados intentos. Vuelva a intentarlo más tarde.» (sin hora, sin `Retry-After`) |
 
-- Mismo cuerpo `application/problem+json`, mismas cabeceras (`Cache-Control: no-store`), sin
-  `Retry-After` distinto entre existente e inexistente, sin ecos del código.
+- Mismo cuerpo `application/problem+json`, mismas cabeceras (`Cache-Control: no-store`), **sin
+  `Retry-After` y sin `reintentarEn`** en ningún caso (el tiempo de bloqueo de cada límite es distinto y
+  revelaría cuál se alcanzó), sin ecos del código.
 - El bloqueo aplica a **cualquier** código (existente o no) y a cualquier origen: **no revela nada** sobre
-  la existencia. El mensaje de bloqueo **no dice cuál** de los dos límites se alcanzó.
+  la existencia. El mensaje de bloqueo **no dice cuál** de los dos límites se alcanzó **ni cuánto falta**.
 
 > **Ajuste a la spec, aprobado por el responsable e incorporado a `spec.md` (Principio III).** FR-016 decía que
 > «bloqueo» devuelve **la misma** respuesta que clave incorrecta, mientras que el escenario 5 de la
@@ -332,7 +344,9 @@ agrega `archivado: boolean`. Los casos de uso de **derivar**, **confirmar recepc
 - `accesoDeArea` devuelve los mismos `datos`, `documentos`, `voucher` y `motivo` para un expediente
   archivado: la derivación sigue **vigente** (no se cierra), así que el acceso de lectura sigue (FR-025,
   Supuesto «archivo de áreas»). Solo se **agrega** `archivado`.
-- Las derivaciones **no cambian de estado**; el recorrido de 003 las sigue mostrando.
+- Las derivaciones **no cambian de estado ni de datos de negocio**; solo reciben la marca `archivada_en`,
+  de **una sola escritura** (única excepción a FR-006 de 003, que se lee así para este caso y se
+  refleja en FR-023 de la 005); el recorrido de 003 las sigue mostrando.
 - La descarga de documentos y de datos sigue regida por FR-026 de 003.
 
 **Qué cambia, y solo eso:**

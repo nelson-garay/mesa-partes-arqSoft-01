@@ -17,6 +17,7 @@ Las firmas son contratos de diseño, no código final.
                      │                                                                                  │
 respuestas ──[index]─► recepcion · notificaciones · historial                                           │
 respuestas ◄·· CompuertaExpediente ·· derivacion.crearCompuertaExpediente(pool) ◄────────────────────────┤
+respuestas ◄·· AccesoDeArea ········ derivacion.crearConsultaAcceso(pool) (lo cumple por estructura) ◄─────┤
 consulta   ──[index]─► recepcion · administracion · historial                                           │
 consulta   ◄·· SeguimientoPublico ··· derivacion.crearSeguimientoPublico(pool) ◄─────────────────────────┤
 consulta   ◄·· RespuestasPublicas ··· respuestas.crearRespuestasPublicas(pool) ◄─────────────────────────┤
@@ -137,7 +138,7 @@ interface DependenciasRespuestas {
   recepcion: ModuloRecepcion;                  // por su index (adaptadores de infrastructure)
   notificaciones: ModuloNotificaciones;
   compuerta: CompuertaExpediente;              // INYECTADA: crearCompuertaExpediente(pool) de Derivación
-  acceso: ConsultaAcceso;                      // INYECTADA: lectura de personal y voucher (ADR-015)
+  acceso: AccesoDeArea;                        // INYECTADA: puerto PROPIO de Respuestas; aplicacion.ts pasa crearConsultaAcceso(pool) (ADR-015)
   config: ConfigRespuestas;
   requerirRol: RequerirRol;
   subida: Subida;                              // la de 003 (subida de personal)
@@ -151,6 +152,7 @@ interface ModuloRespuestas { rutas: Router }
 | Puerto | Métodos | Implementación |
 |---|---|---|
 | `CompuertaExpediente` | `adquirir(expedienteId, areaId): Promise<EstadoParaActuar>` | Derivación, inyectada |
+| `AccesoDeArea` | `accesoDeArea(expedienteId, areaId): Promise<{ datos: boolean; documentos: boolean; voucher: boolean; archivado: boolean }>` | `crearConsultaAcceso(pool)` de Derivación, inyectada (cumple el puerto por estructura; `respuestas` no importa el tipo `ConsultaAcceso`) |
 | `ConsultaExpedientes` | `obtener(id): { id, codigo, tieneCorreo, correo?, conCosto, sinVoucher } \| null` | Adaptador de Recepción |
 | `ArchivosRespuesta` | `subirTemporal`, `confirmar`, `descartar`, `leerVerificado` (como `ArchivosDerivacion`) | Adaptador de Recepción |
 | `Notificador` | `programarAviso(mensaje, { envioId })`, `estadoDe(envioId)` | Adaptador de Notificaciones |
@@ -191,7 +193,7 @@ interface DependenciasConsulta {
 | `RespuestasPublicas` | `deExpediente(id)`, `documentoDeExpediente(expedienteId, documentoId)` | Respuestas, inyectada |
 | `NombresDeAreas` | `nombres(ids): Map<id, string>` (incluye áreas desactivadas) | Adaptador de Administración |
 | `LecturaVerificada` | `leer(ruta, sha256): Buffer` (falla si la huella no coincide) | Adaptador de Recepción |
-| `ContadoresDeIntentos` | `reservar(tipo, clave, limite): ResultadoReserva`; `devolver(tipo, clave, reserva)`; `limpiar()` | PostgreSQL (ADR-017) |
+| `ContadoresDeIntentos` | `reservar(tipo, clave, limite): ResultadoReserva`; `devolver(tipo, clave, reserva)`; `limpiar()`. Cada llamada es una sentencia autónoma con el `pool`, fuera de la unidad de trabajo; el caso de uso reserva primero `ORIGEN` y, si pasa, `CODIGO` | PostgreSQL (ADR-017) |
 | `VerificadorClave` | `verificar(hashOSimulado, clave): Promise<boolean>`; `hashSimulado` calculado al arrancar | Argon2id (propio) |
 | `RegistroHistorial` | `registrar(evento)` | Adaptador de Historial |
 
@@ -208,6 +210,12 @@ Los módulos `respuestas` y `consulta` heredan las reglas existentes sin excepci
 - `aplicacion-solo-dominio`.
 - `modulos-por-index`: solo `infrastructure/*.adapter.ts` importa `../../<otro>/index.js`.
 - `sin-ciclos`: la inyección evita los ciclos `respuestas ↔ derivacion` y `consulta ↔ derivacion`.
+- **Reglas nuevas** (severidad `error`; ningún import directo entre estos módulos, solo puertos inyectados en `aplicacion.ts`):
+  - `consulta-sin-respuestas`: `src/modules/consulta/**` no importa de `src/modules/respuestas/**` (usa `RespuestasPublicas`).
+  - `consulta-sin-derivacion`: `src/modules/consulta/**` no importa de `src/modules/derivacion/**` (usa `SeguimientoPublico`).
+  - `respuestas-sin-derivacion`: `src/modules/respuestas/**` no importa de `src/modules/derivacion/**` (usa `CompuertaExpediente` y `AccesoDeArea`).
+  - `derivacion-sin-respuestas-ni-consulta`: `src/modules/derivacion/**` no importa de `src/modules/respuestas/**` ni de `src/modules/consulta/**`.
+  - Los imports hacia `recepcion/index.ts` (vía adaptadores) siguen permitidos por `modulos-por-index`.
 - Prueba de arquitectura nueva: ningún archivo fuera de `aplicacion.ts` importa **a la vez** dos
   `index.ts` de módulos pares (`derivacion`, `respuestas`, `consulta`) — garantiza que la inyección no se
   convierta en importación.

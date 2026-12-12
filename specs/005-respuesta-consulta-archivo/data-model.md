@@ -84,6 +84,11 @@ además de `'CODIGO_VERIFICACION'` y `'CARGO_RECEPCION'`.
 personales (solo HMAC), ni la clave de consulta, ni el código en claro. Los permisos del rol de la
 aplicación son `SELECT, INSERT, UPDATE, DELETE` solo sobre ella.
 
+**Orden y alcance** (research D2): se reserva primero `ORIGEN` y después `CODIGO`; con el origen
+bloqueado se responde `429` sin tocar el contador del código; si el código está bloqueado se devuelve la
+reserva del origen. Cada reserva y cada devolución es una sentencia **autónoma, con el `pool` y fuera de la
+unidad de trabajo**, que no retiene el candado de fila durante la verificación.
+
 **Reserva** (una sentencia atómica por clave; los parámetros son los límites de D10):
 
 ```text
@@ -141,6 +146,7 @@ Disparadores `impedir_modificacion()` (ya existe en el esquema) contra `UPDATE`,
 - `proteger_derivacion()` se reemplaza: la lista de columnas modificables suma `archivada_en`; la
   columna solo puede pasar de **nula a un valor**, una sola vez, y nunca cambiar de estado por esa vía.
   Lo demás (datos inmutables, transiciones de estado válidas) **no cambia**.
+- Es la **única** escritura sobre una derivación ya registrada (excepción a FR-006 de 003, FR-023 de la 005): ni el estado ni los datos de negocio cambian.
 - Se escribe en **todas** las derivaciones del expediente al archivar (vigentes y cerradas), en la misma
   transacción que el acto.
 - Índices (reemplazan a los de 009 con el predicado, D5):

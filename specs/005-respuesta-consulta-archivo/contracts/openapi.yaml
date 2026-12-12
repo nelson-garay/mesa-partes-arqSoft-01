@@ -20,6 +20,19 @@ info:
       `Problema` es el de 001 y 002.
     - Las respuestas de `/publico/seguimiento*` llevan `Cache-Control: no-store` y
       `Referrer-Policy: no-referrer`.
+
+    **Cambios en rutas de la 003** (no se repiten aquí: ya existen en
+    `specs/003-derivacion-expedientes/contracts/openapi.yaml`; este contrato solo documenta lo ajustado):
+    - `GET /derivacion/bandeja` y `GET /derivacion/enviados`: **sin cambio de contrato**; dejan de incluir
+      los expedientes archivados (FR-025) y estos no cuentan como acción pendiente.
+    - `GET /derivacion/expedientes/{expedienteId}`: se **agrega** `archivo` (nulo, o
+      `ArchivoDelExpediente`) y `acciones` ya no ofrece derivar, recibir, devolver, responder, conformidad
+      ni archivar si está archivado. Los campos de 003 no cambian.
+    - `POST /derivacion/expedientes/{expedienteId}/derivaciones`,
+      `POST /derivacion/derivaciones/{derivacionId}/recepcion` y
+      `POST /derivacion/derivaciones/{derivacionId}/devolucion`: se **agrega** la respuesta
+      `409 EXPEDIENTE_ARCHIVADO` (`components.responses.ExpedienteArchivado`), comprobada dentro del
+      bloqueo por expediente (RN-04).
 servers:
   - url: /api/v1
 
@@ -28,7 +41,6 @@ tags:
   - name: Conformidad del voucher
   - name: Archivo
   - name: Consulta pública
-  - name: Cambios en la 003
 
 paths:
   # ------------------------------------------------------------ Respuestas (historia 1)
@@ -364,7 +376,8 @@ paths:
           medición, tiempo): nunca revela si un código existe.
         - `429 CONSULTA_BLOQUEADA`: el código **o** el origen alcanzó su máximo de intentos fallidos
           (5 en 15 min por código; 20 en 1 h por origen; valores iniciales **[PENDIENTE]**,
-          configurables). Igual para códigos existentes e inexistentes. No dice qué límite fue.
+          configurables). Igual para códigos existentes e inexistentes. **No dice qué límite fue ni
+          cuánto falta**: sin `Retry-After` y sin `reintentarEn`.
 
         Cada intento se reserva antes de verificar y se devuelve si la clave fue correcta, así que el
         límite es exacto bajo concurrencia (ADR-017). La clave nunca se registra.
@@ -425,69 +438,6 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
 
-  # --------------------------------------------------- Cambios en la 003 (regresión, D5)
-  /derivacion/bandeja:
-    get:
-      tags: [Cambios en la 003]
-      security: [{ cookieSesion: [] }]
-      summary: Bandeja del área (sin cambio de contrato; cambia el contenido)
-      description: |
-        **No cambia el contrato.** Deja de incluir los expedientes archivados (`archivada_en IS NULL`)
-        y sus pendientes dejan de contar como acción pendiente (FR-025). La prueba de contrato de 003
-        debe pasar sin modificarse.
-      responses:
-        '200': { description: Ver el contrato 003 }
-  /derivacion/enviados:
-    get:
-      tags: [Cambios en la 003]
-      security: [{ cookieSesion: [] }]
-      summary: Enviados (sin cambio de contrato; cambia el contenido)
-      description: |
-        **No cambia el contrato.** Deja de incluir los expedientes archivados por defecto (FR-025).
-      responses:
-        '200': { description: Ver el contrato 003 }
-  /derivacion/expedientes/{expedienteId}:
-    get:
-      tags: [Cambios en la 003]
-      security: [{ cookieSesion: [] }]
-      summary: Detalle del expediente para el área (se agrega `archivado`)
-      description: |
-        Se **agrega** el objeto `archivo` (nulo si no está archivado) y `acciones` ya no ofrece
-        derivar, recibir, devolver, responder, conformidad ni archivar. Los campos de 003 no cambian
-        (FR-023, FR-025: el acceso de lectura se conserva).
-      parameters:
-        - { $ref: '#/components/parameters/ExpedienteId' }
-      responses:
-        '200':
-          description: Detalle (contrato 003 más `archivo`)
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  archivo:
-                    oneOf:
-                      - { type: 'null' }
-                      - { $ref: '#/components/schemas/ArchivoDelExpediente' }
-  /derivacion/expedientes/{expedienteId}/derivaciones:
-    post:
-      tags: [Cambios en la 003]
-      security: [{ cookieSesion: [] }]
-      summary: Derivar (se agrega la respuesta 409 `EXPEDIENTE_ARCHIVADO`)
-      description: |
-        RN-04, pospuesta desde la 003: un expediente archivado no se deriva. Igual en
-        `POST /derivacion/derivaciones/{derivacionId}/recepcion` y
-        `POST /derivacion/derivaciones/{derivacionId}/devolucion`. Se comprueba **dentro del bloqueo
-        por expediente**.
-      parameters:
-        - { $ref: '#/components/parameters/ExpedienteId' }
-      responses:
-        '409':
-          description: '`EXPEDIENTE_ARCHIVADO`'
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problema' }
-
 components:
   securitySchemes:
     cookieSesion: { type: apiKey, in: cookie, name: __Host-sesion }
@@ -511,6 +461,13 @@ components:
     FaltaIdempotencyKey: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/FaltaIdempotencyKey' }
     ArchivoMuyGrande: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/ArchivoMuyGrande' }
     ArchivoRechazado: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/responses/ArchivoRechazado' }
+    ExpedienteArchivado:
+      description: |
+        `EXPEDIENTE_ARCHIVADO` (RN-04): un expediente archivado es de solo lectura. Se agrega a las rutas
+        de 003 que derivan, reciben y devuelven.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
     ConsultaNoAutorizada:
       description: |
         «El código o la clave no son correctos». **Un único cuerpo** para código inexistente, clave
@@ -529,9 +486,8 @@ components:
     ConsultaBloqueada:
       description: |
         Demasiados intentos. Igual para códigos existentes e inexistentes; no dice qué límite
-        (código u origen) se alcanzó.
+        (código u origen) se alcanzó ni cuánto falta (sin `Retry-After`).
       headers:
-        Retry-After: { schema: { type: integer, minimum: 1 } }
         Cache-Control: { schema: { type: string, const: no-store } }
       content:
         application/problem+json:
@@ -541,8 +497,7 @@ components:
             title: Demasiados intentos
             status: 429
             code: CONSULTA_BLOQUEADA
-            detail: Se hicieron demasiados intentos. Vuelva a intentarlo después de las 10:45.
-            reintentarEn: '2026-12-14T10:45:00-05:00'
+            detail: Se hicieron demasiados intentos. Vuelva a intentarlo más tarde.
 
   schemas:
     Problema: { $ref: '../../002-recepcion-expedientes/contracts/openapi.yaml#/components/schemas/Problema' }
@@ -561,7 +516,6 @@ components:
         status: { type: integer, enum: [401, 429] }
         code: { type: string, enum: [CONSULTA_NO_AUTORIZADA, CONSULTA_BLOQUEADA] }
         detail: { type: string }
-        reintentarEn: { type: string, format: date-time }
 
     CredencialesDeConsulta:
       type: object
