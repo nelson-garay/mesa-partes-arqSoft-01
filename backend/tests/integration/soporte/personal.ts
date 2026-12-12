@@ -75,7 +75,7 @@ export function registrarPresencial(
 }
 
 /** Respuestas binarias (PDF o archivos) como Buffer; los errores problem+json siguen en JSON. */
-const comoBuffer = (peticion: request.Test) =>
+export const comoBuffer = (peticion: request.Test) =>
   peticion.buffer(true).parse((res, cb) => {
     const trozos: Buffer[] = [];
     res.on('data', (t: Buffer) => trozos.push(t));

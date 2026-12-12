@@ -24,6 +24,7 @@ tags:
   - name: Recepción
   - name: Derivación
   - name: Respuestas
+  - name: Consulta pública
 
 paths:
   /sesion:
@@ -1566,6 +1567,83 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
 
+  /publico/seguimiento:
+    post:
+      tags: [Consulta pública]
+      security: []
+      summary: Consultar el seguimiento de un expediente (FR-012 a FR-019)
+      description: |
+        Sin cuenta. Exige **código y clave** en el cuerpo (conocer solo el código no basta).
+
+        **Respuestas** (research D4):
+        - `200`: el seguimiento, en lenguaje del administrado.
+        - `401 CONSULTA_NO_AUTORIZADA`: código inexistente, clave incorrecta o forma inválida. **La
+          respuesta es idéntica en estos tres casos** (cuerpo, cabeceras y, dentro del margen de
+          medición, tiempo): nunca revela si un código existe.
+        - `429 CONSULTA_BLOQUEADA`: el código **o** el origen alcanzó su máximo de intentos fallidos
+          (5 en 15 min por código; 20 en 1 h por origen; valores iniciales **[PENDIENTE]**,
+          configurables). Igual para códigos existentes e inexistentes. **No dice qué límite fue ni
+          cuánto falta**: sin `Retry-After` y sin `reintentarEn`.
+
+        Cada intento se reserva antes de verificar y se devuelve si la clave fue correcta, así que el
+        límite es exacto bajo concurrencia (ADR-017). La clave nunca se registra.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredencialesDeConsulta' }
+      responses:
+        '200':
+          description: Seguimiento
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeguimientoPublico' }
+        '401': { $ref: '#/components/responses/ConsultaNoAutorizada' }
+        '429': { $ref: '#/components/responses/ConsultaBloqueada' }
+
+  /publico/seguimiento/documentos/{documentoId}:
+    post:
+      tags: [Consulta pública]
+      security: []
+      summary: Descargar un documento de respuesta (FR-015, escenarios 3 y 7)
+      description: |
+        Es un `POST` con código y clave en el cuerpo (no hay sesión del administrado ni enlaces con la
+        clave, FR-018). Verifica las credenciales **igual que la consulta** y cuenta en los mismos
+        contadores. Solo entrega documentos de **respuesta de ese expediente**: un documento de otro
+        expediente, uno inexistente o uno presentado dan la misma `401 CONSULTA_NO_AUTORIZADA`. Comprueba
+        la huella antes de entregarlo y registra `DOCUMENTO_RESPUESTA_DESCARGADO`.
+      parameters:
+        - name: documentoId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredencialesDeConsulta' }
+      responses:
+        '200':
+          description: El documento tal como se guardó
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+            X-Content-Type-Options: { schema: { type: string, const: nosniff } }
+            Content-Disposition: { schema: { type: string, examples: ['attachment; filename="respuesta.pdf"'] } }
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/ConsultaNoAutorizada' }
+        '429': { $ref: '#/components/responses/ConsultaBloqueada' }
+        '502':
+          description: |
+            Documento alterado o faltante: no se entrega; error genérico para el administrado y aviso
+            a TI (`DOCUMENTO_ALTERADO`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
 components:
   securitySchemes:
     cookieSesion:
@@ -1695,6 +1773,36 @@ components:
       description: Se superó un límite de uso del formulario público (FR-022)
       headers: { Retry-After: { schema: { type: integer } } }
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } } }
+    ConsultaNoAutorizada:
+      description: |
+        «El código o la clave no son correctos». **Un único cuerpo** para código inexistente, clave
+        incorrecta, forma inválida y documento ajeno o inexistente (FR-016).
+      headers:
+        Cache-Control: { schema: { type: string, const: no-store } }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemaConsulta' }
+          example:
+            type: urn:mesa-partes:problema:consulta_no_autorizada
+            title: No autenticado
+            status: 401
+            codigo: CONSULTA_NO_AUTORIZADA
+            detail: El código o la clave no son correctos.
+    ConsultaBloqueada:
+      description: |
+        Demasiados intentos. Igual para códigos existentes e inexistentes; no dice qué límite
+        (código u origen) se alcanzó ni cuánto falta (sin `Retry-After`).
+      headers:
+        Cache-Control: { schema: { type: string, const: no-store } }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemaConsulta' }
+          example:
+            type: urn:mesa-partes:problema:consulta_bloqueada
+            title: Demasiadas peticiones
+            status: 429
+            codigo: CONSULTA_BLOQUEADA
+            detail: Se hicieron demasiados intentos. Vuelva a intentarlo más tarde.
   schemas:
     Rol:
       type: string
@@ -2341,3 +2449,93 @@ components:
           type: array
           items: { $ref: '#/components/schemas/DocumentoDeRespuesta' }
         aviso: { $ref: '#/components/schemas/EnvioDeAviso' }
+
+    ProblemaConsulta:
+      type: object
+      description: |
+        `Problema` acotado para la consulta pública. **No** lleva el código consultado, ningún campo que
+        dependa de si el código existe ni identificadores internos.
+      required: [type, title, status, detail, codigo]
+      additionalProperties: false
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer, enum: [401, 429] }
+        codigo: { type: string, enum: [CONSULTA_NO_AUTORIZADA, CONSULTA_BLOQUEADA] }
+        detail: { type: string }
+
+    CredencialesDeConsulta:
+      type: object
+      required: [codigo, clave]
+      additionalProperties: false
+      properties:
+        codigo:
+          type: string
+          maxLength: 40
+          description: Código del expediente, por ejemplo `EXP-2026-000123`
+        clave:
+          type: string
+          maxLength: 40
+          description: |
+            Clave de consulta de 002, con o sin guiones y en mayúsculas o minúsculas
+            (`ABCD-EF12-3456`). **Nunca va en la URL ni se registra.**
+
+    # ---- Consulta pública (lista blanca, research D6)
+    SeguimientoPublico:
+      type: object
+      description: |
+        **Lista blanca**: lo que no está aquí no puede filtrarse. No hay nombres de personal, roles,
+        motivos, indicaciones, voucher, conformidad, documentos presentados, documento de identidad
+        ni correo (FR-014, SC-007).
+      required: [codigo, estado, areaActual, recibidoEn, recorrido, respuestas]
+      additionalProperties: false
+      properties:
+        codigo: { type: string }
+        estado:
+          type: string
+          enum: [RECIBIDO, EN_TRAMITE, RESPONDIDO, ARCHIVADO]
+          description: Nombres propuestos, **[PENDIENTE]** de validación por el instituto (FR-013)
+        estadoTexto:
+          type: string
+          description: El texto que se muestra («Recibido», «En trámite», «Respondido», «Archivado»)
+        areaActual: { type: string }
+        tipoTramite: { type: [string, 'null'] }
+        recibidoEn: { type: string, format: date-time }
+        recorrido:
+          type: array
+          items: { $ref: '#/components/schemas/PasoPublico' }
+        respuestas:
+          type: array
+          items: { $ref: '#/components/schemas/RespuestaPublica' }
+
+    PasoPublico:
+      type: object
+      required: [en, area, texto]
+      additionalProperties: false
+      properties:
+        en: { type: string, format: date-time }
+        area: { type: string }
+        texto:
+          type: string
+          examples: ['Recibido en Mesa de Partes', 'Enviado a Secretaría Académica', 'Respondido', 'Archivado']
+
+    RespuestaPublica:
+      type: object
+      required: [id, area, en, texto, documentos]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        area: { type: string }
+        en: { type: string, format: date-time }
+        texto: { type: string }
+        documentos:
+          type: array
+          items:
+            type: object
+            required: [id, nombre, tipoMime, tamanoBytes]
+            additionalProperties: false
+            properties:
+              id: { type: string, format: uuid }
+              nombre: { type: string }
+              tipoMime: { type: string }
+              tamanoBytes: { type: integer }

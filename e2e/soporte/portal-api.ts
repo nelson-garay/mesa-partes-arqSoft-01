@@ -12,6 +12,8 @@ export interface TramitePresentado {
   id: string;
   codigo: string;
   correo: string;
+  /** La clave de consulta que recibe el administrado (005); solo se muestra una vez. */
+  claveConsulta: string;
   nombreArchivo: string;
   contenido: Buffer;
 }
@@ -64,7 +66,7 @@ export async function presentarTramiteVirtual(
     }),
     'Subir el adjunto',
   );
-  const presentado = await ok<{ id: string; codigo: string }>(
+  const presentado = await ok<{ id: string; codigo: string; claveConsulta: string }>(
     await api.post('/api/v1/publico/expedientes', {
       headers: { ...CABECERAS, 'X-Token-Envio': tokenEnvio, 'Idempotency-Key': randomUUID() },
       data: {
@@ -81,7 +83,14 @@ export async function presentarTramiteVirtual(
     }),
     'Presentar el trámite',
   );
-  return { id: presentado.id, codigo: presentado.codigo, correo, nombreArchivo, contenido };
+  return {
+    id: presentado.id,
+    codigo: presentado.codigo,
+    correo,
+    claveConsulta: presentado.claveConsulta,
+    nombreArchivo,
+    contenido,
+  };
 }
 
 /** El id de un tipo del catálogo público, por su nombre. */

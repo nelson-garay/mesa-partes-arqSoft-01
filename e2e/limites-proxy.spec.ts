@@ -27,6 +27,7 @@ function postear(
   cuerpo: Buffer,
   tipo: string,
   soloComienzo = false,
+  cabeceras: Record<string, string> = {},
 ): Promise<Respuesta> {
   return new Promise((resolver, rechazar) => {
     const peticion = https.request(
@@ -38,7 +39,12 @@ function postear(
         // Una conexión nueva por petición: Caddy cierra la anterior tras el 413 y reutilizarla se cuelga.
         agent: false,
         rejectUnauthorized: false, // CA local de Caddy para "localhost"
-        headers: { ...CABECERAS, 'Content-Type': tipo, 'Content-Length': cuerpo.length },
+        headers: {
+          ...CABECERAS,
+          ...cabeceras,
+          'Content-Type': tipo,
+          'Content-Length': cuerpo.length,
+        },
       },
       (respuesta) => {
         respuesta.resume();
@@ -120,4 +126,30 @@ test('una ruta que no es de adjuntos no tiene ese límite en Caddy', async () =>
   const r = await postear('/api/v1/publico/verificaciones-correo', cuerpo, 'application/json');
   // Responde el backend (su propio límite de JSON), no Caddy: viene con problem+json.
   expect(esDelBackend(r)).toBe(true);
+});
+
+// 005 (T051; research D3): tras Caddy, un `X-Forwarded-For` falsificado NO cambia el origen que cuenta
+// la consulta. Caddy lo reemplaza por la IP real de la conexión; el backend toma esa (trust proxy = 1).
+// OJO: esta prueba agota el límite por origen (20 fallos/hora) de esta máquina: va DESPUÉS de
+// `consulta.spec.ts` (orden alfabético) y, para repetir la corrida, se necesita la base limpia.
+test('la consulta bloquea al origen real aunque se falsifique X-Forwarded-For (005, D3)', async () => {
+  const estados: number[] = [];
+  for (let i = 0; i < 24; i++) {
+    const r = await postear(
+      '/api/v1/publico/seguimiento',
+      Buffer.from(
+        JSON.stringify({
+          codigo: `EXP-2026-9${String(i).padStart(5, '0')}`,
+          clave: 'ABCD1234EFGH',
+        }),
+      ),
+      'application/json',
+      false,
+      { 'X-Forwarded-For': `10.${i}.${i}.1, 10.${i}.0.2` },
+    );
+    estados.push(r.status);
+  }
+  // Pese a cambiar el origen declarado en cada intento, el real se bloquea antes de 25 intentos.
+  expect(estados).toContain(429);
+  expect(estados.indexOf(429)).toBeLessThan(24);
 });

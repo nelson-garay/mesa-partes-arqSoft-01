@@ -73,3 +73,50 @@ Notas:
 | E2E (T019 y regresión) | `cd e2e && npm test` (base limpia) | **45 pruebas, 45 pasan** (una más que en la fase 0, por la prueba de la fase 1) |
 
 Nota: `archivado` sigue fijo en `false` en la compuerta hasta la migración 012; lo reemplaza T091A (fase 3).
+
+## Verificación de la fase 2 (T072)
+
+### Ejecutado en la máquina de desarrollo (2026-12-12)
+
+| Comprobación | Resultado |
+|--------------|-----------|
+| Backend: `npm run test:unit` | 62 suites, **807 pruebas** en verde (+79 sobre las 728 de la fase 1) |
+| Backend: `typecheck`, `lint`, `prettier --check`, `depcruise` | sin errores ni violaciones (331 módulos, 1304 dependencias) |
+| Frontend: `npm test` | 16 suites, **171 pruebas** en verde (+7 sobre las 164 de la fase 1) |
+| Frontend: `typecheck`, `lint` | sin errores |
+| `backend/openapi/openapi.yaml` | se interpreta (51 rutas) y no le falta ningún `$ref` |
+
+### Ejecutado con Docker (resultados reales)
+
+| Comprobación | Resultado |
+|--------------|-----------|
+| Integración, carpeta `tests/integration/consulta` | 6 suites, 32 pruebas, **32 pasan** |
+| · `descarga-respuesta.test.ts` | 4 de 4 |
+| · `consulta-lista-blanca.contract.test.ts` (contrato) | 3 de 3 |
+| Regresión completa de integración | 52 suites, 425 pruebas, **425 pasan, 0 fallan** |
+| Contrato completo | 13 suites, 92 pruebas, **92 pasan, 0 fallan** |
+| E2E (base limpia) | 50 pruebas, **50 pasan** (cinco más que en la fase 1, por la consulta) |
+
+**Fallos iniciales, defectos de las pruebas (no del código).** En la primera corrida fallaron dos pruebas:
+
+- `descarga-respuesta.test.ts`: `EPERM` al alterar el documento. El almacén deja los documentos en solo
+  lectura (002, D2) y la prueba escribía sin cambiar permisos. Se corrigió en `descarga-respuesta.test.ts`
+  (`chmod` del archivo y su carpeta antes de alterarlo, como en las pruebas de integridad de 002).
+- `consulta-lista-blanca.contract.test.ts`: 500 al registrar el expediente de prueba con correo. Registrar
+  un ingreso con correo encola el aviso y Notificaciones exige pg-boss; el escenario arrancaba sin él. Se
+  corrigió en `tests/integration/consulta/soporte.ts` (`{ tareas: true }`).
+
+### Pendiente
+
+| Tarea | Pendiente | Resultado |
+|-------|-----------|-----------|
+| T072 | Recorrer a mano la QS «Fase 2» y la prueba de SC-003 con una persona de nivel básico; van en la sesión final de usabilidad | _por registrar_ |
+
+Notas:
+
+- `limites-proxy.spec.ts` (consulta tras Caddy) agota el límite por origen de la máquina (20 fallos por
+  hora): para repetir la corrida E2E hace falta la base limpia (`down -v`).
+- `tiempo-respuesta.test.ts` (T045) es estadística: si falla en una máquina cargada, repetir antes de
+  tocar el código.
+- Hasta la fase 3 (migración 012) el seguimiento nunca muestra «Archivado»: `crearSeguimientoPublico`
+  devuelve `archivo: null` y lo reemplaza T095.

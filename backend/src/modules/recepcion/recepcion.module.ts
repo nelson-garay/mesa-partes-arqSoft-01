@@ -305,6 +305,8 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
     /** Lo usarán Derivación (003), Observaciones (004) y Respuestas y Consulta (005). */
     expedientes: {
       obtenerResumen: (codigo: string) => expedientes.obtenerResumen(codigo),
+      /** Solo para la consulta pública de Consulta (005): incluye el hash de la clave. */
+      localizarPorCodigo: (codigo: string) => expedientes.localizarPorCodigo(codigo),
       obtenerResumenPorId: (id: string) => expedientes.obtenerResumenPorId(id),
       /**
        * Lo que Respuestas (005) necesita para avisar: si hay correo, sin entregarlo, y si el trámite

@@ -4,3 +4,8 @@
 export { crearModuloRespuestas } from './respuestas.module.js';
 export type { DependenciasRespuestas, ModuloRespuestas } from './respuestas.module.js';
 export { crearDocumentosRespuesta } from './infrastructure/postgres-documentos-respuesta.js';
+export { crearRespuestasPublicas } from './infrastructure/postgres-respuestas-publicas.js';
+export type {
+  RespuestaParaAdministrado,
+  RespuestasPublicas,
+} from './domain/respuestas-publicas.js';

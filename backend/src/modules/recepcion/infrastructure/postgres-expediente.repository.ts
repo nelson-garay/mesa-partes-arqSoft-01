@@ -350,6 +350,31 @@ export class PostgresExpedienteRepository implements RepositorioExpedientes {
     return rows;
   }
 
+  async localizarPorCodigo(codigo: string) {
+    const { rows } = await this.db.query<{
+      id: string;
+      codigo: string;
+      clave_consulta_hash: string;
+      recibido_en: Date;
+      tipo_tramite: string | null;
+    }>(
+      `SELECT id, codigo, clave_consulta_hash, recibido_en,
+              (condiciones ->> 'nombreTipo') AS tipo_tramite
+         FROM recepcion.expediente WHERE codigo = $1`,
+      [codigo],
+    );
+    const f = rows[0];
+    return f
+      ? {
+          id: f.id,
+          codigo: f.codigo,
+          claveHash: f.clave_consulta_hash,
+          recibidoEn: f.recibido_en,
+          tipoTramite: f.tipo_tramite,
+        }
+      : null;
+  }
+
   obtenerResumen(codigo: string): Promise<ResumenExpediente | null> {
     return this.resumenDonde('codigo = $1', codigo);
   }

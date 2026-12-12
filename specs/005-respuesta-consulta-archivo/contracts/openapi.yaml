@@ -481,7 +481,7 @@ components:
             type: about:blank
             title: Consulta no autorizada
             status: 401
-            code: CONSULTA_NO_AUTORIZADA
+            codigo: CONSULTA_NO_AUTORIZADA
             detail: El código o la clave no son correctos.
     ConsultaBloqueada:
       description: |
@@ -496,7 +496,7 @@ components:
             type: about:blank
             title: Demasiados intentos
             status: 429
-            code: CONSULTA_BLOQUEADA
+            codigo: CONSULTA_BLOQUEADA
             detail: Se hicieron demasiados intentos. Vuelva a intentarlo más tarde.
 
   schemas:
@@ -508,13 +508,13 @@ components:
       description: |
         `Problema` acotado para la consulta pública. **No** lleva el código consultado, ningún campo que
         dependa de si el código existe ni identificadores internos.
-      required: [type, title, status, code, detail]
+      required: [type, title, status, detail, codigo]
       additionalProperties: false
       properties:
         type: { type: string }
         title: { type: string }
         status: { type: integer, enum: [401, 429] }
-        code: { type: string, enum: [CONSULTA_NO_AUTORIZADA, CONSULTA_BLOQUEADA] }
+        codigo: { type: string, enum: [CONSULTA_NO_AUTORIZADA, CONSULTA_BLOQUEADA] }
         detail: { type: string }
 
     CredencialesDeConsulta:

@@ -8,3 +8,9 @@ export { crearConsultaDocumentos } from './infrastructure/postgres-consulta-docu
 export type { Acceso, ConsultaAcceso } from './domain/acceso.js';
 export { crearCompuertaExpediente } from './infrastructure/postgres-compuerta-expediente.js';
 export type { CompuertaExpediente, EstadoParaActuar } from './domain/compuerta-expediente.js';
+export { crearSeguimientoPublico } from './infrastructure/postgres-seguimiento.js';
+export type {
+  HechosDeArchivo,
+  HechosDeDerivacion,
+  SeguimientoPublico,
+} from './domain/seguimiento.js';

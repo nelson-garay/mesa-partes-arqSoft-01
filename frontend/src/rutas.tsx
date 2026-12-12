@@ -23,6 +23,7 @@ import RegistroPresencial from './paginas/recepcion/RegistroPresencial';
 import Catalogo from './paginas/tramites/Catalogo';
 import CargoPresentado from './paginas/tramites/CargoPresentado';
 import Presentar from './paginas/tramites/Presentar';
+import Seguimiento from './paginas/publico/Seguimiento';
 import BandejaArea from './paginas/derivacion/BandejaArea';
 import DetalleDerivacion from './paginas/derivacion/DetalleDerivacion';
 import Enviados from './paginas/derivacion/Enviados';
@@ -38,6 +39,7 @@ import {
   RUTA_INICIO_SESION,
   RUTA_PORTAL,
   RUTA_REGISTRO_PRESENCIAL,
+  RUTA_SEGUIMIENTO,
   RUTA_TIPOS_TRAMITE,
   RUTA_USUARIOS,
   RUTA_VERIFICACION,
@@ -51,6 +53,8 @@ export const enrutador = createBrowserRouter([
   { path: RUTA_PORTAL, element: <Catalogo /> },
   { path: `${RUTA_PORTAL}/presentar`, element: <Presentar /> },
   { path: `${RUTA_PORTAL}/cargo`, element: <CargoPresentado /> },
+  // Consulta de seguimiento (005): sin sesión; código y clave solo en memoria.
+  { path: RUTA_SEGUIMIENTO, element: <Seguimiento /> },
   {
     element: <SoloSinSesion />,
     children: [{ path: RUTA_INICIO_SESION, element: <InicioSesion /> }],

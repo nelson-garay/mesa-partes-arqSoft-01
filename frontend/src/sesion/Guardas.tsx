@@ -14,6 +14,8 @@ export const RUTA_INICIO_SESION = '/iniciar-sesion';
 export const RUTA_CAMBIO_CONTRASENA = '/cambiar-contrasena';
 /** Portal público del administrado (002): sin sesión. */
 export const RUTA_PORTAL = '/tramites';
+/** Consulta de seguimiento del administrado (005): pública, sin sesión. */
+export const RUTA_SEGUIMIENTO = '/seguimiento';
 /** Recepción (002): solo el Operador de Mesa de Partes. */
 export const RUTA_REGISTRO_PRESENCIAL = '/recepcion/registro';
 export const RUTA_BANDEJA = '/recepcion/bandeja';

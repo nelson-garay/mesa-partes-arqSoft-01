@@ -12,6 +12,7 @@ import type { Logger } from 'pino';
 import { crearModuloAdministracion } from './modules/administracion/index.js';
 import {
   crearCompuertaExpediente,
+  crearSeguimientoPublico,
   crearConsultaAcceso,
   crearConsultaDocumentos,
   crearModuloDerivacion,
@@ -20,7 +21,11 @@ import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/
 import { crearModuloConsulta } from './modules/consulta/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
 import { crearModuloRecepcion } from './modules/recepcion/index.js';
-import { crearDocumentosRespuesta, crearModuloRespuestas } from './modules/respuestas/index.js';
+import {
+  crearDocumentosRespuesta,
+  crearModuloRespuestas,
+  crearRespuestasPublicas,
+} from './modules/respuestas/index.js';
 import type { AlmacenCache } from './shared/cache.js';
 import type { Config } from './shared/config.js';
 import { UnidadDeTrabajoPg } from './shared/db/unidad-de-trabajo.js';
@@ -176,7 +181,23 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     subida: recepcion.subidaPersonal,
     reloj,
   });
-  const consulta = crearModuloConsulta({ pool, historial, limites: config.consulta });
+  const consulta = await crearModuloConsulta({
+    pool,
+    uow,
+    historial,
+    recepcion,
+    administracion,
+    // ADR-015: Derivación y Respuestas entregan sus hechos por puertos que declara Consulta.
+    seguimiento: crearSeguimientoPublico(pool),
+    respuestas: crearRespuestasPublicas(pool),
+    limites: config.consulta,
+    argon2: config.contrasena.argon2,
+    secretoHmac: config.recepcion.secretoVerificacion,
+    ...(deps.tareas ? { tareas: deps.tareas } : {}),
+    ...(deps.sondeoTareasSegundos === undefined
+      ? {}
+      : { sondeoTareasSegundos: deps.sondeoTareasSegundos }),
+  });
 
   const app = crearApp({
     logger,

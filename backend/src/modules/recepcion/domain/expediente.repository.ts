@@ -140,6 +140,17 @@ export interface RepositorioExpedientes {
     documentos: NuevoDocumento[],
   ): Promise<void>;
   obtenerResumen(codigo: string): Promise<ResumenExpediente | null>;
+  /**
+   * Para la consulta pública (005, T064): el expediente por código con el hash de su clave. Es el
+   * único lugar que lo expone, y solo para el verificador de Consulta.
+   */
+  localizarPorCodigo(codigo: string): Promise<{
+    id: string;
+    codigo: string;
+    claveHash: string;
+    recibidoEn: Date;
+    tipoTramite: string | null;
+  } | null>;
   /** null si el id no tiene formato de uuid o no existe. */
   obtenerResumenPorId(id: string): Promise<ResumenExpediente | null>;
   /** Una sola vez: si ya estaba derivado, ExpedienteYaDerivadoError. */

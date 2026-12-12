@@ -57,7 +57,7 @@ const tareas = new PgBoss({
 tareas.on('error', (error: unknown) => logger.error({ err: error }, 'Error en pg-boss'));
 await tareas.start();
 
-const { app, historial, notificaciones, recepcion } = await construirAplicacion({
+const { app, historial, notificaciones, recepcion, consulta } = await construirAplicacion({
   config,
   pool,
   logger,
@@ -69,6 +69,8 @@ await historial.registrarTareas();
 // Envío de correos con reintentos (002, research D7) y tareas de Recepción, en este proceso.
 await notificaciones.registrarTareas();
 await recepcion.registrarTareas();
+// Limpieza horaria de los contadores de la consulta pública (005, research D2).
+await consulta.registrarTareas();
 
 const servidor = app.listen(config.puerto, () => {
   logger.info({ puerto: config.puerto }, 'API de Mesa de Partes escuchando');
