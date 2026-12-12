@@ -61,6 +61,39 @@ module.exports = {
         pathNot: ['^src/modules/$1/', '^src/modules/[^/]+/index\\.ts$'],
       },
     },
+    // 005 (contracts/api-publica-modulos.md, «Reglas de dependency-cruiser»): entre estos módulos
+    // pares no hay imports directos; se comunican por puertos inyectados en src/aplicacion.ts.
+    {
+      name: 'consulta-sin-respuestas',
+      severity: 'error',
+      comment:
+        'consulta no importa de respuestas: la lectura de respuestas llega por el puerto RespuestasPublicas inyectado.',
+      from: { path: '^src/modules/consulta/' },
+      to: { path: '^src/modules/respuestas/' },
+    },
+    {
+      name: 'consulta-sin-derivacion',
+      severity: 'error',
+      comment:
+        'consulta no importa de derivacion: el seguimiento llega por el puerto SeguimientoPublico inyectado.',
+      from: { path: '^src/modules/consulta/' },
+      to: { path: '^src/modules/derivacion/' },
+    },
+    {
+      name: 'respuestas-sin-derivacion',
+      severity: 'error',
+      comment:
+        'respuestas no importa de derivacion: usa los puertos CompuertaExpediente y AccesoDeArea inyectados.',
+      from: { path: '^src/modules/respuestas/' },
+      to: { path: '^src/modules/derivacion/' },
+    },
+    {
+      name: 'derivacion-sin-respuestas-ni-consulta',
+      severity: 'error',
+      comment: 'derivacion no importa de respuestas ni de consulta.',
+      from: { path: '^src/modules/derivacion/' },
+      to: { path: '^src/modules/(respuestas|consulta)/' },
+    },
     {
       name: 'shared-no-conoce-modulos',
       severity: 'error',

@@ -16,8 +16,10 @@ import {
   crearModuloDerivacion,
 } from './modules/derivacion/index.js';
 import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/index.js';
+import { crearModuloConsulta } from './modules/consulta/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
 import { crearModuloRecepcion } from './modules/recepcion/index.js';
+import { crearModuloRespuestas } from './modules/respuestas/index.js';
 import type { AlmacenCache } from './shared/cache.js';
 import type { Config } from './shared/config.js';
 import { UnidadDeTrabajoPg } from './shared/db/unidad-de-trabajo.js';
@@ -155,6 +157,15 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     subida: recepcion.subidaPersonal,
     reloj,
   });
+  // 005 (contracts/api-publica-modulos.md): Respuestas y, al final, Consulta (es una hoja).
+  const respuestas = crearModuloRespuestas({
+    pool,
+    uow,
+    historial,
+    politica: config.respuestas,
+    requerirRol,
+  });
+  const consulta = crearModuloConsulta({ pool, historial, limites: config.consulta });
 
   const app = crearApp({
     logger,
@@ -164,14 +175,26 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
       app.use('/api/v1', administracion.rutasPublicas);
       // Portal público sin sesión (002): ANTES de la autenticación; nunca lee la sesión (D12).
       app.use('/api/v1', recepcion.rutasPublicas);
+      app.use('/api/v1', consulta.rutasPublicas);
       app.use('/api/v1', autenticacion(administracion.verificadorSesion));
       app.use('/api/v1', cambioContrasenaObligatorio());
       app.use('/api/v1', administracion.rutas);
       app.use('/api/v1', historial.rutas);
       app.use('/api/v1', recepcion.rutas);
       app.use('/api/v1', derivacion.rutas);
+      app.use('/api/v1', respuestas.rutas);
     },
   });
 
-  return { app, uow, historial, administracion, notificaciones, recepcion, derivacion };
+  return {
+    app,
+    uow,
+    historial,
+    administracion,
+    notificaciones,
+    recepcion,
+    derivacion,
+    respuestas,
+    consulta,
+  };
 }
