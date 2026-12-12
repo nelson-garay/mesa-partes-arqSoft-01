@@ -94,6 +94,24 @@ module.exports = {
       from: { path: '^src/modules/derivacion/' },
       to: { path: '^src/modules/(respuestas|consulta)/' },
     },
+    // 007 (contracts/api-publica-modulos.md, ADR-018, FR-022): `reportes` es una hoja. Lee las
+    // tablas de otros módulos por SQL propio (excepción declarada a la regla 3 del C4 nivel 3, que
+    // esta herramienta NO detecta) pero no importa código de ellos, ni siquiera su index.ts.
+    {
+      name: 'reportes-sin-modulos',
+      severity: 'error',
+      comment:
+        'reportes no importa de ningún otro módulo, ni siquiera su index.ts: todo lo ajeno le llega por un puerto que aplicacion.ts inyecta (ADR-018, FR-022).',
+      from: { path: '^src/modules/reportes/' },
+      to: { path: '^src/modules/', pathNot: '^src/modules/reportes/' },
+    },
+    {
+      name: 'nadie-importa-reportes',
+      severity: 'error',
+      comment: 'Ningún módulo importa reportes: solo src/aplicacion.ts lo compone.',
+      from: { path: '^src/modules/(?!reportes/)' },
+      to: { path: '^src/modules/reportes/' },
+    },
     {
       name: 'shared-no-conoce-modulos',
       severity: 'error',
