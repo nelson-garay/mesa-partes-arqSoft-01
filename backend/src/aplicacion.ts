@@ -21,7 +21,11 @@ import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/
 import { crearModuloConsulta } from './modules/consulta/index.js';
 import { crearModuloReportes } from './modules/reportes/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
-import { crearModuloObservaciones } from './modules/observaciones/index.js';
+import {
+  crearDocumentosSubsanacion,
+  crearModuloObservaciones,
+  crearObservacionesPublicas,
+} from './modules/observaciones/index.js';
 import { crearModuloRecepcion, INSTITUCION } from './modules/recepcion/index.js';
 import {
   crearDocumentosRespuesta,
@@ -153,7 +157,12 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     accesoDocumentos: acceso,
     // 003 (FR-033): la verificación semanal también comprueba los documentos de derivación.
     // 005 (FR-027): y los de respuesta, para que no se informen como huérfanos.
-    documentosExternos: [crearConsultaDocumentos(pool), crearDocumentosRespuesta(pool)],
+    // FR-027 (004): los documentos de subsanación se verifican y no se informan como huérfanos.
+    documentosExternos: [
+      crearConsultaDocumentos(pool),
+      crearDocumentosRespuesta(pool),
+      crearDocumentosSubsanacion(pool),
+    ],
   });
   const derivacion = crearModuloDerivacion({
     pool,
@@ -210,6 +219,15 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     // ADR-015: Derivación y Respuestas entregan sus hechos por puertos que declara Consulta.
     seguimiento: crearSeguimientoPublico(pool),
     respuestas: crearRespuestasPublicas(pool),
+    // 004 (ADR-025, ADR-028): la observación vigente y la subsanación llegan por puertos de Consulta.
+    observaciones: crearObservacionesPublicas(pool, {
+      documentosPresentados: recepcion.expedientes.documentosPresentados,
+    }),
+    subsanaciones: observaciones.subsanaciones,
+    subsanacion: {
+      maximoArchivos: config.observaciones.maxArchivos,
+      envioMaximoMb: config.recepcion.envioMaximoMb,
+    },
     limites: config.consulta,
     argon2: config.contrasena.argon2,
     secretoHmac: config.recepcion.secretoVerificacion,

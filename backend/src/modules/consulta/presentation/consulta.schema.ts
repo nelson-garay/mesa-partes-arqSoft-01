@@ -13,3 +13,16 @@ export type CredencialesEntrada = z.infer<typeof esquemaCredenciales>;
 
 /** Un `documentoId` con otra forma es la misma ausencia que uno inexistente. */
 export const esquemaDocumentoId = z.string().max(64);
+
+/** `declaraciones` de la subsanación: un arreglo JSON, una entrada por archivo (ADR-025, punto 8). */
+export const esquemaDeclaraciones = z
+  .array(
+    z
+      .object({
+        accion: z.enum(['AGREGA', 'REEMPLAZA']),
+        reemplazaDocumentoId: z.uuid().optional(),
+      })
+      .strict(),
+  )
+  .min(1)
+  .max(50);

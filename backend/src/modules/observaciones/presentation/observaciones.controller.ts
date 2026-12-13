@@ -5,7 +5,11 @@
 import type { Request, Response } from 'express';
 import { NoAutenticadoError } from '../../../shared/errores.js';
 import type { AvisoVista } from '../application/estado-aviso.js';
-import type { ListarObservacionesUseCase } from '../application/listar-observaciones.js';
+import type { DescargarDocumentoSubsanacionUseCase } from '../application/descargar-documento-subsanacion.js';
+import type {
+  DocumentoListado,
+  ListarObservacionesUseCase,
+} from '../application/listar-observaciones.js';
 import type { PrepararObservacionUseCase } from '../application/preparar-observacion.js';
 import type { RegistrarObservacionUseCase } from '../application/registrar-observacion.js';
 import type { Observacion } from '../domain/observacion.js';
@@ -42,12 +46,27 @@ const observacionJson = (o: Observacion, aviso: AvisoVista) => ({
   aviso: avisoJson(aviso),
 });
 
+/** contracts/openapi.yaml › DocumentoDeSubsanacion. */
+const documentoJson = (d: DocumentoListado) => ({
+  id: d.id,
+  orden: d.orden,
+  accion: d.accion,
+  clase: d.clase,
+  nombre: d.nombreOriginal,
+  tipoMime: d.tipoMime,
+  tamanoBytes: d.tamanoBytes,
+  incorporadoEn: d.incorporadoEn.toISOString(),
+  huella: d.sha256.toString('hex'),
+  reemplaza: d.reemplaza,
+});
+
 export class ObservacionesController {
   constructor(
     private readonly d: {
       preparar: PrepararObservacionUseCase;
       registrar: RegistrarObservacionUseCase;
       listar: ListarObservacionesUseCase;
+      descargar: DescargarDocumentoSubsanacionUseCase;
     },
   ) {}
 
@@ -79,11 +98,32 @@ export class ObservacionesController {
           ? {
               id: x.subsanacion.id,
               recibidaEn: x.subsanacion.recibidaEn.toISOString(),
-              // Los documentos de cada subsanación se completan en la fase B.
-              documentos: [],
+              documentos: x.subsanacion.documentos.map(documentoJson),
             }
           : null,
       })),
     });
+  };
+
+  descargar = async (req: Request, res: Response): Promise<void> => {
+    const { expedienteId, subsanacionId, documentoId } = validado<{
+      params: { expedienteId: string; subsanacionId: string; documentoId: string };
+    }>(res).params;
+    const archivo = await this.d.descargar.ejecutar({
+      expedienteId,
+      subsanacionId,
+      documentoId,
+      usuario: usuarioDe(req),
+    });
+    const ascii = archivo.nombre.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    res
+      .status(200)
+      .type(archivo.tipoMime)
+      .setHeader('X-Content-Type-Options', 'nosniff')
+      .setHeader(
+        'Content-Disposition',
+        `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(archivo.nombre)}`,
+      )
+      .send(archivo.contenido);
   };
 }

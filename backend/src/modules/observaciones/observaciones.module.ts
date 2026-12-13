@@ -1,8 +1,9 @@
 /**
  * Raíz de composición del módulo Observaciones (004; contracts/api-publica-modulos.md §2): el área
  * observa un expediente y el administrado se entera por correo. La compuerta y el acceso llegan
- * INYECTADOS por `aplicacion.ts` (ADR-015): este módulo no importa a Derivación. La subsanación y la
- * consulta pública llegan en la fase B.
+ * INYECTADOS por `aplicacion.ts` (ADR-015): este módulo no importa a Derivación. La subsanación
+ * pública llega a `consulta` por el puerto `Subsanaciones` (`subsanaciones`), que Consulta declara y
+ * este módulo cumple por estructura (ADR-025).
  */
 import { Router } from 'express';
 import type pg from 'pg';
@@ -14,6 +15,8 @@ import type { ModuloHistorial } from '../historial/index.js';
 import type { ModuloNotificaciones } from '../notificaciones/index.js';
 import type { ModuloRecepcion } from '../recepcion/index.js';
 import { ListarObservacionesUseCase } from './application/listar-observaciones.js';
+import { DescargarDocumentoSubsanacionUseCase } from './application/descargar-documento-subsanacion.js';
+import { SubsanarExpedienteUseCase } from './application/subsanar-expediente.js';
 import { PrepararObservacionUseCase } from './application/preparar-observacion.js';
 import { RegistrarObservacionUseCase } from './application/registrar-observacion.js';
 import type { AccesoDeArea } from './domain/acceso-de-area.port.js';
@@ -21,6 +24,7 @@ import type { CompuertaExpediente } from './domain/compuerta-expediente.port.js'
 import { PoliticaObservacion } from './domain/politica-observacion.js';
 import { HistorialAdapter } from './infrastructure/historial.adapter.js';
 import { NotificacionesAdapter } from './infrastructure/notificaciones.adapter.js';
+import { RecepcionArchivosAdapter } from './infrastructure/recepcion-archivos.adapter.js';
 import { PostgresObservacionRepository } from './infrastructure/postgres-observacion.repository.js';
 import { RecepcionExpedientesAdapter } from './infrastructure/recepcion-expedientes.adapter.js';
 import { ObservacionesController } from './presentation/observaciones.controller.js';
@@ -32,7 +36,7 @@ export interface DependenciasObservaciones {
   pool: pg.Pool;
   uow: UnidadDeTrabajo;
   historial: Pick<ModuloHistorial, 'registrarEvento'>;
-  recepcion: Pick<ModuloRecepcion, 'expedientes'>;
+  recepcion: Pick<ModuloRecepcion, 'expedientes' | 'archivos'>;
   notificaciones: Pick<ModuloNotificaciones, 'programar' | 'enviosDe'>;
   /** INYECTADA: `crearCompuertaExpediente(pool)` de Derivación. */
   compuerta: CompuertaExpediente;
@@ -47,6 +51,8 @@ export interface DependenciasObservaciones {
 export interface ModuloObservaciones {
   /** Rutas del personal (con sesión): después de la autenticación. */
   rutas: Router;
+  /** Cumple por estructura el puerto `Subsanaciones` que declara Consulta (ADR-025). */
+  subsanaciones: { presentar: SubsanarExpedienteUseCase['presentar'] };
 }
 
 export function crearModuloObservaciones(deps: DependenciasObservaciones): ModuloObservaciones {
@@ -61,6 +67,17 @@ export function crearModuloObservaciones(deps: DependenciasObservaciones): Modul
   });
   const historial = new HistorialAdapter(deps.historial);
   const politica = new PoliticaObservacion();
+  const archivos = new RecepcionArchivosAdapter(deps.recepcion.archivos);
+  const subsanar = new SubsanarExpedienteUseCase({
+    compuerta: deps.compuerta,
+    expedientes,
+    repositorio,
+    archivos,
+    historial,
+    uow: deps.uow,
+    reloj,
+    maxArchivos: deps.politica.maxArchivos,
+  });
 
   const controlador = new ObservacionesController({
     preparar: new PrepararObservacionUseCase({
@@ -87,9 +104,18 @@ export function crearModuloObservaciones(deps: DependenciasObservaciones): Modul
       historial,
       uow: deps.uow,
     }),
+    descargar: new DescargarDocumentoSubsanacionUseCase({
+      repositorio,
+      acceso: deps.acceso,
+      expedientes,
+      archivos,
+      historial,
+      uow: deps.uow,
+    }),
   });
 
   return {
+    subsanaciones: { presentar: (e) => subsanar.presentar(e) },
     rutas: deps.requerirRol
       ? crearRutasObservaciones({ controlador, requerirRol: deps.requerirRol })
       : Router(),

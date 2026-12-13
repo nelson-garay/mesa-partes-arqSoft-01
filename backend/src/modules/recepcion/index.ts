@@ -14,3 +14,4 @@ export type {
   FuentesDocumentosExternos,
 } from './domain/documentos-externos.port.js';
 export type { ArchivoSubido } from './presentation/subida.middleware.js';
+export type { AntesDelPrimerArchivo } from './presentation/subida.middleware.js';

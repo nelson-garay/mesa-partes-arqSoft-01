@@ -16,8 +16,11 @@ import type { ModuloRecepcion } from '../recepcion/index.js';
 import { AutenticadorConsulta } from './application/autenticador-consulta.js';
 import { ConsultarSeguimientoUseCase } from './application/consultar-seguimiento.use-case.js';
 import { DescargarDocumentoRespuestaUseCase } from './application/descargar-documento-respuesta.use-case.js';
+import { SubsanarUseCase } from './application/subsanar.use-case.js';
 import { LimpiarContadoresUseCase } from './application/limpiar-contadores.use-case.js';
+import type { ObservacionesPublicas } from './domain/observaciones-publicas.port.js';
 import type { RespuestasPublicas } from './domain/respuestas-publicas.port.js';
+import type { Subsanaciones } from './domain/subsanaciones.port.js';
 import type { SeguimientoDeDerivacion } from './domain/seguimiento-publico.port.js';
 import { AdministracionAreasAdapter } from './infrastructure/administracion-areas.adapter.js';
 import { Argon2VerificadorClave } from './infrastructure/argon2-verificador-clave.js';
@@ -40,6 +43,15 @@ export interface DependenciasConsulta {
   seguimiento: SeguimientoDeDerivacion;
   /** INYECTADA: `crearRespuestasPublicas(pool)` de Respuestas (ADR-015). */
   respuestas: RespuestasPublicas;
+  /** INYECTADA (004): `crearObservacionesPublicas` de Observaciones. Sin ella, no hay `observacion`. */
+  observaciones?: ObservacionesPublicas;
+  /**
+   * INYECTADA (004, ADR-025): `observaciones.subsanaciones`. Sin ella (o sin `subsanacion`), la ruta
+   * pública de la subsanación no se monta.
+   */
+  subsanaciones?: Subsanaciones;
+  /** Límites técnicos del envío de la subsanación (FR-038, ADR-025). */
+  subsanacion?: { maximoArchivos: number; envioMaximoMb: number };
   /** Límites de intentos (FR-017; valores iniciales PENDIENTES, configurables). */
   limites: ConfigConsulta;
   /** Parámetros de Argon2id: los mismos que usó Recepción para guardar la clave. */
@@ -72,8 +84,33 @@ export async function crearModuloConsulta(deps: DependenciasConsulta): Promise<M
     huella: crearHuella(deps.secretoHmac),
     limites: { codigo: deps.limites.codigo, origen: deps.limites.origen },
   });
+  const subsanar =
+    deps.subsanaciones && deps.subsanacion
+      ? new SubsanarUseCase({
+          autenticador,
+          subsanaciones: deps.subsanaciones,
+          descartarTemporal: (id) => deps.recepcion.archivos.descartarTemporalDeEnvio(id),
+        })
+      : undefined;
+  const subidaSubsanacion =
+    subsanar && deps.subsanacion
+      ? deps.recepcion.archivos.crearSubidaMultiple({
+          maximoArchivos: deps.subsanacion.maximoArchivos,
+          envioMaximoMb: deps.subsanacion.envioMaximoMb,
+          // Autentica UNA vez, antes de escribir el primer archivo (o al terminar si no hay ninguno).
+          antesDelPrimerArchivo: async (req, res, { conArchivo }) => {
+            res.locals.autenticacionSubsanacion = await subsanar.autenticarEnvio({
+              campos: (req.body ?? {}) as { codigo?: unknown; clave?: unknown },
+              origen: res.locals.origenConsulta as string,
+              conArchivo,
+            });
+          },
+        })
+      : undefined;
   const controlador = new ConsultaController({
+    ...(subsanar ? { subsanar } : {}),
     consultar: new ConsultarSeguimientoUseCase({
+      ...(deps.observaciones ? { observaciones: deps.observaciones } : {}),
       autenticador,
       seguimiento: deps.seguimiento,
       respuestas: deps.respuestas,
@@ -90,7 +127,7 @@ export async function crearModuloConsulta(deps: DependenciasConsulta): Promise<M
   const limpiar = new LimpiarContadoresUseCase(contadores);
 
   return {
-    rutasPublicas: crearRutasConsulta(controlador),
+    rutasPublicas: crearRutasConsulta(controlador, subidaSubsanacion),
     limpiarContadores: () => limpiar.ejecutar(),
     async registrarTareas() {
       if (!deps.tareas) return;

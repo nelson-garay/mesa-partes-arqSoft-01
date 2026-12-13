@@ -1,13 +1,17 @@
-/** Adaptador de Recepción para ConsultaExpedientes de Observaciones (ADR-015). */
+/** Adaptador de Recepción para ConsultaExpedientes de Observaciones (ADR-015, ADR-026). */
 import type { ModuloRecepcion } from '../../recepcion/index.js';
 import type {
   ConsultaExpedientes,
+  DocumentoPresentado,
   ExpedienteParaObservar,
 } from '../domain/consulta-expedientes.port.js';
 
 export class RecepcionExpedientesAdapter implements ConsultaExpedientes {
   constructor(
-    private readonly expedientes: Pick<ModuloRecepcion['expedientes'], 'datosParaRespuesta'>,
+    private readonly expedientes: Pick<
+      ModuloRecepcion['expedientes'],
+      'datosParaRespuesta' | 'documentosPresentados' | 'identidadParaHistorial'
+    >,
   ) {}
 
   async obtener(expedienteId: string): Promise<ExpedienteParaObservar | null> {
@@ -20,5 +24,19 @@ export class RecepcionExpedientesAdapter implements ConsultaExpedientes {
           tieneCorreo: e.correo !== null,
         }
       : null;
+  }
+
+  async documentosPresentados(expedienteId: string): Promise<DocumentoPresentado[]> {
+    const documentos = await this.expedientes.documentosPresentados(expedienteId);
+    return documentos.map((d) => ({
+      id: d.id,
+      clase: d.clase,
+      nombreOriginal: d.nombreOriginal,
+      incorporadoEn: d.incorporadoEn,
+    }));
+  }
+
+  identidadParaHistorial(expedienteId: string): Promise<string | null> {
+    return this.expedientes.identidadParaHistorial(expedienteId);
   }
 }

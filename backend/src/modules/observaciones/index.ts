@@ -7,3 +7,10 @@ export type { DependenciasObservaciones, ModuloObservaciones } from './observaci
 // Fábrica que solo necesita el pool; la usa aplicacion.ts para inyectarla a otros módulos (fases D y E).
 export { crearCondicionObservado } from './infrastructure/postgres-condicion-observado.js';
 export type { CondicionObservado } from './infrastructure/postgres-condicion-observado.js';
+// Fábricas que solo necesitan el pool (y, la de lectura pública, la lista de Recepción): fase B.
+export { crearObservacionesPublicas } from './infrastructure/postgres-observaciones-publicas.js';
+export { crearDocumentosSubsanacion } from './infrastructure/postgres-documentos-subsanacion.js';
+export type {
+  DocumentoVigentePublico,
+  ObservacionPublica,
+} from './domain/observaciones-publicas.js';

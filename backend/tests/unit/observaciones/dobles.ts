@@ -67,6 +67,8 @@ export function armarPuertos(opciones: OpcionesDobles = {}) {
         tieneCorreo: opciones.expediente?.tieneCorreo ?? true,
       };
     },
+    documentosPresentados: async () => [],
+    identidadParaHistorial: async () => 'DNI 12345678',
   };
   const vigentes = (expedienteId: string) =>
     observaciones
@@ -98,6 +100,7 @@ export function armarPuertos(opciones: OpcionesDobles = {}) {
             ? {
                 id: '0192f0c0-0000-7000-8000-0000000005a1',
                 recibidaEn: new Date('2026-12-14T16:00:00.000Z'),
+                documentos: [],
               }
             : null,
         })),

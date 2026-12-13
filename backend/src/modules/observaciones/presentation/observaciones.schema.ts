@@ -18,3 +18,9 @@ export const esquemaNuevaObservacion = z
   .strict();
 
 export type NuevaObservacionEntrada = z.infer<typeof esquemaNuevaObservacion>;
+
+export const esquemaParametrosDocumentoSubsanacion = z.object({
+  expedienteId: z.uuid(),
+  subsanacionId: z.uuid(),
+  documentoId: z.uuid(),
+});

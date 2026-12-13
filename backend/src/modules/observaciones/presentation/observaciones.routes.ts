@@ -9,7 +9,11 @@ import type { RequerirRol } from '../../../shared/http/autorizacion.middleware.j
 import { exigirIdempotencyKey } from '../../../shared/http/idempotencia.middleware.js';
 import { validar } from '../../../shared/http/validacion.middleware.js';
 import type { ObservacionesController } from './observaciones.controller.js';
-import { esquemaNuevaObservacion, esquemaParametrosExpediente } from './observaciones.schema.js';
+import {
+  esquemaNuevaObservacion,
+  esquemaParametrosDocumentoSubsanacion,
+  esquemaParametrosExpediente,
+} from './observaciones.schema.js';
 
 export function crearRutasObservaciones(deps: {
   controlador: ObservacionesController;
@@ -37,6 +41,12 @@ export function crearRutasObservaciones(deps: {
     personal,
     validar({ params: esquemaParametrosExpediente }),
     c.listar,
+  );
+  router.get(
+    '/observaciones/expedientes/:expedienteId/subsanaciones/:subsanacionId/documentos/:documentoId',
+    personal,
+    validar({ params: esquemaParametrosDocumentoSubsanacion }),
+    c.descargar,
   );
   return router;
 }

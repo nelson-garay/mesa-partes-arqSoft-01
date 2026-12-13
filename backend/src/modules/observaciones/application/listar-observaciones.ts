@@ -1,8 +1,8 @@
 /**
  * ListarObservacionesUseCase (FR-028 a FR-030): las observaciones de un expediente con el estado de su
  * aviso, para el personal de un área con derivación vigente (ADR-015). Una denegación se registra como
- * ACCESO_DENEGADO, sin revelar el contenido (FR-032). Los documentos de cada subsanación llegan en la
- * fase B.
+ * ACCESO_DENEGADO, sin revelar el contenido (FR-032). Cada subsanación trae sus documentos con su
+ * declaración (AGREGA o REEMPLAZA), la versión que reemplazan y su huella (FR-029).
  */
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
 import { AccesoDenegadoError, NoEncontradoError } from '../../../shared/errores.js';
@@ -10,15 +10,23 @@ import type { AccesoDeArea } from '../domain/acceso-de-area.port.js';
 import type { ConsultaExpedientes } from '../domain/consulta-expedientes.port.js';
 import type { Notificador } from '../domain/notificador.port.js';
 import type { Observacion } from '../domain/observacion.js';
-import type { RepositorioObservaciones } from '../domain/observacion.repository.js';
+import type {
+  DocumentoSubsanacion,
+  RepositorioObservaciones,
+} from '../domain/observacion.repository.js';
 import type { RegistroHistorial } from '../domain/registro-historial.port.js';
 import { avisoDe, type AvisoVista } from './estado-aviso.js';
+
+/** Un documento de una subsanación, con el nombre de la versión que reemplaza (FR-029). */
+export interface DocumentoListado extends DocumentoSubsanacion {
+  reemplaza: { documentoId: string; origen: 'RECEPCION' | 'SUBSANACION'; nombre: string } | null;
+}
 
 export interface ObservacionListada {
   observacion: Observacion;
   /** Vigente = sin subsanación (ADR-024). */
   vigente: boolean;
-  subsanacion: { id: string; recibidaEn: Date } | null;
+  subsanacion: { id: string; recibidaEn: Date; documentos: DocumentoListado[] } | null;
   aviso: AvisoVista;
 }
 
@@ -56,10 +64,36 @@ export class ListarObservacionesUseCase {
     }
     const lista = await this.deps.repositorio.deExpediente(expedienteId);
     const estados = await this.deps.notificador.estadosDe(expedienteId);
+    // Nombres de todas las versiones, para decir qué reemplaza cada documento.
+    const nombres = new Map<string, string>();
+    if (lista.some((x) => x.subsanacion?.documentos.some((d) => d.reemplazaDocumentoId))) {
+      for (const d of await this.deps.expedientes.documentosPresentados(expedienteId)) {
+        nombres.set(d.id, d.nombreOriginal);
+      }
+      for (const x of lista) {
+        for (const d of x.subsanacion?.documentos ?? []) nombres.set(d.id, d.nombreOriginal);
+      }
+    }
     return lista.map(({ observacion, subsanacion }) => ({
       observacion,
       vigente: subsanacion === null,
-      subsanacion,
+      subsanacion: subsanacion
+        ? {
+            id: subsanacion.id,
+            recibidaEn: subsanacion.recibidaEn,
+            documentos: subsanacion.documentos.map((d): DocumentoListado => ({
+              ...d,
+              reemplaza:
+                d.reemplazaDocumentoId && d.reemplazaOrigen
+                  ? {
+                      documentoId: d.reemplazaDocumentoId,
+                      origen: d.reemplazaOrigen,
+                      nombre: nombres.get(d.reemplazaDocumentoId) ?? 'documento',
+                    }
+                  : null,
+            })),
+          }
+        : null,
       aviso: avisoDe(observacion.envioId, estados),
     }));
   }

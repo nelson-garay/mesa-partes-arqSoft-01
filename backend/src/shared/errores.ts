@@ -358,3 +358,32 @@ export class ObservacionYaVigenteError extends ReglaNegocioError {
     super(mensaje, 'OBSERVACION_YA_VIGENTE');
   }
 }
+
+/** No hay una observación vigente que subsanar (FR-025) → 409. */
+export class SinObservacionVigenteError extends ReglaNegocioError {
+  constructor(mensaje = 'Este expediente no tiene una observación pendiente de subsanar.') {
+    super(mensaje, 'SIN_OBSERVACION_VIGENTE');
+  }
+}
+
+/** El documento a reemplazar no existe, es de otro expediente o ya fue reemplazado (FR-023) → 409. */
+export class ReemplazoNoVigenteError extends ReglaNegocioError {
+  constructor(
+    mensaje = 'Uno de los documentos que quiere reemplazar ya no es la versión vigente. Revise la lista y vuelva a intentarlo.',
+  ) {
+    super(mensaje, 'REEMPLAZO_NO_VIGENTE');
+  }
+}
+
+/**
+ * Error de forma de la subsanación, con código propio para poder probarlo (ADR-025) → 400:
+ * `ORDEN_DE_CAMPOS_INVALIDO` (un archivo antes de `codigo` o `clave`) o `ARCHIVO_REPETIDO`.
+ */
+export class EnvioInvalidoError extends ErrorDelSistema {
+  constructor(
+    readonly codigo: 'ORDEN_DE_CAMPOS_INVALIDO' | 'ARCHIVO_REPETIDO',
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
