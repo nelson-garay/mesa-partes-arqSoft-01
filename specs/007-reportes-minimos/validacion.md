@@ -105,8 +105,10 @@ que cuenta el reporte), **T025**, **T026**, **T027** y **T035**. El punto de con
 el seguimiento pasan») queda cumplido. La comprobación a mano con `curl` que menciona T035 no se hizo: sus dos afirmaciones (400
 al Usuario de área con `areaId` ajeno; sin campos de expediente para el Administrador) las cubren T025 y T026.
 
-### T036 — Regresión de 001 a 005 [MANUAL]
+### T036 — Regresión de 001 a 005 [MANUAL] (2026-12-13)
 
-**Abierta.** La regresión de 001 a 005 tras tocar `aplicacion.ts` la hará el CI al subir la rama; se registrará aquí con el
-CI como fuente (número de ejecución y resultado). Hasta entonces, lo único medido es que el contrato de la base (14 suites y
-101 pruebas) pasa con la 007 integrada; la integración completa de 001 a 005 no se ha corrido con estos cambios.
+**Cerrada con el CI como fuente.** El CI **#79** sobre el commit **86af072** de la rama `007-reportes-minimos` terminó **en
+verde** (dato del responsable; Claude no lo ejecutó ni lo vio). **No hay cifras de suites ni de pruebas**: el responsable no
+pegó el resumen del CI, así que no se anotan. Si hace falta el detalle, está en esa ejecución del CI.
+
+Con esto la regresión de 001 a 005 tras tocar `aplicacion.ts` queda cubierta por el CI, y la **Fase 2 queda cerrada**.

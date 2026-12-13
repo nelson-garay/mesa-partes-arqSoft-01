@@ -167,7 +167,7 @@ D5 y D6. **Aprobación D**: incluye al Administrador (sin filtro de área).
 
 - [X] T034 Verificación de la Fase 2 (Claude, sin Docker): `cd backend && npm run typecheck && npm run lint && npm run depcruise && npm run test:unit` y `npx prettier --check src/modules/reportes src/aplicacion.ts openapi tests/unit/reportes tests/integration/reportes tests/contract/reportes.contract.test.ts`; criterio: T023 y T024 en verde, **toda** la suite unitaria existente sin regresión, `depcruise` sin violaciones; anotar en `validacion.md` que T025 a T027 quedan sin ejecutar
 - [X] T035 [MANUAL] Verificación de la Fase 2 (Docker): `cd backend && npm run test:integration -- reportes && npm run test:contract -- reportes`; criterio: T025, T026 y T027 en verde; probar a mano con `curl` o el cliente HTTP que un Usuario de área con `?areaId=<otra>` recibe 400 y que el Administrador no recibe ningún campo de expediente; anotar en `validacion.md`
-- [ ] T036 [MANUAL] Regresión de 001 a 005 tras tocar `aplicacion.ts`: `cd backend && npm run test:integration && npm run test:contract`; criterio: mismo resultado que la línea base de T002 (nada nuevo en rojo)
+- [X] T036 [MANUAL] Regresión de 001 a 005 tras tocar `aplicacion.ts`: `cd backend && npm run test:integration && npm run test:contract`; criterio: mismo resultado que la línea base de T002 (nada nuevo en rojo)
 
 **Punto de control de la Fase 2**: la API ya es completa y segura para US1 y US2. Si falta tiempo, aquí se puede congelar.
 
