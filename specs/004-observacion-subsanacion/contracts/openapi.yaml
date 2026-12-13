@@ -1,0 +1,579 @@
+openapi: 3.1.0
+info:
+  title: Mesa de Partes – Observación y subsanación de expedientes
+  version: 1.0.0
+  description: |
+    Contrato de diseño de la funcionalidad 004-observacion-subsanacion (ADR-009). Se suma a los de 001,
+    002, 003, 005 y 007: al implementarlo, estas rutas y esquemas se fusionan en
+    `backend/openapi/openapi.yaml`. Es un **contrato de diseño**: no es código ni la fusión final.
+
+    - Rutas `/observaciones/*`: requieren la cookie `__Host-sesion` y el rol **Usuario de área** o
+      **Dirección General**. El Operador de Mesa de Partes y el Administrador reciben 403 (registrado como
+      `ACCESO_DENEGADO`): **Mesa de Partes nunca observa** (constitución, Principio V). Además del rol, cada
+      acción comprueba el área y el expediente (ADR-015, ADR-027).
+    - Ruta `/publico/seguimiento/subsanacion`: **sin sesión** (ADR-004, ADR-016, ADR-025). Código y clave
+      van en el **cuerpo** `multipart/form-data`, **antes** de los archivos; nunca en la URL ni en cabeceras.
+      Se monta antes de la autenticación del personal y nunca lee la sesión.
+    - Todo POST envía `X-Requested-With: mesa-partes` y el `Origin` permitido (CSRF global).
+    - Observar y subsanar exigen `Idempotency-Key` (UUID). El reenvío del aviso (ruta opcional) también.
+    - Los errores usan `application/problem+json` (RFC 9457) en español; el esquema `Problema` es el de
+      001 y 002. Las respuestas públicas llevan `Cache-Control: no-store` y `Referrer-Policy: no-referrer`.
+    - **«Observado» es una condición, no un estado**: ningún esquema de este contrato añade un valor a
+      `EstadoSeguimiento` (RECIBIDO, EN_TRAMITE, RESPONDIDO, ARCHIVADO) ni a los filtros de `/reportes/*`.
+
+    **Cambios en rutas existentes** (no se repiten sus esquemas completos; solo lo ajustado):
+    - `POST /publico/seguimiento` (005): la respuesta **agrega** `observacion` (**ausente** si no hay una
+      vigente). El `recorrido` **no cambia**: la observación se muestra como aviso destacado. Los campos de 005
+      no cambian.
+    - `GET /derivacion/bandeja` y `GET /derivacion/enviados` (003/005): cada elemento **agrega**
+      `observado: boolean`. El filtro, el orden y las etiquetas no cambian.
+    - `GET /recepcion/bandeja` y `GET /recepcion/expedientes/{id}` (002, **fase D, recortable**): agregan
+      `observado: boolean`, solo de lectura.
+    - `GET /historial/eventos` (001): las acciones nuevas aparecen como valores de `accion` (el catálogo está en
+      código; no hay `enum` cerrado en la base).
+    - `/reportes/*` (007): **sin cambios**.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: Observaciones
+  - name: Subsanación pública
+  - name: Cambios en rutas existentes
+
+paths:
+  # ------------------------------------------------------------ Observar (historia 1)
+  /observaciones/expedientes/{expedienteId}/preparacion:
+    get:
+      tags: [Observaciones]
+      security: [{ cookieSesion: [] }]
+      summary: ¿Puede el usuario observar este expediente? (FR-001, FR-003, FR-004, FR-005)
+      description: |
+        Indica si puede observar y, si no, el motivo. No registra evento: no muestra datos del administrado.
+        El frontend la usa para mostrar o no el botón «Observar».
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Preparación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparacionObservacion' }
+        '403': { $ref: '#/components/responses/AccesoDenegado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /observaciones/expedientes/{expedienteId}/observaciones:
+    post:
+      tags: [Observaciones]
+      security: [{ cookieSesion: [] }]
+      summary: Registrar una observación (FR-001 a FR-010, FR-011)
+      description: |
+        Una sola operación (FR-009): la observación, el aviso por correo si el expediente tiene correo y los
+        eventos, o nada. Toma el bloqueo por expediente y decide **después** de tomarlo (ADR-027).
+
+        El aviso **no lleva el motivo ni la clave** (FR-011, FR-036). Sin correo no es un error: `aviso.estado`
+        es `SIN_CORREO`.
+
+        Repetir la misma `Idempotency-Key` devuelve la observación ya registrada, con `200` en lugar de `201`,
+        sin duplicarla ni reenviar el aviso.
+
+        Errores propios:
+        - `403` con `codigo` `ROL_SIN_PERMISO`, `SOLO_CONOCIMIENTO` o `SIN_ATENCION_VIGENTE`.
+        - `409 EXPEDIENTE_ARCHIVADO` (comprobado dentro del bloqueo).
+        - `409 OBSERVACION_YA_VIGENTE`: ya hay una sin subsanar, también ante solicitudes simultáneas.
+        - `400 ENTRADA_INVALIDA`: motivo vacío, solo espacios o de más de 2000 caracteres.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NuevaObservacion' }
+      responses:
+        '201':
+          description: Observación registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Observacion' }
+        '200':
+          description: 'Repetición con la misma clave, la observación ya registrada'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Observacion' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '403': { $ref: '#/components/responses/AccesoDenegado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/ConflictoDeObservacion' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+    get:
+      tags: [Observaciones]
+      security: [{ cookieSesion: [] }]
+      summary: Observaciones del expediente, con sus subsanaciones (FR-028 a FR-030)
+      description: |
+        Para un área **con derivación vigente** sobre el expediente (regla de acceso de ADR-015): la
+        observación vigente y las subsanadas, con el estado del aviso y, por cada subsanación, sus documentos
+        con su declaración (AGREGA o REEMPLAZA), la versión que reemplazan y su huella. Sin acceso: `403` y
+        `ACCESO_DENEGADO` en el historial, sin revelar contenido.
+
+        Un Operador de Mesa de Partes **no** usa esta ruta: ve solo la condición `observado` en
+        `/recepcion/*` (fase D). [PROPUESTA]
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Observaciones, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [observaciones]
+                properties:
+                  observaciones:
+                    type: array
+                    items: { $ref: '#/components/schemas/ObservacionDelArea' }
+        '403': { $ref: '#/components/responses/AccesoDenegado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /observaciones/expedientes/{expedienteId}/observaciones/{observacionId}/aviso/reenvio:
+    post:
+      tags: [Observaciones]
+      security: [{ cookieSesion: [] }]
+      summary: '[OPCIONAL, fuera de la primera entrega] Reenviar el aviso de una observación cuyo envío falló (ADR-029)'
+      description: |
+        **Recorte opcional [DECISIÓN 2026-12-13]**: no forma parte de la primera entrega ni de sus criterios de
+        aceptación; se deja descrita por si hay tiempo. El FR-013 vigente solo exige reintentos automáticos y
+        estado visible.
+
+        Solo si el último envío de la cadena está `FALLIDO`; si no, `409 ENVIO_NO_FALLIDO`. Reconstruye el
+        aviso **sin motivo y sin clave** y registra `NOTIFICACION_REENVIO_SOLICITADO`. Sin correo:
+        `409 SIN_CORREO`. No usa el reenvío de `/recepcion/.../reenvio`, que siempre envía el cargo.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { $ref: '#/components/parameters/ObservacionId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '202':
+          description: Nuevo envío programado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [envioId]
+                properties:
+                  envioId: { type: string, format: uuid }
+        '403': { $ref: '#/components/responses/AccesoDenegado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/ConflictoDeAviso' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+
+  /observaciones/expedientes/{expedienteId}/subsanaciones/{subsanacionId}/documentos/{documentoId}:
+    get:
+      tags: [Observaciones]
+      security: [{ cookieSesion: [] }]
+      summary: Descargar una versión de un documento de subsanación (FR-029, FR-033)
+      description: |
+        Para un área con derivación vigente. **Orden** (ADR-030): comprueba el acceso → lee el archivo
+        verificando su huella (si no coincide: `DOCUMENTO_ALTERADO`) → **registra
+        `DOCUMENTO_SUBSANACION_DESCARGADO`** → entrega. Si el historial no responde: `503
+        AUDITORIA_NO_DISPONIBLE` y ningún archivo. Las versiones originales presentadas en el ingreso se
+        descargan por la ruta de Derivación que ya existe
+        (`/derivacion/expedientes/{id}/documentos/{documentoId}`), sin cambios.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { name: subsanacionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: documentoId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: El documento tal como se guardó
+          headers:
+            X-Content-Type-Options: { schema: { type: string, const: nosniff } }
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+        '403': { $ref: '#/components/responses/AccesoDenegado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503':
+          description: 'El historial no responde, no se entrega nada (código AUDITORIA_NO_DISPONIBLE)'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+  # ------------------------------------------------------------ Subsanación pública (historia 3)
+  /publico/seguimiento/subsanacion:
+    post:
+      tags: [Subsanación pública]
+      security: []
+      summary: Presentar la subsanación de una observación (FR-018 a FR-027, FR-034, FR-035)
+      description: |
+        Sin cuenta y sin token. **Una sola petición `multipart/form-data`** con este **orden obligatorio**
+        (ADR-025):
+
+        1. `codigo` (texto) y `clave` (texto): las credenciales de la consulta.
+        2. `declaraciones` (texto con un arreglo JSON, **una entrada por archivo y en su mismo orden**).
+        3. `archivos` (repetido): de 1 a `SUBSANACION_MAX_ARCHIVOS` (10 por defecto, **límite técnico configurable, no regla institucional**, FR-038) archivos PDF o ZIP,
+           de hasta 10 MB cada uno y 30 MB en total.
+
+        Un archivo que llega antes de `codigo` o `clave` responde `400 ORDEN_DE_CAMPOS_INVALIDO` y **no
+        escribe nada**. Ningún archivo se escribe antes de autenticar.
+
+        **Autenticación**: la misma de la consulta (`AutenticadorConsulta`): mismos contadores por código y
+        por origen, mismo trabajo ante código inexistente, clave errónea o forma inválida, y las mismas
+        respuestas:
+        - `401 CONSULTA_NO_AUTORIZADA`: idéntica en los tres casos.
+        - `429 CONSULTA_BLOQUEADA`: sin `Retry-After`, sin `reintentarEn`, sin eco del código.
+
+        **Después de autenticar** (las reservas de intentos ya se devolvieron: **nada de lo siguiente cuenta
+        como intento de clave**, FR-035):
+        - `422 ARCHIVO_RECHAZADO`: contenido inválido (misma validación que la recepción). Se rechaza **todo**
+          el envío; la observación sigue vigente y no queda nada.
+        - `413 ARCHIVO_MUY_GRANDE` o `ENVIO_MUY_GRANDE`.
+        - `400 ENTRADA_INVALIDA`: sin archivos, declaraciones que no coinciden con los archivos, `REEMPLAZA`
+          sin documento, `AGREGA` con documento, o archivo repetido dentro del envío (`ARCHIVO_REPETIDO`).
+        - `409 SIN_OBSERVACION_VIGENTE`: el expediente no está observado.
+        - `409 EXPEDIENTE_ARCHIVADO`: un expediente archivado es de solo lectura (**[PENDIENTE]** 5).
+        - `409 REEMPLAZO_NO_VIGENTE`: el documento a reemplazar no existe, es de otro expediente o ya fue
+          reemplazado; indica que debe reemplazarse la versión vigente. Se rechaza **todo** el envío.
+
+        Una subsanación aceptada: conserva el código, cierra la observación vigente, incorpora los documentos
+        y registra los eventos, todo en una sola transacción (FR-026). Repetir la misma `Idempotency-Key`
+        **después de autenticar** devuelve la subsanación ya registrada con `200`.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [codigo, clave, declaraciones, archivos]
+              properties:
+                codigo: { type: string, pattern: '^[0-9A-Za-z-]{1,40}$' }
+                clave: { type: string, pattern: '^[0-9A-Z]{12}$', writeOnly: true }
+                declaraciones:
+                  type: string
+                  description: Arreglo JSON de `DeclaracionDeDocumento`, una por archivo y en el orden de los archivos.
+                archivos:
+                  type: array
+                  minItems: 1
+                  items: { type: string, format: binary }
+            encoding:
+              archivos: { contentType: 'application/pdf, application/zip' }
+      responses:
+        '201':
+          description: Subsanación registrada
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubsanacionRecibida' }
+        '200':
+          description: 'Repetición con la misma clave, la subsanación ya registrada'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubsanacionRecibida' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '401': { $ref: '#/components/responses/ConsultaNoAutorizada' }
+        '409': { $ref: '#/components/responses/ConflictoDeSubsanacion' }
+        '413': { $ref: '#/components/responses/CargaMuyGrande' }
+        '422':
+          description: Archivo rechazado por su contenido (`ARCHIVO_RECHAZADO`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+        '429': { $ref: '#/components/responses/ConsultaBloqueada' }
+
+  # ------------------------------------------------------------ Cambios en rutas existentes
+  /publico/seguimiento:
+    post:
+      tags: [Cambios en rutas existentes]
+      security: []
+      summary: Consultar el seguimiento (005) — agrega `observacion` (FR-015, FR-016, FR-017)
+      description: |
+        Mismas credenciales, mismos límites y mismas respuestas `401` y `429` de 005. Solo cambia el `200`:
+        se **agrega** `observacion`, **opcional y ausente si no hay una observación vigente** (así el cuerpo
+        de un expediente sin observación es idéntico al de 005). El `recorrido` **no cambia** (sin pasos nuevos);
+        la observación vigente se presenta como aviso destacado. `estado` sigue siendo uno de los cuatro de 005.
+        Sin observación vigente no se ve nada de observaciones en el cuerpo, aunque haya habido antes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredencialesDeConsulta' }
+      responses:
+        '200':
+          description: Seguimiento (solo se muestra lo nuevo)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  estado: { $ref: '#/components/schemas/EstadoSeguimiento' }
+                  observacion: { $ref: '#/components/schemas/ObservacionPublica' }
+        '401': { $ref: '#/components/responses/ConsultaNoAutorizada' }
+        '429': { $ref: '#/components/responses/ConsultaBloqueada' }
+
+  /derivacion/bandeja:
+    get:
+      tags: [Cambios en rutas existentes]
+      security: [{ cookieSesion: [] }]
+      summary: Bandeja del área (003/005) — cada elemento agrega `observado`
+      description: |
+        `observado` es `true` si el expediente tiene una observación vigente. **Una sola consulta por página**
+        (máximo 50 ids). No cambia el filtro, el orden ni las etiquetas de estado y finalidad de la
+        derivación (003, FR-029). `/derivacion/enviados` agrega el mismo campo.
+      responses:
+        '200':
+          description: Solo se muestra lo nuevo de cada elemento
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  elementos:
+                    type: array
+                    items:
+                      type: object
+                      required: [observado]
+                      properties:
+                        observado: { type: boolean }
+
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: __Host-sesion
+
+  parameters:
+    ExpedienteId:
+      name: expedienteId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ObservacionId:
+      name: observacionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    AccesoDenegado:
+      description: |
+        `ACCESO_DENEGADO` con `codigo` `ROL_SIN_PERMISO`, `SOLO_CONOCIMIENTO`, `SIN_ATENCION_VIGENTE` o
+        `SIN_DERIVACION_VIGENTE`. Se registra el intento y no se revela contenido (FR-010, FR-032).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NoEncontrado:
+      description: El expediente, la observación o el documento no existe
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    EntradaInvalida:
+      description: La entrada no es válida (`ENTRADA_INVALIDA`, `ORDEN_DE_CAMPOS_INVALIDO`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    FaltaIdempotencyKey:
+      description: Falta la cabecera `Idempotency-Key` (`FALTA_IDEMPOTENCY_KEY`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    CargaMuyGrande:
+      description: Un archivo o el envío supera el máximo (`ARCHIVO_MUY_GRANDE`, `ENVIO_MUY_GRANDE`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ConflictoDeObservacion:
+      description: '`OBSERVACION_YA_VIGENTE` o `EXPEDIENTE_ARCHIVADO`'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ConflictoDeAviso:
+      description: '`ENVIO_NO_FALLIDO` o `SIN_CORREO`'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ConflictoDeSubsanacion:
+      description: '`SIN_OBSERVACION_VIGENTE`, `EXPEDIENTE_ARCHIVADO` o `REEMPLAZO_NO_VIGENTE`'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ConsultaNoAutorizada:
+      description: |
+        `CONSULTA_NO_AUTORIZADA`: código inexistente, clave incorrecta o forma inválida. **Idéntica** en los
+        tres casos (ADR-016).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ConsultaBloqueada:
+      description: |
+        `CONSULTA_BLOQUEADA`: el código o el origen alcanzó su máximo de intentos. Sin `Retry-After` ni
+        `reintentarEn`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+
+  schemas:
+    Problema:
+      type: object
+      description: El esquema de 001 y 002 (application/problem+json).
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        codigo: { type: string }
+
+    EstadoSeguimiento:
+      type: string
+      enum: [RECIBIDO, EN_TRAMITE, RESPONDIDO, ARCHIVADO]
+      description: Los cuatro estados de 005. **No hay `OBSERVADO`** (FR-016).
+
+    CredencialesDeConsulta:
+      type: object
+      required: [codigo, clave]
+      properties:
+        codigo: { type: string }
+        clave: { type: string, writeOnly: true }
+
+    PreparacionObservacion:
+      type: object
+      required: [puedeObservar]
+      properties:
+        puedeObservar: { type: boolean }
+        motivo:
+          type: [string, 'null']
+          enum: [ROL_SIN_PERMISO, SOLO_CONOCIMIENTO, SIN_ATENCION_VIGENTE, EXPEDIENTE_ARCHIVADO, OBSERVACION_YA_VIGENTE, null]
+
+    NuevaObservacion:
+      type: object
+      required: [motivo]
+      properties:
+        motivo:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Se redacta para el administrado (lo ve en su consulta). Sin espacios sobrantes en los extremos.
+
+    EnvioDeAviso:
+      type: object
+      description: Estado del aviso por correo (igual que 005 › EnvioDeAviso). Es el del último envío de la cadena.
+      required: [estado]
+      properties:
+        estado: { type: string, enum: [PENDIENTE, ENVIADO, FALLIDO, SIN_CORREO] }
+        intentos: { type: integer }
+        enviadoEn: { type: [string, 'null'], format: date-time }
+
+    Observacion:
+      type: object
+      required: [id, expedienteId, numero, motivo, area, registradaEn, aviso]
+      properties:
+        id: { type: string, format: uuid }
+        expedienteId: { type: string, format: uuid }
+        numero: { type: integer, minimum: 1 }
+        motivo: { type: string }
+        area: { type: string, description: Nombre del área que observó }
+        registradaEn: { type: string, format: date-time }
+        aviso: { $ref: '#/components/schemas/EnvioDeAviso' }
+
+    DocumentoDeSubsanacion:
+      type: object
+      required: [id, orden, accion, clase, nombre, tipoMime, tamanoBytes, incorporadoEn, huella]
+      properties:
+        id: { type: string, format: uuid }
+        orden: { type: integer }
+        accion: { type: string, enum: [AGREGA, REEMPLAZA] }
+        clase: { type: string, enum: [SOLICITUD, DOCUMENTO, VOUCHER, DIGITALIZADO] }
+        nombre: { type: string }
+        tipoMime: { type: string, enum: [application/pdf, application/zip] }
+        tamanoBytes: { type: integer }
+        incorporadoEn: { type: string, format: date-time }
+        huella: { type: string, description: SHA-256 en hexadecimal }
+        reemplaza:
+          type: [object, 'null']
+          description: La versión que reemplaza (nulo si agrega)
+          properties:
+            documentoId: { type: string, format: uuid }
+            origen: { type: string, enum: [RECEPCION, SUBSANACION] }
+            nombre: { type: string }
+
+    SubsanacionDelArea:
+      type: object
+      required: [id, recibidaEn, documentos]
+      properties:
+        id: { type: string, format: uuid }
+        recibidaEn: { type: string, format: date-time }
+        documentos:
+          type: array
+          items: { $ref: '#/components/schemas/DocumentoDeSubsanacion' }
+
+    ObservacionDelArea:
+      allOf:
+        - { $ref: '#/components/schemas/Observacion' }
+        - type: object
+          required: [vigente, subsanacion]
+          properties:
+            vigente: { type: boolean }
+            subsanacion:
+              oneOf:
+                - type: 'null'
+                - { $ref: '#/components/schemas/SubsanacionDelArea' }
+
+    DocumentoVigentePublico:
+      type: object
+      description: |
+        Lista blanca para el administrado (FR-017): nombre, clase y fecha. **Sin huella, sin ruta y sin
+        descarga.** El `id` solo sirve para declarar el reemplazo.
+      required: [id, nombre, clase, presentadoEn]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        clase: { type: string, enum: [SOLICITUD, DOCUMENTO, VOUCHER, DIGITALIZADO] }
+        presentadoEn: { type: string, format: date-time }
+
+    ObservacionPublica:
+      type: object
+      description: |
+        Lista blanca (FR-015): el motivo y la fecha, en lenguaje del administrado. **No** hay nombre de
+        personal, rol, área ni envío del aviso en este objeto.
+      required: [desde, motivo, documentos]
+      properties:
+        desde: { type: string, format: date-time }
+        motivo: { type: string }
+        documentos:
+          type: array
+          items: { $ref: '#/components/schemas/DocumentoVigentePublico' }
+
+    DeclaracionDeDocumento:
+      type: object
+      required: [accion]
+      properties:
+        accion: { type: string, enum: [AGREGA, REEMPLAZA] }
+        reemplazaDocumentoId:
+          type: string
+          format: uuid
+          description: Obligatorio con `REEMPLAZA` (una versión **vigente**); no debe indicarse con `AGREGA`.
+
+    SubsanacionRecibida:
+      type: object
+      description: Lo que ve el administrado; sin rutas, sin huellas y sin datos del personal.
+      required: [codigo, recibidaEn, documentos]
+      properties:
+        codigo: { type: string }
+        recibidaEn: { type: string, format: date-time }
+        documentos:
+          type: array
+          items:
+            type: object
+            required: [nombre, accion]
+            properties:
+              nombre: { type: string }
+              accion: { type: string, enum: [AGREGA, REEMPLAZA] }

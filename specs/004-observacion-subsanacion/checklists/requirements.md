@@ -25,7 +25,7 @@
 
 ## Preparación de la funcionalidad
 
-- [x] Todos los requisitos funcionales (FR-001 a FR-037) tienen escenario o criterio que los respalda
+- [x] Todos los requisitos funcionales (FR-001 a FR-038) tienen escenario o criterio que los respalda
 - [x] Las historias cubren los flujos principales: observar, avisar, subsanar, ver en el área, reporte
 - [x] La funcionalidad cumple los resultados de SC-001 a SC-012
 - [x] No se filtran detalles de implementación en la especificación

@@ -106,8 +106,9 @@ vigente con motivo y fecha.
 2. **Dado** un expediente sin correo (ingreso presencial sin correo), **cuando** el área observa,
    **entonces** la observación se registra, no hay error y el área ve el estado «sin correo».
 3. **Dado** un aviso cuyo envío falla, **cuando** se agotan o no los reintentos, **entonces** la
-   observación sigue registrada y vigente; el fallo y su causa quedan en el historial, el área ve el
-   estado del aviso y el personal puede pedir un reenvío con los mecanismos ya existentes (002, 005).
+   observación sigue registrada y vigente; el fallo y su causa quedan en el historial y el área ve el
+   estado del aviso (PENDIENTE, ENVIADO, FALLIDO o SIN_CORREO). El reenvío manual por el personal no
+   está en esta entrega (ver «Fuera de alcance»). [DECISIÓN]
 4. **Dado** que no se puede programar el aviso o registrar el evento, **cuando** el área registra la
    observación, **entonces** no queda ni la observación ni el aviso (todo o nada).
 5. **Dado** un expediente con observación vigente, **cuando** el administrado consulta con su código
@@ -275,9 +276,10 @@ consulta pública dan el mismo estado para cada uno, y el filtro «Observado» s
   remite a la consulta; NO incluye el motivo ni la clave de consulta. **[PENDIENTE]** 1.
 - **FR-012**: Sin correo, el sistema NO DEBE fallar; el área ve el estado «sin correo». Con correo, el
   área ve el estado del aviso (pendiente, enviado, fallido), como en la 005.
-- **FR-013**: Si el envío del aviso falla, la observación DEBE seguir vigente. El sistema DEBE aplicar
-  los mismos reintentos, el mismo registro de fallo con su causa y el mismo reenvío por el personal
-  que ya existen. [CONFIRMADO] (002, 005).
+- **FR-013**: Si el envío del aviso falla, la observación DEBE seguir vigente. El aviso DEBE
+  reintentarse automáticamente con los mismos reintentos y el mismo registro de fallo con su causa que
+  ya existen (002, 005), y el área DEBE ver el estado del aviso: PENDIENTE, ENVIADO, FALLIDO o
+  SIN_CORREO. El reenvío manual por el personal NO forma parte de esta entrega. [DECISIÓN]
 - **FR-014**: El contenido del aviso DEBE escaparse y no incluir datos personales del administrado más
   allá del código del expediente.
 
@@ -285,12 +287,15 @@ consulta pública dan el mismo estado para cada uno, y el filtro «Observado» s
 
 - **FR-015**: La consulta de seguimiento DEBE informar, solo si hay observación vigente, que el
   expediente está observado, el motivo y la fecha de la observación, en lenguaje del administrado y sin
-  nombres de personal. Sin observación vigente no muestra nada de observaciones.
+  nombres de personal. La observación DEBE mostrarse como un **aviso destacado** de la consulta; no
+  se agregan pasos nuevos al recorrido público. [DECISIÓN] Sin observación vigente no muestra nada de
+  observaciones.
 - **FR-016**: La consulta NO DEBE agregar un estado a los cuatro estados públicos. [CONFIRMADO]
   (005, FR-006; 007, línea 293).
 - **FR-017**: Con observación vigente, la consulta DEBE mostrar al administrado la lista de documentos
-  vigentes que presentó (nombre, clase y fecha) para que pueda declarar cuál reemplaza. [PROPUESTA]
-  No incluye la descarga de los documentos presentados.
+  vigentes que presentó (nombre, clase y fecha) para que pueda declarar cuál reemplaza. [DECISIÓN]
+  de mantenerla en esta entrega; sigue como **[PENDIENTE]** 7 con el docente. No incluye la descarga
+  de los documentos presentados.
 
 **Subsanación (HU12, RF19, RF20)**
 
@@ -304,7 +309,11 @@ consulta pública dan el mismo estado para cada uno, y el filtro «Observado» s
   reemplaza.
 - **FR-021**: Cada archivo DEBE ser PDF o ZIP, de hasta 10 MB, y el envío de hasta 30 MB, con la misma
   validación del contenido que la recepción (002): PDF dañado, protegido o con contenido activo, ZIP
-  cifrado, anidado o con contenido que no sea PDF se rechazan. [CONFIRMADO] (002)
+  cifrado, anidado o con contenido que no sea PDF se rechazan. [CONFIRMADO] (002) Además, el envío
+  admite un número máximo de archivos (ver FR-038).
+- **FR-038**: Un envío DEBE admitir como máximo **10 archivos**. Es un **límite técnico configurable**
+  que protege al sistema, **no una regla institucional**: el instituto no lo definió y puede
+  cambiarse sin modificar esta especificación. Un envío con más archivos se rechaza entero. [DECISIÓN]
 - **FR-022**: Los documentos DEBEN versionarse y NUNCA sobrescribirse ni borrarse. De cada documento
   DEBE poder determinarse si fue agregado o reemplazado, cuándo y quién (el administrado), y cuál
   versión reemplaza. [CONFIRMADO] (constitución, línea 44).
@@ -423,6 +432,11 @@ consulta pública dan el mismo estado para cada uno, y el filtro «Observado» s
   observación (005, líneas 117 y 272), pero la conformidad no se implementa aquí.
 - **Firma digital** (ADR-023) de observaciones o de documentos.
 - **Reportes nuevos** y filtros por observación: el reporte no cambia (FR-037).
+- **Reenvío manual del aviso de observación** por el personal: no se incluye en la primera entrega
+  (el aviso se reintenta automáticamente y el área ve su estado, FR-013). El reenvío existente de
+  Recepción solo reenvía el cargo. [DECISIÓN]
+- **Pasos nuevos en el recorrido público** («observación registrada», «subsanación recibida»): no se
+  incluyen; la observación se muestra como aviso destacado (FR-015). [DECISIÓN]
 - **Descarga por el administrado** de los documentos que presentó o de sus versiones anteriores.
 - **Competencia por tipo de trámite** (D-03): sigue el criterio de la 005.
 - **Notificaciones por otros canales** (mensajes de texto) y recordatorios.
@@ -431,7 +445,7 @@ consulta pública dan el mismo estado para cada uno, y el filtro «Observado» s
 
 - **Recepción (002)**: datos del expediente y del administrado (correo), y los documentos presentados,
   que pasan a ser la versión inicial de cada cadena. El expediente y sus documentos no se modifican.
-- **Notificaciones (002)**: cola, reintentos y reenvío. Agrega una **plantilla de aviso de
+- **Notificaciones (002)**: cola y reintentos. Agrega una **plantilla de aviso de
   observación**. Esto exige una migración, y [DECISIÓN] la 004 usará el número **013**; la reserva de
   la fase 5 de la 005 (conformidad del voucher) pasaría al **014** si algún día se hace. Como la
   fase 5 no está implementada, ninguna base ya migrada se ve afectada.
