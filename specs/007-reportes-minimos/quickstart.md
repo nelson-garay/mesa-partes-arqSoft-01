@@ -90,12 +90,13 @@ código de implementación ni suites completas.
 ### 7. Rendimiento (SC-008; D3)
 
 1. Preparar el volumen: `npm run sembrar-perf`, `perf/precargar-derivacion.sql`,
-   `perf/precargar-respuestas.sql` y, **[SUPUESTO]** una precarga adicional con ingresos repartidos en
-   varios meses (tarea de la fase 4).
-2. `k6 run perf/reportes.k6.js` (2 minutos, 20 usuarios). **Umbrales**: p95 ≤ 2 s, máximo < 5 s, 0 %
-   de errores.
-3. `reportes-plan-consulta.test.ts`: sin `Seq Scan` sobre `derivacion.derivacion` ni `respuestas.respuesta`.
-4. **Puerta del índice**: si el plan de un **día** muestra `Seq Scan` sobre `recepcion.expediente` y el p95
+   `perf/precargar-respuestas.sql` y `perf/precargar-reportes.sql` (12 000 expedientes con ingresos
+   repartidos en varios meses).
+2. `k6 run perf/reportes.k6.js` (2 minutos, 20 usuarios) y, para el informe, `k6 run perf/reportes-informe.k6.js`.
+   **Umbrales**: p95 ≤ 2 s, máximo < 5 s, 0 % de errores.
+3. `cd backend && npm run test:integration -- reportes-plan-consulta`: mide el plan y el tiempo de la consulta
+   de conteos para día, mes y año, global y por área, y si el plan usó un índice sobre `recibido_en`.
+4. **Puerta del índice** (T047, ya decidida: **sin índice**, ver `validacion.md › Decisión del índice`): si el plan de un **día** muestra `Seq Scan` sobre `recepcion.expediente` y el p95
    supera 2 s, escribir `013_reportes-indices.sql` (condicionada, ver D6; la reserva de la 005 pasa a la 014) y repetir; si no, anotar en
    `validacion.md` que no hizo falta.
 

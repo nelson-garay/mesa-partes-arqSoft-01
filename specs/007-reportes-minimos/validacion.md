@@ -313,3 +313,64 @@ los usuarios de área y de Dirección ahora exigen `total > 0` y sortean su peri
 derivaciones por la paridad del mes: atención = distancia impar, Dirección = distancia par). La carga (usuarios virtuales, duración, ritmo y mezcla de
 día/mes/año) no cambia. Hay que correr k6 **el mismo mes de la precarga**. La corrida anterior (28,75 ms de p95) se hizo **sin** este check y no vale como
 medición del alcance por área; hay que repetirla (T051/T070).
+
+## Fase 5 — Documentación y validación
+
+### T080 — Criterios de éxito SC-001 a SC-008 (2026-12-13)
+
+Cada fila cita **solo** lo ya registrado más arriba en este archivo; esta sesión no ejecutó Docker, k6 ni E2E. «Ejecutada» = hubo una corrida con salida registrada (de Claude sin Docker, o del
+responsable / CI con Docker, donde se indica). «Quién» es quien corrió, no quien escribió la prueba.
+
+| Criterio | Prueba que lo cubre | Estado | Fecha | Quién |
+|---|---|---|---|---|
+| **SC-001** suma de los cuatro estados = total | Unitaria `reporte` (T010, 11 pruebas) y `consultar-reporte`; integración `lectura-de-conteos` (T014: cada expediente una vez, suma = total); k6 `reportes.k6.js` (check «conteos coherentes»: total = suma de los cuatro, pendientes = Recibido + En trámite) | **Ejecutada** | 2026-12-12 y 2026-12-13 | Claude (unitarias, sin Docker); responsable (T014 con Docker; k6) |
+| **SC-002** estado del reporte = estado de la consulta del administrado | Unitaria `estado-reporte` (T008, matriz de las 8 combinaciones contra `calcularEstado`); integración `equivalencia-con-seguimiento` (T017, sin INSERT directo, contra `POST /publico/seguimiento`) | **Ejecutada** | 2026-12-12 | Claude (matriz); responsable (T017 con Docker, en T035) |
+| **SC-003** Usuario de área y Dirección cuentan 0 expedientes ajenos | Unitaria `alcance` (T023) y `reportes.routes`; integración `alcance-por-rol` (T025); contrato `reportes` (T027) | **Ejecutada** | 2026-12-12 | Claude (unitarias); responsable (T025 y T027 con Docker) |
+| **SC-004** el Administrador obtiene 0 datos de expediente | Integración `administrador` (T026) y contrato `reportes` (T027): **respuestas del sistema**. **En pantalla**: E2E `reportes.spec.ts` (aviso y ausencia del selector de área) | Respuestas: **ejecutada**. Pantalla: **no comprobada a mano** (T051 abierta) | 2026-12-12 (integración); 2026-12-13 (E2E, CI) | Responsable (integración); CI (E2E) |
+| **SC-005** 23:30 de Lima cuenta en ese día; 00:00 en el siguiente; fin de mes y de año | Integración `huso-lima` (T015): 23:30, 00:00, UTC que cae en otro día de Lima, último instante del mes, febrero bisiesto, 31 de diciembre y sesión en UTC | **Ejecutada** | 2026-12-12 | Responsable (con Docker, en T022) |
+| **SC-006** periodo sin datos muestra ceros y ningún error | Unitaria `consultar-reporte`; integración `lectura-de-conteos` (periodo sin datos = cero filas); E2E `reportes.spec.ts` (año 2099, **solo con el Operador**) | **Parcial**: ceros comprobados con el Operador; **con Usuario de área, Dirección y Administrador no comprobados** (T051 abierta) | 2026-12-12 y 2026-12-13 | Claude; responsable; CI |
+| **SC-007** el PDF se entrega solo con el evento registrado; con el fallo simulado, ningún PDF | Unitarias T087 (caso de uso con el historial caído y el que no responde) y T088 (HTTP: 503 `AUDITORIA_NO_DISPONIBLE`, sin `%PDF`); integración `informe-auditoria` (T067: 10 pruebas, un evento antes de la entrega, 503 con el historial caído sin PDF, recuperación, 403 sin evento) | **Ejecutada** | 2026-12-13 | Claude (T087 y T088, sin Docker); responsable (T067 con Docker) |
+| **SC-008** reporte en pantalla en menos de 5 s con el volumen de prueba | k6 `reportes.k6.js`, 20 usuarios, 2 min, 18 000 expedientes: p95 **77,77 ms**, máximo **470,04 ms**, 0 de 2338 fallos (medición válida; reemplaza la de 28,75 ms); E2E (65 pruebas en CI) | **Ejecutada** (API; el volumen medido es de 18 000, no de 180 000) | 2026-12-13 | Responsable (k6); CI (E2E) |
+
+Límites de esta tabla: el equipo (CPU y RAM) de las mediciones k6 **no está registrado**; la extrapolación a 180 000 expedientes **no se midió**; la prueba «debe fallar primero» está **no comprobada** en varias tareas (ver cada fase).
+
+### T081 — Verificación de la Fase 5 y del conjunto, sin Docker (2026-12-13, Claude)
+
+| Comando | Resultado |
+|---|---|
+| `cd backend && npm run typecheck` | Sin errores |
+| `cd backend && npm run lint` | Sin errores |
+| `cd backend && npm run depcruise` | «no dependency violations found» (359 módulos, 1430 dependencias) |
+| `cd backend && npm run test:unit -- --maxWorkers=2` | 80 suites, **1185 pruebas, todas en verde** |
+| `cd frontend && npm run typecheck` · `npm run lint` | Sin errores |
+| `cd frontend && npm test -- --maxWorkers=2` | 21 suites, **207 pruebas, todas en verde** |
+| `npx prettier --check specs/007-reportes-minimos docs backend/src frontend/src e2e perf` | **Una advertencia**: `perf/administracion.k6.js` (archivo que esta funcionalidad no tocó: `git status` no lo muestra). Todo lo demás pasa. `specs/` y `docs/` están en `.prettierignore`, así que **el formato de los documentos de esta fase no se comprueba** |
+| `git status` | Solo documentos de `docs/` y `specs/007-reportes-minimos/`; ningún archivo de la spec 005 ni código modificado |
+
+**Defecto de la comprobación, no del código:** `cd frontend && npm test` sin limitar los procesos falló dos veces seguidas con **12 suites y 48 pruebas** y luego **7 suites y 15 pruebas** distintas cada vez; `registro-presencial`
+pasó sola (15 de 15) y la suite completa con `--maxWorkers=2` pasó 21 de 21. Es sensibilidad a la carga del equipo (pruebas con tiempo de espera), no una regresión de esta fase. Se anota para quien corra el comando tal cual en una máquina lenta.
+
+**T081 queda abierta** porque su criterio es «todo en verde» y el `prettier --check` no lo está por un archivo ajeno a la 007.
+
+### T086 (borrador) — Lo NO ejecutado y los [PENDIENTE] vigentes
+
+T086 sigue **abierta**: este borrador debe revisarse cuando se cierren T082 a T085 y entregarse al responsable.
+
+**No ejecutado o no comprobado:**
+- **T082** regresión completa con Docker en local (la cubre el CI #85 en verde, pero no se corrió localmente; ver «T065, T066 y T070»).
+- **T083** k6 final: `reportes.k6.js` y `reportes-informe.k6.js` se corrieron (T066 y punto 3 de T065, T066 y T070); **`derivacion.k6.js` y `consulta.k6.js` no se corrieron** para descartar degradación.
+- **T084** prueba manual de defensa con los cuatro roles (E2E ≠ prueba manual); hay un PDF del Operador comprobado a mano (T070) pero **no** el 503 con el historial detenido a mano.
+- **T051** comprobación manual con los cuatro roles; aviso con Dirección General y ceros con los otros tres roles.
+- **T085** verificación final antes del congelamiento (CI, secretos, `git diff --stat`, corte de la Fase 4).
+- «Debe fallar primero» no comprobado en T006, T008, T010, T013, T019, T014 a T017, T025 a T027, T067 y T068.
+- Extrapolación de la consulta del año global a 180 000 expedientes (≈ 1,8 s por cuenta, **no medida**).
+- CPU y RAM del equipo de las mediciones.
+- **T048 y T049** omitidas por la decisión T047 = (a): sin índice.
+- **T077** (diagramas SVG opcionales) omitida: la documentación de componentes usa tablas.
+
+**[PENDIENTE] vigentes:**
+- **«Atendidos» (RF35):** su significado, con el docente. El reporte tiene cuatro estados y «Pendientes»; no hay categoría «atendidos».
+- **Permisos del Administrador frente a la HU21:** con el docente. Hoy consulta todo el sistema (solo conteos) y no descarga el informe.
+- **Mejora de `BotonInforme`:** que `Reporte` le pase los filtros mostrados por `acciones` (hoy los lee del formulario).
+- **Volumen real del instituto:** la decisión «sin índice» se midió con 18 000 expedientes.
+

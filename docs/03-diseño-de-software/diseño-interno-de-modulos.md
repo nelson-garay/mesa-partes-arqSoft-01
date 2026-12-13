@@ -513,3 +513,38 @@ Es una hoja: ningún módulo lo importa; solo `aplicacion.ts` lo compone.
 ### 7.5 Configuración y límites
 
 Variables validadas con `zod` en `shared/config.ts`: `CONSULTA_CODIGO_INTENTOS` (5), `CONSULTA_CODIGO_VENTANA_MINUTOS` (15), `CONSULTA_CODIGO_BLOQUEO_MINUTOS` (15), `CONSULTA_ORIGEN_INTENTOS` (20), `CONSULTA_ORIGEN_VENTANA_MINUTOS` (60), `CONSULTA_ORIGEN_BLOQUEO_MINUTOS` (60), `CONSULTA_LIMPIEZA_CRON`, `RESPUESTA_COMPETENCIA`, `RESPUESTA_EXIGE_CONFORMIDAD` (solo `false` mientras no exista la conformidad), `ARCHIVO_EXIGE_RESPUESTA` (`false`) y `RESPUESTA_AVISO_URL`. Los valores entre paréntesis son los iniciales; las reglas marcadas **[PENDIENTE]** en la especificación siguen siendo configurables.
+
+---
+
+## 8. Funcionalidad 007: reportes de expedientes
+
+Un módulo nuevo, `reportes`, con la misma estructura (`domain`, `application`, `infrastructure`, `presentation`, `reportes.module.ts`, `index.ts`). Es una **hoja**: ningún módulo lo importa y él no importa de ningún otro, ni siquiera su `index.ts` (regla `reportes-sin-modulos` de dependency-cruiser). Lo ajeno le llega por puertos que `aplicacion.ts` inyecta. No tiene tablas ni migraciones. Su único acoplamiento a esquemas ajenos es el SQL de solo lectura de `infrastructure/postgres-lectura-de-conteos.ts` (excepción a la regla 3 del C4 nivel 3, ADR-018).
+
+### 8.1 Capas
+
+| Elemento | Capa | Responsabilidad |
+|---|---|---|
+| `Periodo` (`crearPeriodo`, `instantesEnLima`) | Dominio | Día, mes o año con su valor validado (año de 2000 a 2100) y el rango de instantes de la hora de Lima que le corresponde |
+| `Alcance` (`alcance-tipos.ts`) y `alcanceDe` (`alcance.ts`) | Dominio | `alcanceDe(usuario, filtros)` es una función pura y **la única tabla de permisos** del reporte: Operador = todo el sistema o un área por filtro; Usuario de área y Dirección General = su área de sesión (un `areaId` enviado se rechaza con 400 `FILTRO_NO_PERMITIDO`, no se ignora); Administrador = todo el sistema (sin `areaId`) (ADR-021) |
+| `estado-reporte` (`estadoDesdeHechos`, `esPendiente`, `ConteoPorHechos`) | Dominio | Convierte las 8 combinaciones de hechos en los 4 estados con la precedencia Archivado > Respondido > En trámite > Recibido; «Pendientes» agrupa Recibido y En trámite |
+| `Reporte` (`conteosDesdeFilas`, `AVISO_ESTADO_ACTUAL`) | Dominio | Total, conteo por estado, pendientes, alcance, periodo, fecha de generación y el aviso de que los estados son los actuales |
+| `informe-lineas` (`DatosDelInforme`, `lineasDelInforme`) | Dominio | Las líneas de texto del informe PDF, sin tecnología de PDF |
+| Puertos `LecturaDeConteos`, `NombresDeAreas`, `RegistroHistorial`, `GeneradorInformeReporte` | Dominio | Contratos que el módulo necesita (`domain/puertos.ts`) |
+| `ConsultarReporteUseCase` | Aplicación | Resuelve el nombre del área antes de leer (un área inexistente pedida por el Operador es 404), pide los conteos y arma el `Reporte`; el filtro de estado es solo de presentación |
+| `GenerarInformeUseCase` | Aplicación | Genera el informe: solo el Operador; reutiliza `ConsultarReporteUseCase`; registra el evento y, solo si se registró, genera el PDF |
+| `PostgresLecturaDeConteos` | Infraestructura | Una sola sentencia `SELECT` en `BEGIN READ ONLY` con el rol de la aplicación (ADR-019); filtra por rango sobre `recibido_en` (ADR-020); el alcance por área es una semiunión sobre `derivacion.derivacion` para contar una vez cada expediente |
+| `InformePdf` | Infraestructura | Adaptador del puerto `GeneradorInformeReporte` con `@cantoo/pdf-lib` (ADR-022) |
+| `ReportesController`, `InformeController`, `reportes.routes`, `reportes.informe.routes`, `reportes.schemas`, `reportes.mapper` | Presentación | `GET /api/v1/reportes/expedientes` y `GET /api/v1/reportes/expedientes/informe`; el informe responde con `attachment` y `no-store` |
+| `crearModuloReportes` (`reportes.module.ts`) | Composición | Arma lectura, casos de uso y rutas; el informe se monta solo si `aplicacion.ts` inyecta `historial` e `institucion` (enganche reversible) |
+
+### 8.2 Flujo de consulta
+
+`GET /reportes/expedientes` → autenticación y cambio de contraseña obligatorio → `requerirRol` (los cuatro roles; otro rol recibe 403 y queda `ACCESO_DENEGADO`) → esquema de filtros (periodo, valor, estado, `areaId`) → `alcanceDe` decide el alcance con el rol y el área **de la sesión** → `ConsultarReporteUseCase` resuelve el nombre del área, llama a `LecturaDeConteos.contarPorHechos` (una sola instantánea) → `estadoDesdeHechos` agrupa por estado → respuesta 200 con los cuatro estados, el total, «Pendientes» y el aviso de estado actual. Ver el reporte **no** genera evento de historial (FR-016).
+
+### 8.3 Flujo del informe PDF
+
+`GET /reportes/expedientes/informe` → `requerirRol('OPERADOR_MESA_PARTES')` (otro rol: 403 `ACCESO_DENEGADO`, antes de validar los filtros) → esquema de filtros (inválidos: 400) → `GenerarInformeUseCase`: **1.** conteos (misma consulta que la pantalla) → **2.** evento `REPORTE_EXPEDIENTES_GENERADO` por `RegistroHistorial`, con una espera máxima de 5 s (configurable); si el historial rechaza o no responde, `AuditoriaNoDisponibleError` → 503 `AUDITORIA_NO_DISPONIBLE` y **no hay PDF** → **3.** `GeneradorInformeReporte.generar` produce el PDF → respuesta con `Content-Disposition: attachment` y `Cache-Control: no-store`. El evento va antes del PDF (ADR-022): si el historial solo estaba lento, el evento puede entrar después y quedar sin PDF (auditoría de más, no de menos).
+
+### 8.4 Qué sigue pendiente
+
+El significado de «atendidos» (RF35) y los permisos del Administrador frente a la HU21 son **[PENDIENTE] con el docente**; los permisos viven en una sola función (`alcanceDe`) para que cambiarlos sea editar ese archivo y su prueba.
