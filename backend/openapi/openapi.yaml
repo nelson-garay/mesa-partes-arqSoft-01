@@ -1817,6 +1817,62 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
 
+  /reportes/expedientes/informe:
+    get:
+      tags: [Reportes]
+      security: [{ cookieSesion: [] }]
+      summary: Informe PDF del reporte (solo Operador de Mesa de Partes) — prioridad 2
+      description: |
+        Mismos parámetros y mismo contenido que la pantalla, en PDF. **Solo el Operador de Mesa de
+        Partes**; cualquier otro rol recibe 403 y no se genera nada.
+
+        Orden (FR-020, patrón de `CARGO_REIMPRESO`): (1) se calculan los conteos, (2) se registra
+        `REPORTE_EXPEDIENTES_GENERADO` en el historial, (3) se genera el PDF. Si el paso 2 falla, **no se
+        entrega el PDF** y la respuesta es 503 `AUDITORIA_NO_DISPONIBLE`.
+
+        El PDF dice quién lo generó, cuándo (hora de Lima) y con qué filtros; trae el aviso de que los
+        estados son los actuales y la leyenda **«Este informe no es un documento firmado digitalmente.»**
+        No contiene nombres del administrado ni datos personales.
+
+        Esta ruta es la **prioridad 2** y se puede recortar sin afectar a `GET /reportes/expedientes`
+        (FR-021).
+      parameters:
+        - $ref: '#/components/parameters/Periodo'
+        - $ref: '#/components/parameters/Valor'
+        - $ref: '#/components/parameters/Estado'
+        - $ref: '#/components/parameters/AreaId'
+      responses:
+        '200':
+          description: El PDF
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+            Content-Disposition:
+              description: '`attachment; filename="reporte-expedientes.pdf"`'
+              schema: { type: string }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400':
+          description: Igual que en `GET /reportes/expedientes`
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404':
+          description: El `areaId` no existe (`codigo` = `AREA_NO_ENCONTRADA`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '503':
+          description: |
+            No se pudo registrar el evento de auditoría; **no se entregó el PDF**
+            (`codigo` = `AUDITORIA_NO_DISPONIBLE`). El usuario puede reintentar. [PROPUESTA E]
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
 components:
   securitySchemes:
     cookieSesion:

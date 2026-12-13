@@ -32,6 +32,11 @@ los filtros» (FR-011). Ocultar un filtro en la pantalla **no es una barrera** (
 | Administrador del sistema | `GLOBAL` (solo conteos) | **400** `FILTRO_NO_PERMITIDO` | **403** |
 | Sin sesión | — | — | — (**401**) |
 
+> **[DECISIÓN aprobada por el usuario, 2026-12-13]** El 400 `FILTRO_NO_PERMITIDO` por `areaId` es solo de
+> `GET /reportes/expedientes`. El informe (`GET /reportes/expedientes/informe`) es **solo del Operador**: la
+> ruta exige el rol antes de validar los filtros, así que un no Operador recibe **403 `ACCESO_DENEGADO`**
+> (queda en el historial), con o sin `areaId`; nunca 400. Los filtros inválidos del Operador sí son 400, sin evento.
+
 Reglas:
 
 1. **El `areaId` de la sesión** (`UsuarioEnSesion.areaId`, obligatorio, viene de la asignación vigente) es

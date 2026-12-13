@@ -5,6 +5,7 @@
  */
 import type { Alcance } from './alcance-tipos.js';
 import type { ConteoPorHechos } from './estado-reporte.js';
+import type { DatosDelInforme } from './informe-lineas.js';
 import type { Periodo } from './periodo.js';
 
 export interface LecturaDeConteos {
@@ -23,4 +24,42 @@ export interface NombresDeAreas {
    * `aplicacion.ts` sobre Administración: `reportes` no la importa (FR-022).
    */
   nombreDe(areaId: string): Promise<string | null>;
+}
+
+// ---------------------------------------------------------------------------- Informe PDF (ADR-022)
+
+/**
+ * El evento que deja la generación del informe (data-model §6). Es estructuralmente compatible con
+ * `historial.registrarEvento` (que acepta más acciones, entidades y actores): `reportes` no importa
+ * Historial; `aplicacion.ts` lo inyecta (FR-022).
+ */
+export interface EventoDeReporte {
+  actor: {
+    tipo: 'USUARIO';
+    id: string;
+    nombreUsuario: string;
+    rol: string;
+    areaId: string;
+    areaNombre: string;
+  };
+  accion: 'REPORTE_EXPEDIENTES_GENERADO';
+  /** Sin `id`: un informe no es un registro de la base. */
+  entidad: { tipo: 'REPORTE'; etiqueta: string };
+  detalle: {
+    periodo: string;
+    valor: string;
+    estado: string | null;
+    areaId: string | null;
+    formato: 'PDF';
+    generadoEn: string;
+  };
+}
+
+export interface RegistroHistorial {
+  /** Anexa el evento. Si rechaza, el informe NO se genera ni se entrega (ADR-022, FR-020). */
+  registrar(evento: EventoDeReporte): Promise<unknown>;
+}
+
+export interface GeneradorInformeReporte {
+  generar(datos: DatosDelInforme): Promise<Buffer>;
 }

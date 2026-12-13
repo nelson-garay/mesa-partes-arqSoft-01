@@ -21,7 +21,7 @@ import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/
 import { crearModuloConsulta } from './modules/consulta/index.js';
 import { crearModuloReportes } from './modules/reportes/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
-import { crearModuloRecepcion } from './modules/recepcion/index.js';
+import { crearModuloRecepcion, INSTITUCION } from './modules/recepcion/index.js';
 import {
   crearDocumentosRespuesta,
   crearModuloRespuestas,
@@ -212,6 +212,10 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     areas: {
       nombreDe: async (areaId) => (await administracion.areas.obtener(areaId))?.nombre ?? null,
     },
+    // Fase 4 (ADR-022, T063; enganche reversible: borrar este bloque quita el informe PDF): el evento
+    // del informe se anexa por el puerto del Historial y la institución llega inyectada (H).
+    historial: { registrar: (evento) => historial.registrarEvento(evento) },
+    institucion: INSTITUCION,
   });
 
   const app = crearApp({

@@ -320,3 +320,20 @@ export class CorreccionInvalidaError extends ReglaNegocioError {
     super(mensaje, 'CORRECCION_INVALIDA');
   }
 }
+
+// --------------------------------------------------------------------------- 007: Reportes
+
+/**
+ * No se pudo dejar el evento del informe en el historial → 503 (ADR-022, FR-020). El informe no se
+ * genera ni se entrega sin su evento. El mensaje es fijo: la causa (`cause`) queda en el error para el
+ * registro del servidor y nunca llega a la respuesta.
+ */
+export class AuditoriaNoDisponibleError extends ErrorDelSistema {
+  readonly codigo = 'AUDITORIA_NO_DISPONIBLE';
+  constructor(opciones?: { cause?: unknown }) {
+    super(
+      'No se pudo registrar la auditoría del informe, por eso no se generó. Intente nuevamente en unos minutos.',
+    );
+    if (opciones?.cause !== undefined) this.cause = opciones.cause;
+  }
+}

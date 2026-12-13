@@ -220,3 +220,54 @@ ceros en un periodo sin datos (año 2099) solo con el Operador; y que el Usuario
 de área. **Lo que falta:** (1) el aviso con Dirección General no lo comprueba la prueba; (2) los ceros solo se comprobaron con el
 Operador, no con los otros tres roles; (3) la prueba manual en el navegador con los cuatro roles que pide T051 no está registrada.
 Se cierra cuando el responsable anote esa prueba a mano o se añadan esas dos comprobaciones.
+
+## Fase 4 — PDF y auditoría (US3)
+
+### T069 — Verificación sin Docker (2026-12-13)
+
+**Corrida en rojo (antes de implementar, sin código de producción de la Fase 4):**
+- Backend, `npm run test:unit -- evento-acciones-007 errores-auditoria informe-lineas informe-pdf generar-informe informe-http`:
+  **6 de 6 suites fallan** (5 no compilan porque falta el módulo o el export; en `evento-acciones-007` **4 de 5 pruebas fallan** y 1 pasa:
+  «no hay migración»). `Tests: 4 failed, 1 passed, 5 total` (las otras 5 suites no llegan a ejecutar pruebas).
+- Frontend, `npm test -- boton-informe informe-api`: **2 de 2 suites fallan** (`Cannot find module '../src/api/informe'`), 0 pruebas ejecutadas.
+
+**Corrida en verde (después de implementar):**
+- Backend `npm run test:unit`: **80 de 80 suites, 1185 de 1185 pruebas** (las 6 suites nuevas: 39 pruebas). `BT/unit/recepcion/win-ansi.test.ts` y
+  `cargo-pdf.test.ts`: 2 suites, 13 pruebas, sin regresión con `win-ansi.ts` en `shared/pdf/` y su reexportación.
+- Backend `npm run typecheck`, `npm run lint` y `npm run depcruise` (359 módulos, 1430 dependencias, **0 violaciones**): limpios.
+- Frontend `npm test`: **21 de 21 suites, 207 de 207 pruebas** (las 2 nuevas: `boton-informe` y `informe-api`). `typecheck` y `lint`: limpios.
+- `prettier --check` sobre todo lo tocado: limpio **salvo `backend/openapi/openapi.yaml`, que ya incumplía prettier en `HEAD`** (comprobado) y no se reformateó para no
+  mezclar un cambio de formato de ~2000 líneas con la fase.
+- `git diff --stat -- backend/package.json frontend/package.json backend/package-lock.json`: **vacío** (sin dependencias nuevas).
+
+**Pruebas obligatorias sin Docker:** T087 (caso de uso con el historial caído → `AuditoriaNoDisponibleError`, generador con cero llamadas, también con
+el historial que no responde), T088 (HTTP con piezas falsas: 503 `AUDITORIA_NO_DISPONIBLE`, `application/problem+json`, sin `%PDF`, generador con cero
+llamadas) y T089 (botón): en verde.
+
+**No ejecutado (requiere Docker, Playwright o k6; escritos completos):** T067 `informe-auditoria.test.ts`, T068 `reportes-informe.contract.test.ts`,
+T065 `e2e/reportes-informe.spec.ts`, T066 `perf/reportes-informe.k6.js`, y el cambio de `perf/reportes.k6.js`. **Nada de esto se declara verificado.**
+**T065, T066, T067 y T068 vuelven a `[ ]` en `tasks.md` con la nota «escrita, sin correr»**: se cierran cuando el responsable las ejecute (T070). Cerradas en
+esta fase solo T052 a T064, T069, T087, T088 y T089.
+El «debe fallar primero» de T067 y T068 queda **no comprobado**.
+
+### [DECISIÓN] Aprobadas por el usuario (2026-12-13)
+
+1. **El informe es solo del Operador; un no Operador recibe 403 `ACCESO_DENEGADO`, no 400.** `requerirRol` va antes de validar los filtros (así el
+   rechazo queda auditado). Por eso el punto (4) de T088 se probó como 403 sin evento ni PDF para un no Operador con `areaId`, y como 400 sin evento para
+   filtros inválidos del Operador. El 400 `FILTRO_NO_PERMITIDO` es solo de `GET /reportes/expedientes` (nota añadida en ADR-021; el contrato ya decía 403).
+2. **`BotonInforme` lee los filtros del formulario** (ids `r-periodo`, `r-valor`, `r-estado`, `r-area`) al pulsar, porque `Reporte.tsx` no se edita en esta
+   fase. Si alguien cambia un selector sin pulsar «Consultar», el PDF sale con lo seleccionado y no con lo mostrado. **[PENDIENTE]** la mejora: que `Reporte`
+   pase los filtros mostrados a `acciones`.
+3. **Espera de 5 s al historial y 503.** El caso de uso espera 5 s (configurable) a `registrar`; si rechaza o no responde, lanza `AuditoriaNoDisponibleError` →
+   503 `AUDITORIA_NO_DISPONIBLE` y no hay PDF. Si el historial solo estaba lento, el evento puede entrar después y quedar sin PDF (auditoría de más, no de menos).
+
+Otras desviaciones, sin decisión explícita todavía: las pruebas de componentes están en `frontend/tests/` (convención del repositorio) y no junto al componente; T067 y T068
+simulan el historial caído quitando `INSERT` sobre `historial.evento` al rol de la aplicación; el k6 de área y Dirección sortea meses según la paridad de la precarga.
+
+### Enmienda al k6 del reporte (2026-12-13)
+
+La limitación anotada arriba («`perf/reportes.k6.js` no comprueba `total > 0` para los usuarios de área») queda **resuelta en el script, sin ejecutarlo**:
+los usuarios de área y de Dirección ahora exigen `total > 0` y sortean su periodo entre los meses en que **su** área tiene datos (la precarga reparte las
+derivaciones por la paridad del mes: atención = distancia impar, Dirección = distancia par). La carga (usuarios virtuales, duración, ritmo y mezcla de
+día/mes/año) no cambia. Hay que correr k6 **el mismo mes de la precarga**. La corrida anterior (28,75 ms de p95) se hizo **sin** este check y no vale como
+medición del alcance por área; hay que repetirla (T051/T070).

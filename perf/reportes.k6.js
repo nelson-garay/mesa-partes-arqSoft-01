@@ -13,6 +13,15 @@
 //   perf/precargar-derivacion.sql, perf/precargar-respuestas.sql y perf/precargar-reportes.sql
 //   (esta última da los 24 meses; sin ella el reporte se mide sobre ceros y NO vale como medición).
 //
+// Alcance por área sobre datos reales: los usuarios de área y de Dirección además comprueban que el
+// total NO sea cero (si el alcance por área devolviera siempre ceros, la medición no valdría). La
+// precarga reparte las derivaciones por la paridad del mes: la Oficina de atención recibe los meses a
+// distancia IMPAR del actual (1, 3, 5…) y Dirección los de distancia PAR (2, 4, 6…); cada día 1 a 28 de
+// cada mes tiene expedientes. Por eso esos usuarios sortean su periodo (día, mes o año, a partes
+// iguales, igual que los demás) dentro de los meses que SU área tiene: la carga —usuarios virtuales,
+// duración, ritmo y mezcla de periodos— no cambia. Hay que correr k6 el mismo mes en que se corrió la
+// precarga: si el mes cambió, la paridad se invierte y el check «total distinto de cero» lo delata.
+//
 // Umbrales (SC-006): p(95) ≤ 2000 ms, máximo < 5000 ms y 0 fallos. Un 200 con todos los conteos
 // (total = suma de los cuatro estados) es parte de la prueba: un 200 con datos incoherentes cuenta como
 // fallo.
@@ -54,9 +63,19 @@ function mesAtras(atras) {
   return { anio: Math.floor(total / 12), mes: (total % 12) + 1 };
 }
 
-/** Un periodo sorteado dentro de los 24 meses precargados: día, mes o año, a partes iguales. */
-function periodoSorteado() {
-  const { anio, mes } = mesAtras(1 + Math.floor(Math.random() * 24));
+/**
+ * Un periodo sorteado dentro de los 24 meses precargados: día, mes o año, a partes iguales. Con
+ * `paridad` ('impar' o 'par') solo sortea los 12 meses a distancia impar o par del actual, que son los
+ * que tienen derivaciones para el área de ese usuario (ver la cabecera).
+ */
+function periodoSorteado(paridad) {
+  const atras =
+    paridad === 'impar'
+      ? 1 + 2 * Math.floor(Math.random() * 12)
+      : paridad === 'par'
+        ? 2 + 2 * Math.floor(Math.random() * 12)
+        : 1 + Math.floor(Math.random() * 24);
+  const { anio, mes } = mesAtras(atras);
   const tipo = ['DIA', 'MES', 'ANIO'][Math.floor(Math.random() * 3)];
   if (tipo === 'DIA') {
     return {
@@ -86,8 +105,12 @@ function cuentaDe(lista, nombre) {
   return lista[(exec.vu.idInTest - 1) % lista.length];
 }
 
-function pedirReporte(extra = {}) {
-  const { periodo, valor } = periodoSorteado();
+/**
+ * `paridad` y `exigirDatos`: solo los usuarios de área y de Dirección. Con `exigirDatos`, un 200 con
+ * total 0 cuenta como fallo (el alcance por área debe medirse sobre datos reales).
+ */
+function pedirReporte(extra = {}, { paridad, exigirDatos = false } = {}) {
+  const { periodo, valor } = periodoSorteado(paridad);
   // k6 no trae URLSearchParams: la consulta se arma a mano.
   const consulta = Object.entries({ periodo, valor, ...extra })
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
@@ -107,6 +130,9 @@ function pedirReporte(extra = {}) {
         c.pendientes === e.RECIBIDO + e.EN_TRAMITE
       );
     },
+    ...(exigirDatos
+      ? { 'total distinto de cero': (r) => r.status === 200 && r.json().total > 0 }
+      : {}),
   });
 }
 
@@ -129,13 +155,15 @@ export function operador() {
 
 export function area() {
   conCuenta(CREDENCIALES.usuariosArea, 'usuarios de área');
-  pedirReporte();
+  // Oficina de atención: meses a distancia impar.
+  pedirReporte({}, { paridad: 'impar', exigirDatos: true });
   sleep(1);
 }
 
 export function direccion() {
   conCuenta(CREDENCIALES.direccion, 'usuarios de Dirección');
-  pedirReporte();
+  // Dirección: meses a distancia par.
+  pedirReporte({}, { paridad: 'par', exigirDatos: true });
   sleep(1);
 }
 
