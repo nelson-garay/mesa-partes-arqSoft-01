@@ -166,6 +166,7 @@ services:
       DOMINIO: ${DOMINIO:-localhost}
       # Límite del cuerpo en las rutas de adjuntos (research D10); acompaña a ADJUNTO_MAXIMO_MB.
       ADJUNTO_MAXIMO_CUERPO: ${ADJUNTO_MAXIMO_CUERPO:-11MB}
+      SUBSANACION_MAXIMO_CUERPO: ${SUBSANACION_MAXIMO_CUERPO:-32MiB}
     ports:
       - '80:80'
       - '443:443'
