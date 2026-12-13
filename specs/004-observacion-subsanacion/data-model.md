@@ -85,7 +85,7 @@ Una fila por documento incorporado. Inmutable. Es una **versión** de un documen
 | `subsanacion_id` | uuid NOT NULL | `REFERENCES observaciones.subsanacion (id)` |
 | `expediente_id` | uuid NOT NULL | Duplicado a propósito (la comprobación pública mira `id` y `expediente_id` en una condición, como en 010) |
 | `orden` | smallint NOT NULL | Posición del archivo en el envío, desde 1; `UNIQUE (subsanacion_id, orden)` |
-| `accion` | text NOT NULL | `CHECK (accion IN ('AGREGA','REEMPLAZA'))` |
+| `declaracion` | text NOT NULL | `CHECK (declaracion IN ('AGREGA','REEMPLAZA'))`: lo que el administrado declara de este documento. En la API y en el dominio el campo se llama `accion`; el nombre de la columna evita chocar con la guarda de la 007 sobre `historial.evento.accion` |
 | `clase` | text NOT NULL | `CHECK (clase IN ('SOLICITUD','DOCUMENTO','VOUCHER','DIGITALIZADO'))`: la del documento reemplazado, o `DOCUMENTO` si agrega **[PROPUESTA]** |
 | `reemplaza_documento_id` | uuid NULL | Versión que reemplaza |
 | `reemplaza_origen` | text NULL | `CHECK (reemplaza_origen IN ('RECEPCION','SUBSANACION'))` |
@@ -98,7 +98,7 @@ Una fila por documento incorporado. Inmutable. Es una **versión** de un documen
 
 Restricciones:
 
-- `CHECK ((accion = 'AGREGA' AND reemplaza_documento_id IS NULL AND reemplaza_origen IS NULL) OR (accion =
+- `CHECK ((declaracion = 'AGREGA' AND reemplaza_documento_id IS NULL AND reemplaza_origen IS NULL) OR (declaracion =
   'REEMPLAZA' AND reemplaza_documento_id IS NOT NULL AND reemplaza_origen IS NOT NULL))`.
 - **`UNIQUE INDEX documento_subsanacion_un_reemplazo ON (reemplaza_documento_id) WHERE reemplaza_documento_id
   IS NOT NULL`**: una versión solo se reemplaza una vez (SC-010). Defensa en profundidad de la sección

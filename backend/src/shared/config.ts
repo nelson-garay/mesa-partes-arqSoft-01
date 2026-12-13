@@ -179,6 +179,8 @@ const esquema = z.object({
   }),
   ARCHIVO_EXIGE_RESPUESTA: booleano(false),
   RESPUESTA_AVISO_URL: z.string().optional(),
+  // 004 (FR-038): tope técnico de archivos por subsanación; no es una regla institucional.
+  SUBSANACION_MAX_ARCHIVOS: entero(10, 1, 20),
 });
 
 export interface Config {
@@ -219,8 +221,17 @@ export interface Config {
   recepcion: ConfigRecepcion;
   derivacion: ConfigDerivacion;
   respuestas: ConfigRespuestas;
+  observaciones: ConfigObservaciones;
   consulta: ConfigConsulta;
   archivo: ConfigArchivo;
+}
+
+/** Reglas configurables de las observaciones (004; ADR-029, FR-038). */
+export interface ConfigObservaciones {
+  /** Enlace que lleva el aviso al administrado: el mismo de las respuestas (sin variable nueva). */
+  avisoUrl: string;
+  /** FR-038: máximo de archivos por subsanación; límite técnico configurable. */
+  maxArchivos: number;
 }
 
 /** Reglas configurables de las respuestas del área (research D10). */
@@ -395,6 +406,10 @@ export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
       competencia: 'ATENCION_VIGENTE',
       exigeConformidad: false,
       avisoUrl: v.RESPUESTA_AVISO_URL ?? `https://${v.DOMINIO}/seguimiento`,
+    },
+    observaciones: {
+      avisoUrl: v.RESPUESTA_AVISO_URL ?? `https://${v.DOMINIO}/seguimiento`,
+      maxArchivos: v.SUBSANACION_MAX_ARCHIVOS,
     },
     consulta: {
       codigo: {

@@ -337,3 +337,24 @@ export class AuditoriaNoDisponibleError extends ErrorDelSistema {
     if (opciones?.cause !== undefined) this.cause = opciones.cause;
   }
 }
+
+// --------------------------------------------------------------------------- 004: Observaciones
+
+/** El área no puede observar el expediente (FR-001, FR-003; ADR-027) → 403. */
+export class SinCompetenciaObservacionError extends AccesoDenegadoError {
+  constructor(
+    codigo: 'ROL_SIN_PERMISO' | 'SOLO_CONOCIMIENTO' | 'SIN_ATENCION_VIGENTE',
+    mensaje: string,
+  ) {
+    super(mensaje, codigo);
+  }
+}
+
+/** El expediente ya tiene una observación sin subsanar (FR-005) → 409. */
+export class ObservacionYaVigenteError extends ReglaNegocioError {
+  constructor(
+    mensaje = 'Este expediente ya tiene una observación vigente: espere su subsanación.',
+  ) {
+    super(mensaje, 'OBSERVACION_YA_VIGENTE');
+  }
+}

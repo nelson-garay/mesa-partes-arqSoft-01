@@ -48,7 +48,7 @@ por quién y cuál era la versión previa. El FR-029 de la 003 prohíbe que una 
    expediente coincide con el de la observación. **La observación está vigente si no existe fila en
    `subsanacion` con su `id`**: no hay columna de estado que actualizar.
 3. **`observaciones.documento_subsanacion`**: `id` (es también el nombre del archivo, como en 010),
-   `subsanacion_id`, `expediente_id`, `orden`, `accion` (`AGREGA` o `REEMPLAZA`), `clase` (la del documento
+   `subsanacion_id`, `expediente_id`, `orden`, `declaracion` (`AGREGA` o `REEMPLAZA`; en la API y el dominio, `accion`), `clase` (la del documento
    reemplazado o `DOCUMENTO` si agrega), `reemplaza_documento_id` y `reemplaza_origen` (`RECEPCION` o
    `SUBSANACION`), `nombre_original`, `tipo_mime`, `tamano_bytes`, `sha256`, `ruta`, `incorporado_en`.
    - Un CHECK liga las tres columnas: `AGREGA` ⇒ ambas de reemplazo nulas; `REEMPLAZA` ⇒ ambas informadas.

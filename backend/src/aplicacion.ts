@@ -21,6 +21,7 @@ import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/
 import { crearModuloConsulta } from './modules/consulta/index.js';
 import { crearModuloReportes } from './modules/reportes/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
+import { crearModuloObservaciones } from './modules/observaciones/index.js';
 import { crearModuloRecepcion, INSTITUCION } from './modules/recepcion/index.js';
 import {
   crearDocumentosRespuesta,
@@ -186,6 +187,20 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     subida: recepcion.subidaPersonal,
     reloj,
   });
+  // 004 (contracts/api-publica-modulos.md §1): Observaciones se crea después de Respuestas y antes de
+  // Consulta. Derivación sigue siendo dueña del bloqueo y de la regla de acceso (ADR-015, ADR-027).
+  const observaciones = crearModuloObservaciones({
+    pool,
+    uow,
+    historial,
+    recepcion,
+    notificaciones,
+    compuerta: crearCompuertaExpediente(pool),
+    acceso,
+    politica: config.observaciones,
+    requerirRol,
+    reloj,
+  });
   const consulta = await crearModuloConsulta({
     pool,
     uow,
@@ -234,6 +249,7 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
       app.use('/api/v1', recepcion.rutas);
       app.use('/api/v1', derivacion.rutas);
       app.use('/api/v1', respuestas.rutas);
+      app.use('/api/v1', observaciones.rutas);
       app.use('/api/v1', reportes.rutas);
     },
   });
@@ -247,6 +263,7 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     recepcion,
     derivacion,
     respuestas,
+    observaciones,
     consulta,
     reportes,
   };

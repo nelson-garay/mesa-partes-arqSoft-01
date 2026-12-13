@@ -69,6 +69,12 @@ export const ACCIONES = [
   'SEGUIMIENTO_BLOQUEADO',
   // 007 · Reportes (ADR-022). La entidad es REPORTE y no lleva id: un informe no es un registro.
   'REPORTE_EXPEDIENTES_GENERADO',
+  // 004 · Observación y subsanación (ADR-030). La entidad es el expediente; sin migración.
+  'OBSERVACION_REGISTRADA',
+  'SUBSANACION_RECIBIDA',
+  'DOCUMENTO_SUBSANACION_INCORPORADO',
+  'DOCUMENTO_SUBSANACION_REEMPLAZADO',
+  'DOCUMENTO_SUBSANACION_DESCARGADO',
 ] as const;
 export type AccionEvento = (typeof ACCIONES)[number];
 

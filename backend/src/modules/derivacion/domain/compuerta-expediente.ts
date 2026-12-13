@@ -43,4 +43,10 @@ export interface CompuertaExpediente {
   adquirir(expedienteId: string, areaId: string): Promise<EstadoParaActuar>;
   /** Solo lectura, sin bloqueo y sin unidad de trabajo. */
   consultar(expedienteId: string, areaId: string): Promise<EstadoParaActuar>;
+  /**
+   * 004 (ADR-027, H5): toma el MISMO bloqueo por expediente sin necesitar un área y lee solo si está
+   * archivado. Para quien actúa sin área (la subsanación del administrado). Falla fuera de una
+   * unidad de trabajo. Cambio aditivo: no altera `adquirir` ni `consultar`.
+   */
+  bloquear(expedienteId: string): Promise<{ archivado: boolean }>;
 }

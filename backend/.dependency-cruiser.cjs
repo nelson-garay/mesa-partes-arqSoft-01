@@ -94,6 +94,47 @@ module.exports = {
       from: { path: '^src/modules/derivacion/' },
       to: { path: '^src/modules/(respuestas|consulta)/' },
     },
+    // 004 (contracts/api-publica-modulos.md §6): `observaciones` NO es una hoja (otros módulos leen sus
+    // hechos por puertos que aplicacion.ts inyecta), pero ninguno la importa ni ella importa a un par.
+    {
+      name: 'observaciones-sin-pares',
+      severity: 'error',
+      comment:
+        'observaciones no importa de derivacion, respuestas, consulta ni reportes: usa los puertos inyectados (ADR-015, ADR-027).',
+      from: { path: '^src/modules/observaciones/' },
+      to: { path: '^src/modules/(derivacion|respuestas|consulta|reportes)/' },
+    },
+    {
+      name: 'consulta-sin-observaciones',
+      severity: 'error',
+      comment:
+        'consulta no importa de observaciones: la observación vigente y la subsanación llegan por puertos inyectados (ADR-025, ADR-028).',
+      from: { path: '^src/modules/consulta/' },
+      to: { path: '^src/modules/observaciones/' },
+    },
+    {
+      name: 'derivacion-sin-observaciones',
+      severity: 'error',
+      comment:
+        'derivacion no importa de observaciones: la condición «observado» llega por el puerto CondicionObservado (ADR-028).',
+      from: { path: '^src/modules/derivacion/' },
+      to: { path: '^src/modules/observaciones/' },
+    },
+    {
+      name: 'recepcion-sin-observaciones',
+      severity: 'error',
+      comment:
+        'recepcion no importa de observaciones: la marca de solo lectura y los documentos de subsanación entran por puertos (ADR-026, ADR-028).',
+      from: { path: '^src/modules/recepcion/' },
+      to: { path: '^src/modules/observaciones/' },
+    },
+    {
+      name: 'respuestas-sin-observaciones',
+      severity: 'error',
+      comment: 'respuestas no importa de observaciones.',
+      from: { path: '^src/modules/respuestas/' },
+      to: { path: '^src/modules/observaciones/' },
+    },
     // 007 (contracts/api-publica-modulos.md, ADR-018, FR-022): `reportes` es una hoja. Lee las
     // tablas de otros módulos por SQL propio (excepción declarada a la regla 3 del C4 nivel 3, que
     // esta herramienta NO detecta) pero no importa código de ellos, ni siquiera su index.ts.

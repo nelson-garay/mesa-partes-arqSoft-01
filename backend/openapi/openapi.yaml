@@ -24,6 +24,7 @@ tags:
   - name: Recepción
   - name: Derivación
   - name: Respuestas
+  - name: Observaciones
   - name: Consulta pública
   - name: Archivo
   - name: Reportes
@@ -1662,6 +1663,101 @@ paths:
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/Prohibido' }
 
+  /observaciones/expedientes/{expedienteId}/preparacion:
+    get:
+      tags: [Observaciones]
+      security: [{ cookieSesion: [] }]
+      summary: ¿Puede el usuario observar este expediente? (FR-001, FR-003, FR-004, FR-005)
+      description: |
+        Indica si puede observar y, si no, el motivo. No registra evento: no muestra datos del administrado.
+        El frontend la usa para mostrar o no el botón «Observar».
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Preparación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparacionObservacion' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /observaciones/expedientes/{expedienteId}/observaciones:
+    post:
+      tags: [Observaciones]
+      security: [{ cookieSesion: [] }]
+      summary: Registrar una observación (FR-001 a FR-010, FR-011)
+      description: |
+        Una sola operación (FR-009): la observación, el aviso por correo si el expediente tiene correo y los
+        eventos, o nada. Toma el bloqueo por expediente y decide **después** de tomarlo (ADR-027).
+
+        El aviso **no lleva el motivo ni la clave** (FR-011, FR-036). Sin correo no es un error: `aviso.estado`
+        es `SIN_CORREO`.
+
+        Repetir la misma `Idempotency-Key` devuelve la observación ya registrada, con `200` en lugar de `201`,
+        sin duplicarla ni reenviar el aviso.
+
+        Errores propios:
+        - `403` con `codigo` `ROL_SIN_PERMISO`, `SOLO_CONOCIMIENTO` o `SIN_ATENCION_VIGENTE`.
+        - `409 EXPEDIENTE_ARCHIVADO` (comprobado dentro del bloqueo).
+        - `409 OBSERVACION_YA_VIGENTE`: ya hay una sin subsanar, también ante solicitudes simultáneas.
+        - `400 ENTRADA_INVALIDA`: motivo vacío, solo espacios o de más de 2000 caracteres.
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NuevaObservacion' }
+      responses:
+        '201':
+          description: Observación registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Observacion' }
+        '200':
+          description: 'Repetición con la misma clave, la observación ya registrada'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Observacion' }
+        '400': { $ref: '#/components/responses/EntradaInvalida' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '428': { $ref: '#/components/responses/FaltaIdempotencyKey' }
+    get:
+      tags: [Observaciones]
+      security: [{ cookieSesion: [] }]
+      summary: Observaciones del expediente, con sus subsanaciones (FR-028 a FR-030)
+      description: |
+        Para un área **con derivación vigente** sobre el expediente (regla de acceso de ADR-015): la
+        observación vigente y las subsanadas, con el estado del aviso y, por cada subsanación, sus documentos
+        con su declaración (AGREGA o REEMPLAZA), la versión que reemplazan y su huella. Sin acceso: `403` y
+        `ACCESO_DENEGADO` en el historial, sin revelar contenido.
+
+        Un Operador de Mesa de Partes **no** usa esta ruta: ve solo la condición `observado` en
+        `/recepcion/*` (fase D).
+      parameters:
+        - { $ref: '#/components/parameters/ExpedienteId' }
+      responses:
+        '200':
+          description: Observaciones, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [observaciones]
+                properties:
+                  observaciones:
+                    type: array
+                    items: { $ref: '#/components/schemas/ObservacionDelArea' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
   /publico/seguimiento:
     post:
       tags: [Consulta pública]
@@ -2942,3 +3038,83 @@ components:
               nombre: { type: string }
               tipoMime: { type: string }
               tamanoBytes: { type: integer }
+
+    PreparacionObservacion:
+      type: object
+      required: [puedeObservar]
+      properties:
+        puedeObservar: { type: boolean }
+        motivo:
+          type: [string, 'null']
+          enum: [ROL_SIN_PERMISO, SOLO_CONOCIMIENTO, SIN_ATENCION_VIGENTE, EXPEDIENTE_ARCHIVADO, OBSERVACION_YA_VIGENTE, null]
+
+
+    NuevaObservacion:
+      type: object
+      required: [motivo]
+      properties:
+        motivo:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Se redacta para el administrado (lo ve en su consulta). Sin espacios sobrantes en los extremos.
+
+
+    Observacion:
+      type: object
+      required: [id, expedienteId, numero, motivo, area, registradaEn, aviso]
+      properties:
+        id: { type: string, format: uuid }
+        expedienteId: { type: string, format: uuid }
+        numero: { type: integer, minimum: 1 }
+        motivo: { type: string }
+        area: { type: string, description: Nombre del área que observó }
+        registradaEn: { type: string, format: date-time }
+        aviso: { $ref: '#/components/schemas/EnvioDeAviso' }
+
+
+    DocumentoDeSubsanacion:
+      type: object
+      required: [id, orden, accion, clase, nombre, tipoMime, tamanoBytes, incorporadoEn, huella]
+      properties:
+        id: { type: string, format: uuid }
+        orden: { type: integer }
+        accion: { type: string, enum: [AGREGA, REEMPLAZA] }
+        clase: { type: string, enum: [SOLICITUD, DOCUMENTO, VOUCHER, DIGITALIZADO] }
+        nombre: { type: string }
+        tipoMime: { type: string, enum: [application/pdf, application/zip] }
+        tamanoBytes: { type: integer }
+        incorporadoEn: { type: string, format: date-time }
+        huella: { type: string, description: SHA-256 en hexadecimal }
+        reemplaza:
+          type: [object, 'null']
+          description: La versión que reemplaza (nulo si agrega)
+          properties:
+            documentoId: { type: string, format: uuid }
+            origen: { type: string, enum: [RECEPCION, SUBSANACION] }
+            nombre: { type: string }
+
+
+    SubsanacionDelArea:
+      type: object
+      required: [id, recibidaEn, documentos]
+      properties:
+        id: { type: string, format: uuid }
+        recibidaEn: { type: string, format: date-time }
+        documentos:
+          type: array
+          items: { $ref: '#/components/schemas/DocumentoDeSubsanacion' }
+
+
+    ObservacionDelArea:
+      allOf:
+        - { $ref: '#/components/schemas/Observacion' }
+        - type: object
+          required: [vigente, subsanacion]
+          properties:
+            vigente: { type: boolean }
+            subsanacion:
+              oneOf:
+                - type: 'null'
+                - { $ref: '#/components/schemas/SubsanacionDelArea' }
+
