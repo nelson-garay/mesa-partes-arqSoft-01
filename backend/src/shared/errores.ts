@@ -65,6 +65,20 @@ export class DatosInvalidosError extends ErrorDelSistema {
   }
 }
 
+/**
+ * 007 · Reportes (ADR-021): un rol que no es Operador envió `areaId` → 400 FILTRO_NO_PERMITIDO. Código
+ * propio y no `ENTRADA_INVALIDA`: la forma de la entrada es válida, lo que no se permite es el filtro,
+ * y un intento de manipulación debe verse y poder probarse (FR-011, SC-003).
+ */
+export class FiltroNoPermitidoError extends ErrorDelSistema {
+  readonly codigo = 'FILTRO_NO_PERMITIDO';
+  constructor(
+    mensaje = 'Su rol no puede filtrar el reporte por área: se muestran los expedientes que le corresponden.',
+  ) {
+    super(mensaje);
+  }
+}
+
 /** Motivos de rechazo de una contraseña (FR-033; contracts/openapi.yaml › ProblemaContrasena). */
 export type MotivoRechazoContrasena =
   | 'MUY_CORTA'
@@ -304,5 +318,22 @@ export class ArchivoExigeRespuestaError extends ReglaNegocioError {
 export class CorreccionInvalidaError extends ReglaNegocioError {
   constructor(mensaje = 'Solo puede corregir una respuesta de este mismo expediente.') {
     super(mensaje, 'CORRECCION_INVALIDA');
+  }
+}
+
+// --------------------------------------------------------------------------- 007: Reportes
+
+/**
+ * No se pudo dejar el evento del informe en el historial → 503 (ADR-022, FR-020). El informe no se
+ * genera ni se entrega sin su evento. El mensaje es fijo: la causa (`cause`) queda en el error para el
+ * registro del servidor y nunca llega a la respuesta.
+ */
+export class AuditoriaNoDisponibleError extends ErrorDelSistema {
+  readonly codigo = 'AUDITORIA_NO_DISPONIBLE';
+  constructor(opciones?: { cause?: unknown }) {
+    super(
+      'No se pudo registrar la auditoría del informe, por eso no se generó. Intente nuevamente en unos minutos.',
+    );
+    if (opciones?.cause !== undefined) this.cause = opciones.cause;
   }
 }

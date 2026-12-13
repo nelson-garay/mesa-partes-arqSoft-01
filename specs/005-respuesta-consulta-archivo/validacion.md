@@ -226,9 +226,9 @@ llena la persona responsable con el resultado real.
 | Tarea | Entregable | Estado |
 |-------|------------|--------|
 | T102 | `e2e/flujo-completo-005.spec.ts` (responder → consultar → archivar → consultar) | escrita; **corrida por la persona responsable: 54 de 54** (ver «Resultados manuales de la fase 4») |
-| T103 | `perf/consulta.k6.js` (30 consultas a la vez: 70 % aciertos, 30 % código inexistente) | escrita, sin correr (T103 sigue `[ ]`) |
-| T104 | `perf/respuestas.k6.js` (10 operadores, 15 usuarios de área y 5 de Dirección) | escrita, sin correr (T104 sigue `[ ]`) |
-| T105 | `perf/precargar-respuestas.sql` (respuestas y archivados sobre los expedientes de la precarga de 003) | escrita, sin correr (T105 sigue `[ ]`). `sembrar-usuarios-perf.ts` no se modificó (ver «Desviación de T105») |
+| T103 | `perf/consulta.k6.js` (30 consultas a la vez: 70 % aciertos, 30 % código inexistente) | escrita y **ejecutada en T106** (T103 `[X]`) |
+| T104 | `perf/respuestas.k6.js` (10 operadores, 15 usuarios de área y 5 de Dirección) | escrita y **ejecutada en T106** (T104 `[X]`) |
+| T105 | `perf/precargar-respuestas.sql` (respuestas y archivados sobre los expedientes de la precarga de 003) | escrita y **ejecutada** (T105 `[X]`): «400 respuestas y 200 archivados». `sembrar-usuarios-perf.ts` no se modificó (ver «Desviación de T105») |
 | T112, T113, T116 | `docs/03-diseño-de-software/diseño-interno-de-modulos.md` (sección 7), `docs/04-modelo-c4/Nivel4-DiagramadeCodigo.md` (sección 3.1) y `docs/02-arquitectura-software/componentes-arquitectonicos.md` | **cerradas**, con lo implementado (ver «Documentación») |
 | T114 | `README.md`, sección «Respuesta, consulta de seguimiento y archivo» | cerrada |
 
@@ -281,7 +281,7 @@ Medido por la persona responsable, 30 usuarios concurrentes durante 5 minutos po
 - Observación sin causa atribuida: `min=0s` en la operación «archivados» de `respuestas.k6.js`.
 - Los dos escenarios se corrieron por separado; SC-011 habla de 30 usuarios del personal y 30 consultas a la vez,
   y esa mezcla simultánea no se midió.
-- La precarga de volumen (T105) se informa aparte: **no se registra aquí** qué volumen tenía la base.
+- La precarga de volumen (T105) dio «400 respuestas y 200 archivados». **El equipo (procesador y RAM) sigue sin registrarse.**
 
 ### SC-001: cronometraje de 10 respuestas (T107)
 
@@ -334,7 +334,7 @@ derivación recibida, escribe el texto, adjunta un PDF y confirma; se mide desde
 - **Historia 2, conformidad del voucher (fase 5, migración 013): no implementada.** Es la fase recortable de
   `plan.md`. El requisito sigue pendiente (Principio III); `RESPUESTA_EXIGE_CONFORMIDAD` solo admite `false`.
 - **T117, diagramas SVG: no regenerados** (opcional).
-- Sin ejecutar en esta fase y a cargo de la persona responsable: T101, T105 (corrida), T107 a
+- Sin ejecutar en esta fase y a cargo de la persona responsable: T101, T107 a
   T109 y la corrida final de T115.
 
 ### Desviación de T105
@@ -343,7 +343,7 @@ derivación recibida, escribe el texto, adjunta un PDF y confirma; se mide desde
 las áreas que ya siembra (30 operadores, 15 usuarios de área y 5 de Dirección con el área de atención) bastan para
 los dos k6 de la 005, que crean sus expedientes por la API en `setup()`. Lo que faltaba era volumen de respuestas
 y de archivados, y se resolvió con SQL, como en la 003 (`perf/precargar-derivacion.sql`): `perf/precargar-respuestas.sql`.
-Esa precarga está escrita y **sin ejecutar**; su primera corrida es parte de T106 y puede pedir ajustes.
+Esa precarga se ejecutó con el resultado «400 respuestas y 200 archivados».
 
 ### `perf/.env.k6` y la ruta de bloqueo por origen
 
@@ -353,3 +353,14 @@ la ruta de bloqueo por origen (429)**: con ese tope no se alcanza. Tampoco mide 
 códigos inexistentes distintos. Esas rutas las cubren las pruebas de integración y de seguridad (SC-005 y SC-006),
 no el rendimiento.
 
+
+### Corrección de FR-013 (2026-12-12)
+
+FR-013 de `spec.md` decía «En trámite = con derivación vigente»; se corrige a «tiene alguna derivación, vigente o cerrada» para que coincida con el código probado (`estado-publico.ts`, `derivaciones.length > 0`). `research.md` (D6) y `data-model.md` ya decían lo correcto; `plan.md` y `contracts/` no repiten la frase.
+
+### Cierre de T103, T104 y T105 (2026-12-13)
+
+Los dos scripts k6 (`perf/consulta.k6.js` y `perf/respuestas.k6.js`) **se ejecutaron en T106** (ver «Resultado de T106») y la precarga de
+respuestas dio **«400 respuestas y 200 archivados»**; con esa evidencia T103, T104 y T105 quedan `[X]`. T105 se cumplió con
+`perf/precargar-respuestas.sql` y no con `sembrar-usuarios-perf.ts` (ver «Desviación de T105»). **El equipo (procesador y RAM) sigue sin
+registrarse.**

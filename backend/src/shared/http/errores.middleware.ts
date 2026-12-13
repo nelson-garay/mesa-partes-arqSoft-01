@@ -7,6 +7,7 @@ import type { Logger } from 'pino';
 import {
   AccesoDenegadoError,
   ArchivoRechazadoError,
+  AuditoriaNoDisponibleError,
   CargaMuyGrandeError,
   ConflictoVersionError,
   CodigoVerificacionError,
@@ -17,6 +18,7 @@ import {
   DocumentoAlteradoError,
   ErrorDelSistema,
   FaltaIdempotencyKeyError,
+  FiltroNoPermitidoError,
   FaltaIfMatchError,
   NoAutenticadoError,
   NoEncontradoError,
@@ -36,6 +38,7 @@ const TITULOS: Record<number, string> = {
   428: 'Falta la versión del registro',
   429: 'Demasiadas peticiones',
   500: 'Error interno',
+  503: 'Servicio no disponible',
 };
 
 export function responderProblema(
@@ -60,6 +63,7 @@ export function responderProblema(
 
 function estadoHttp(error: ErrorDelSistema): number {
   if (error instanceof DatosInvalidosError) return 400;
+  if (error instanceof FiltroNoPermitidoError) return 400;
   if (error instanceof NoAutenticadoError) return 401;
   if (error instanceof AccesoDenegadoError) return 403;
   if (error instanceof NoEncontradoError) return 404;
@@ -74,6 +78,7 @@ function estadoHttp(error: ErrorDelSistema): number {
   if (error instanceof CargaMuyGrandeError) return 413;
   if (error instanceof DocumentoAlteradoError) return 500;
   if (error instanceof FaltaIfMatchError) return 428;
+  if (error instanceof AuditoriaNoDisponibleError) return 503;
   return 500;
 }
 

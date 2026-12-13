@@ -94,5 +94,18 @@
 | HU18 Gestionar usuarios, roles y áreas | RF28, RF29, RF30 |
 | HU19 Mantener catálogo de trámites | RF31 |
 | HU20 Consultar auditoría | RF32, RF33 |
-| HU21 Generar reportes | RF34, RF35 |
+| HU21 Generar reportes | RF34, RF35 (implementados por la funcionalidad 007, `specs/007-reportes-minimos/`) |
 | HU22 Archivar expediente atendido | RF25 |
+
+## Trazabilidad de EP07 – Reportes con la funcionalidad 007
+
+| Requisito o historia | Funcionalidad | Dónde se implementa |
+|---|---|---|
+| RF34 · reportes por día, mes y año (HU21) | 007 `reportes-minimos` | `GET /api/v1/reportes/expedientes` con periodo día, mes o año (hora de Lima); módulo `src/modules/reportes/` |
+| RF35 · reportes por estado (HU21) | 007 `reportes-minimos` | Mismo endpoint: cuatro estados (Recibido, En trámite, Respondido, Archivado) y «Pendientes» (Recibido más En trámite) |
+| HU21 · informe | 007 `reportes-minimos` | Informe PDF del Operador, `GET /api/v1/reportes/expedientes/informe`, con evento de auditoría previo |
+
+**[PENDIENTE] con el docente** (se mantienen las decisiones aprobadas hasta que responda):
+
+1. **Qué significa «atendidos» (RF35).** El requisito lista «recibidos, pendientes, atendidos, entre otros», pero el sistema calcula cuatro estados del expediente. Hoy el reporte no tiene una categoría «atendidos»; «Respondido» y «Archivado» son estados separados y «Pendientes» agrupa Recibido y En trámite.
+2. **Permisos del Administrador frente a la HU21.** La HU21 dice «Dirección u operador de Mesa de Partes». Hoy el Administrador del sistema **puede consultar** el reporte de todo el sistema (decisión de ADR-021) pero **no** descargar el informe PDF (solo el Operador; otro rol recibe 403). Si el docente decide otra cosa, solo cambia la función `alcanceDe` y su prueba.

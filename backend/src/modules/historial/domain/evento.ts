@@ -67,6 +67,8 @@ export const ACCIONES = [
   'DOCUMENTO_RESPUESTA_DESCARGADO',
   'SEGUIMIENTO_DENEGADO',
   'SEGUIMIENTO_BLOQUEADO',
+  // 007 · Reportes (ADR-022). La entidad es REPORTE y no lleva id: un informe no es un registro.
+  'REPORTE_EXPEDIENTES_GENERADO',
 ] as const;
 export type AccionEvento = (typeof ACCIONES)[number];
 
@@ -80,6 +82,7 @@ export const TIPOS_ENTIDAD = [
   'EXPEDIENTE',
   'NOTIFICACION',
   'VERIFICACION_CORREO',
+  'REPORTE',
 ] as const;
 export type TipoEntidad = (typeof TIPOS_ENTIDAD)[number];
 

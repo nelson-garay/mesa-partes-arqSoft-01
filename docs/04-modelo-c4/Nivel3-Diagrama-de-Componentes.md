@@ -1,7 +1,7 @@
 # Nivel 3 · Diagrama de componentes
 
 > **Proyecto:** Sistema de Gestión Documentaria – Mesa de Partes · **Contenedor detallado:** API Backend  
-> **Modelo:** C4 · Nivel 3 de 4 · **Versión:** 1.0
+> **Modelo:** C4 · Nivel 3 de 4 · **Versión:** 1.1 (añade la funcionalidad 007: Reportes y la excepción a la regla 3)
 
 ---
 
@@ -41,7 +41,7 @@ Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: l
 | **Notificaciones** | Comunicación con el administrado | Enviar el cargo, las observaciones y las respuestas por correo mediante la cola | `src/modules/notificaciones/` |
 | **Historial** | Trazabilidad | Registrar de forma inmutable todas las actuaciones | `src/modules/historial/` |
 | **Administración** | Configuración del sistema | Usuarios, roles, áreas y tipos de trámite | `src/modules/administracion/` |
-| **Reportes** | Información de gestión | Reportes por día, mes, año y estado | `src/modules/reportes/` |
+| **Reportes** | Información de gestión (007) | Conteo de expedientes por periodo (día, mes o año, hora de Lima) y por estado actual (Recibido, En trámite, Respondido, Archivado), con alcance decidido por el servidor según el rol (`GET /reportes/expedientes`); informe PDF solo del Operador (`GET /reportes/expedientes/informe`, ADR-022). **Hoja y solo lectura**: ningún módulo lo importa y él no importa de ningún módulo; no tiene tablas ni migraciones. **Lee por SQL propio cuatro tablas de otros módulos: excepción declarada a la regla 3** (sección 7; ADR-018). Decisiones: ADR-018 a ADR-022 | `src/modules/reportes/` |
 
 ---
 
@@ -72,7 +72,8 @@ Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: l
 | Consulta | Administración | Consulta el nombre de las áreas, también desactivadas | Llamada en memoria (API pública del módulo) |
 | Recepción | Respuestas | Pide la ruta y la huella de los documentos de respuesta para la verificación periódica (FR-027 de 005) | Puerto `DocumentosExternos` de Recepción (lista de fuentes), inyectado en `aplicacion.ts`; sin `import` |
 | Derivación | Recepción | Fija una vez la marca de expediente archivado al archivar (005) | Llamada en memoria, en la misma transacción (ADR-011) |
-| Reportes | Historial | Consulta las actuaciones | Llamada en memoria |
+| Reportes | Historial | Anexa el evento `REPORTE_EXPEDIENTES_GENERADO` antes de entregar el informe PDF; si no se registra, no hay PDF (ADR-022) | Puerto `RegistroHistorial` de Reportes, inyectado en `aplicacion.ts`; sin `import` (ADR-015, FR-022) |
+| Reportes | Administración | Pide el nombre de un área, también desactivada, para rotular el reporte | Puerto `NombresDeAreas` de Reportes, inyectado en `aplicacion.ts`; sin `import` (ADR-015, FR-022) |
 | Todos los módulos | Historial | Registran cada actuación | Llamada en memoria |
 
 ---
@@ -81,7 +82,8 @@ Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: l
 
 | Componente | Destino | Descripción | Protocolo | Patrón aplicado |
 |---|---|---|---|---|
-| Todos los módulos | Base de datos (PostgreSQL) | Cada módulo lee y escribe **solo sus propias tablas** | SQL | Repository |
+| Todos los módulos | Base de datos (PostgreSQL) | Cada módulo lee y escribe **solo sus propias tablas**, con la única excepción de Reportes (fila siguiente) | SQL | Repository |
+| Reportes | Base de datos (PostgreSQL) | **Solo lectura** (`BEGIN READ ONLY`, rol de la aplicación, sin GRANT nuevo: ADR-019) de `recepcion.expediente`, `derivacion.derivacion`, `derivacion.archivo_expediente` y `respuestas.respuesta`; una sola sentencia que devuelve conteos por combinación de hechos, nunca datos de un expediente | SQL | Repository (excepción a la regla 3) |
 | Módulos con documentos | Almacenamiento de archivos | Guardan y leen documentos con su hash | E/S | Repository |
 | Administración | Caché (Redis) | Guarda y lee los catálogos en memoria | TCP | Decorator |
 | Firma | Firma Perú | Envía los parámetros y recibe el documento firmado | HTTPS | Adapter |
@@ -95,7 +97,42 @@ Abrir el contenedor **API Backend** del nivel 2 y mostrar sus **componentes**: l
 |---|---|---|
 | 1 | Todos los componentes se despliegan juntos en el contenedor API Backend | Es un monolito: un solo proceso y un solo despliegue |
 | 2 | Un módulo usa a otro solo a través de su API pública (`index.ts`) | Evita que un cambio interno en un módulo rompa a los demás |
-| 3 | Un módulo no lee ni escribe las tablas de otro módulo | Mantiene la independencia de los datos de cada módulo |
+| 3 | Un módulo no lee ni escribe las tablas de otro módulo. **Única excepción: Reportes lee, solo con SELECT, cuatro tablas de otros módulos** (sección 7) | Mantiene la independencia de los datos de cada módulo |
 | 4 | Cada sistema externo se integra en un único módulo | La integración queda en un solo lugar y es fácil de reemplazar |
 | 5 | Cada módulo se organiza por dentro con Clean Architecture | Las reglas del proceso no dependen de la tecnología (ver nivel 4) |
-| 6 | dependency-cruiser verifica las reglas 2 y 5 en la CI | Las reglas se cumplen de forma automática, no solo por acuerdo |
+| 6 | dependency-cruiser verifica las reglas 2 y 5 en la CI (y que Reportes no importe de otros módulos). **No verifica la regla 3**: analiza imports, no el texto del SQL | Las reglas se cumplen de forma automática, no solo por acuerdo; lo que la herramienta no ve se cubre con pruebas (sección 7) |
+
+---
+
+## 7. Excepción a la regla 3: Reportes lee tablas de otros módulos (ADR-018)
+
+**Qué se excepciona.** La regla 3 dice que ningún módulo lee las tablas de otro (ADR-015 la usó para descartar que Recepción leyera tablas de Derivación). Reportes la incumple **a propósito y en un solo lugar**: `src/modules/reportes/infrastructure/postgres-lectura-de-conteos.ts`. Es el único archivo del módulo con SQL; ni el dominio ni la aplicación conocen una tabla.
+
+**Qué lee.** Solo `SELECT`, en una transacción `READ ONLY` y con el rol de la aplicación (ADR-019: sin rol nuevo ni GRANT nuevo). Ocho columnas de cuatro tablas, para saber en qué estado está cada expediente de un periodo sin traerlo:
+
+| Tabla (módulo dueño) | Para qué |
+|---|---|
+| `recepcion.expediente` (Recepción) | Qué expedientes entran al periodo (`recibido_en`, rango de Lima) |
+| `derivacion.derivacion` (Derivación) | Hecho «tiene alguna derivación»; con el alcance por área, qué expedientes pasaron por ella (`area_destino_id`, `area_origen_id`, `archivada_en`) |
+| `derivacion.archivo_expediente` (Derivación) | Hecho «archivado» |
+| `respuestas.respuesta` (Respuestas) | Hecho «tiene respuesta» |
+
+La sentencia devuelve **cuántos expedientes hay por combinación de hechos** (como máximo 8 filas), no estados ni datos de un expediente. La precedencia Archivado > Respondido > En trámite > Recibido está en `reportes/domain/estado-reporte.ts`; es la segunda copia, deliberada, de `calcularEstado` de Consulta.
+
+**Por qué se acepta.** Un conteo sobre hasta 180 000 expedientes no puede armarse expediente por expediente ni con tres puertos de otros módulos (ADR-018, alternativas A a G); lo que sale son conteos y el lector solo hace SELECT. La alternativa de una vista SQL o de mover `calcularEstado` a `shared/` se reserva para si el reporte crece.
+
+**Riesgo declarado.** dependency-cruiser **no detecta** este acoplamiento. Nada automático del repositorio avisa si (a) Reportes empieza a leer otra tabla o columna, (b) otro módulo renombra o quita una columna que Reportes lee, o (c) cambia el significado de un hecho (por ejemplo, si «tener derivación» deja de bastar para En trámite en la consulta pública). El síntoma sería un reporte roto o, peor, un conteo distinto del que ve el ciudadano.
+
+**Las 5 mitigaciones de ADR-018** (pruebas en `backend/tests/`):
+
+| # | Mitigación | Prueba |
+|---|---|---|
+| 1 | Matriz unitaria de las 8 combinaciones de hechos contra `calcularEstado` de Consulta | `unit/reportes/estado-reporte.test.ts` |
+| 2 | Prueba de integración: el estado de `POST /publico/seguimiento` coincide con el que cuenta `GET /reportes/expedientes`, con expedientes reales en los cuatro estados | `integration/reportes/equivalencia-con-seguimiento.test.ts` |
+| 3 | Prueba de esquema: la consulta se ejecuta contra la base migrada y falla si desaparece una columna leída | `integration/reportes/lectura-de-conteos.test.ts` |
+| 4 | Prueba de lista cerrada: el SQL solo nombra las cuatro tablas permitidas y no contiene `INSERT`, `UPDATE`, `DELETE` ni `TRUNCATE` (comprobación de texto: reduce el riesgo, no lo elimina) | `unit/reportes/sql-tablas-permitidas.test.ts` |
+| 5 | Quien cambie los hechos de estado (por ejemplo, la 004 con «Observado») debe actualizar la lectura, la precedencia y las matrices en la misma entrega | Lista de verificación de esa spec |
+
+Las pruebas 2 y 3 son de integración (necesitan Docker). Estado de su ejecución: `specs/007-reportes-minimos/validacion.md`.
+
+**Decisiones relacionadas** (`docs/01-analisis-de-sistema/07-decisiones-arquitectonicas.md`): ADR-018 (esta excepción), ADR-019 (rol y transacción de solo lectura), ADR-020 (conteos por rango sobre `recibido_en`; medido sin índice), ADR-021 (alcance por rol decidido por el servidor) y ADR-022 (informe PDF con auditoría previa).

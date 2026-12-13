@@ -150,3 +150,23 @@ No hay clases de conformidad del voucher: esa fase (migración 013) no está imp
 | Derivación usa a Recepción, Administración e Historial solo mediante su `index.ts` | Regla del **monolito modular**: comunicación por la API pública del módulo (patrón **Facade**) |
 
 > Detalle completo en `03-diseño-de-software/diseño-interno-de-modulos.md`, `patrones-de-diseño.md` y `principios-de-diseño.md`.
+
+---
+
+## 3.2 Clases de la funcionalidad 007 (módulo `reportes`)
+
+Se describen en tablas; no hay diagrama SVG de estas clases. El detalle por capa y los flujos están en `03-diseño-de-software/diseño-interno-de-modulos.md`, sección 8. `reportes` es una hoja: no importa de ningún otro módulo.
+
+| Clase | Módulo · capa | Tipo | Responsabilidad |
+|---|---|---|---|
+| `Periodo` | `reportes` · Dominio | Objeto de valor | Día, mes o año con su valor validado (año de 2000 a 2100) y el rango de instantes de la hora de Lima que cubre |
+| `Alcance` · `alcanceDe` | `reportes` · Dominio | Tipo y función pura | Qué expedientes cuenta el reporte (todo el sistema o un área); `alcanceDe` lo decide con el rol y el área de la sesión (ADR-021) |
+| `Reporte` | `reportes` · Dominio | Objeto de valor | Total, conteo por estado, pendientes, periodo, alcance, fecha de generación y aviso de estado actual |
+| `estadoDesdeHechos` · `ConteoPorHechos` | `reportes` · Dominio | Función y tipo | Convierte las combinaciones de hechos (archivado, con respuesta, con derivación) en el estado del reporte; segunda copia deliberada de `calcularEstado` de Consulta (ADR-018) |
+| `LecturaDeConteos` | `reportes` · Dominio | Interfaz (puerto) | Cuántos expedientes hay por combinación de hechos para un periodo y un alcance |
+| `NombresDeAreas` · `RegistroHistorial` · `GeneradorInformeReporte` | `reportes` · Dominio | Interfaces (puertos) | Nombre de un área, anexar el evento del informe y producir el PDF; los dos primeros los implementa `aplicacion.ts` |
+| `ConsultarReporteUseCase` | `reportes` · Aplicación | Caso de uso | Arma el `Reporte` a partir de los conteos |
+| `GenerarInformeUseCase` | `reportes` · Aplicación | Caso de uso | Conteos, evento de auditoría y PDF, en ese orden; sin evento no hay PDF (ADR-022) |
+| `PostgresLecturaDeConteos` | `reportes` · Infraestructura | Repositorio | Implementa `LecturaDeConteos` con un `SELECT` de solo lectura (excepción a la regla 3, ADR-018) |
+| `InformePdf` | `reportes` · Infraestructura | Adaptador | Implementa `GeneradorInformeReporte` con `@cantoo/pdf-lib` |
+| `ReportesController` · `InformeController` | `reportes` · Presentación | Controladores | `GET /api/v1/reportes/expedientes` y `GET /api/v1/reportes/expedientes/informe` |

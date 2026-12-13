@@ -4,7 +4,7 @@ info:
   version: 1.2.0
   description: |
     Contrato de las funcionalidades 001-base-administracion, 002-recepcion-expedientes y
-    003-derivacion-expedientes (ADR-009).
+    003-derivacion-expedientes (ADR-009); `/reportes/expedientes` es de 007-reportes-minimos.
     Las rutas `/publico/*` (002) no requieren sesión e ignoran la cookie del personal.
     Todas las rutas internas requieren la cookie de sesión `__Host-sesion`, salvo `POST /sesion`.
     Toda petición que modifica datos debe enviar `X-Requested-With: mesa-partes` (protección CSRF).
@@ -26,6 +26,7 @@ tags:
   - name: Respuestas
   - name: Consulta pública
   - name: Archivo
+  - name: Reportes
 
 paths:
   /sesion:
@@ -1738,6 +1739,140 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
 
+  /reportes/expedientes:
+    get:
+      tags: [Reportes]
+      security: [{ cookieSesion: [] }]
+      summary: Conteo de expedientes por periodo de ingreso y por estado actual (RF34, RF35, HU21)
+      description: |
+        Roles: Operador de Mesa de Partes, Usuario de área, Dirección General y Administrador del sistema.
+
+        | Rol | Alcance | `areaId` |
+        |---|---|---|
+        | Operador | Todo el sistema; con `areaId`, los expedientes de esa área | Opcional |
+        | Usuario de área, Dirección General | Los expedientes donde **su** área (la de la sesión) fue origen o destino de alguna derivación, archivada o no | Prohibido (400) |
+        | Administrador | Todo el sistema, solo conteos | Prohibido (400) |
+
+        «Expedientes de un área» = el área fue origen o destino de **alguna** derivación, en cualquier
+        estado. Un expediente sin ninguna derivación (Recibido) no es de ningún área: solo lo cuentan el
+        Operador y el Administrador.
+
+        El periodo se ubica por la **fecha de ingreso** (`recibido_en`) en **hora de Lima**: un ingreso a
+        las 23:30 de Lima cuenta en ese día. No se usa la fecha de presentación.
+
+        La respuesta **siempre** trae el total, los cuatro estados y «pendientes», con ceros si no hay
+        datos (nunca un error). El filtro `estado` es de presentación: se repite en `filtros.estado` para
+        que la pantalla destaque ese estado; los cuatro estados y el total se muestran siempre.
+      parameters:
+        - $ref: '#/components/parameters/Periodo'
+        - $ref: '#/components/parameters/Valor'
+        - $ref: '#/components/parameters/Estado'
+        - $ref: '#/components/parameters/AreaId'
+      responses:
+        '200':
+          description: El reporte (con ceros si el periodo no tiene expedientes)
+          headers:
+            Cache-Control:
+              description: Siempre `no-store`
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reporte' }
+              examples:
+                global:
+                  summary: Operador, un mes
+                  value:
+                    periodo: { tipo: MES, valor: '2026-12', desde: '2026-12-01', hasta: '2027-01-01' }
+                    alcance: { tipo: GLOBAL }
+                    filtros: { estado: null, areaId: null }
+                    total: 10
+                    porEstado: { RECIBIDO: 2, EN_TRAMITE: 3, RESPONDIDO: 3, ARCHIVADO: 2 }
+                    pendientes: 5
+                    generadoEn: '2026-12-12T10:15:00-05:00'
+                    avisoEstadoActual: 'Los estados son los actuales de cada expediente, no los que tenía en su fecha de ingreso.'
+                vacio:
+                  summary: Periodo sin expedientes
+                  value:
+                    periodo: { tipo: DIA, valor: '2026-12-25', desde: '2026-12-25', hasta: '2026-12-26' }
+                    alcance: { tipo: AREA, areaId: '0190a5d2-3c4e-7a10-9b2f-6d7e8f901234', areaNombre: 'Oficina de Trámite Documentario' }
+                    filtros: { estado: null, areaId: null }
+                    total: 0
+                    porEstado: { RECIBIDO: 0, EN_TRAMITE: 0, RESPONDIDO: 0, ARCHIVADO: 0 }
+                    pendientes: 0
+                    generadoEn: '2026-12-12T10:15:00-05:00'
+                    avisoEstadoActual: 'Los estados son los actuales de cada expediente, no los que tenía en su fecha de ingreso.'
+        '400':
+          description: |
+            Filtro inválido. `codigo` = `ENTRADA_INVALIDA` (formato, fecha inexistente, año fuera de
+            2000 a 2100, estado desconocido, `areaId` que no es un uuid) o `FILTRO_NO_PERMITIDO`
+            (`areaId` enviado por un rol que no es Operador).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404':
+          description: El `areaId` del Operador no existe (`codigo` = `AREA_NO_ENCONTRADA`). Un área desactivada **sí** se acepta y devuelve sus conteos o ceros
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
+  /reportes/expedientes/informe:
+    get:
+      tags: [Reportes]
+      security: [{ cookieSesion: [] }]
+      summary: Informe PDF del reporte (solo Operador de Mesa de Partes) — prioridad 2
+      description: |
+        Mismos parámetros y mismo contenido que la pantalla, en PDF. **Solo el Operador de Mesa de
+        Partes**; cualquier otro rol recibe 403 y no se genera nada.
+
+        Orden (FR-020, patrón de `CARGO_REIMPRESO`): (1) se calculan los conteos, (2) se registra
+        `REPORTE_EXPEDIENTES_GENERADO` en el historial, (3) se genera el PDF. Si el paso 2 falla, **no se
+        entrega el PDF** y la respuesta es 503 `AUDITORIA_NO_DISPONIBLE`.
+
+        El PDF dice quién lo generó, cuándo (hora de Lima) y con qué filtros; trae el aviso de que los
+        estados son los actuales y la leyenda **«Este informe no es un documento firmado digitalmente.»**
+        No contiene nombres del administrado ni datos personales.
+
+        Esta ruta es la **prioridad 2** y se puede recortar sin afectar a `GET /reportes/expedientes`
+        (FR-021).
+      parameters:
+        - $ref: '#/components/parameters/Periodo'
+        - $ref: '#/components/parameters/Valor'
+        - $ref: '#/components/parameters/Estado'
+        - $ref: '#/components/parameters/AreaId'
+      responses:
+        '200':
+          description: El PDF
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+            Content-Disposition:
+              description: '`attachment; filename="reporte-expedientes.pdf"`'
+              schema: { type: string }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400':
+          description: Igual que en `GET /reportes/expedientes`
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404':
+          description: El `areaId` no existe (`codigo` = `AREA_NO_ENCONTRADA`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '503':
+          description: |
+            No se pudo registrar el evento de auditoría; **no se entregó el PDF**
+            (`codigo` = `AUDITORIA_NO_DISPONIBLE`). El usuario puede reintentar. [PROPUESTA E]
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+
 components:
   securitySchemes:
     cookieSesion:
@@ -1801,6 +1936,37 @@ components:
       in: query
       description: Como máximo 50, el lote de nombres que acepta Recepción (research D7)
       schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+    # --- 007 ---
+    Periodo:
+      name: periodo
+      in: query
+      required: true
+      description: Granularidad del periodo
+      schema: { $ref: '#/components/schemas/TipoPeriodo' }
+    Valor:
+      name: valor
+      in: query
+      required: true
+      description: |
+        Según `periodo`: `DIA` = `AAAA-MM-DD`; `MES` = `AAAA-MM`; `ANIO` = `AAAA`. Debe ser una fecha
+        real; el año va de 2000 a 2100 [PROPUESTA G]. Un periodo futuro dentro del rango devuelve ceros.
+      schema:
+        type: string
+        pattern: '^(\d{4}|\d{4}-(0[1-9]|1[0-2])|\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]))$'
+        examples: ['2026-12-31', '2026-12', '2026']
+    Estado:
+      name: estado
+      in: query
+      required: false
+      description: Estado que la pantalla y el PDF destacan (presentación; la respuesta trae siempre los cuatro estados y el total)
+      schema: { $ref: '#/components/schemas/EstadoPublico' }
+    AreaId:
+      name: areaId
+      in: query
+      required: false
+      description: |
+        **Solo el Operador de Mesa de Partes.** Los demás roles reciben 400 `FILTRO_NO_PERMITIDO`.
+      schema: { type: string, format: uuid }
   responses:
     EntradaInvalida:
       description: La entrada no cumple el esquema
@@ -2034,6 +2200,87 @@ components:
           type: array
           description: Tipos de hallazgo; con ERROR, el motivo (por ejemplo SIN_ANCLA)
           items: { type: string, enum: [HUELLA_INVALIDA, SECUENCIA_FALTANTE, NO_COINCIDE_CON_ANCLA, SIN_ANCLA] }
+
+    # --- 007 ---
+    TipoPeriodo:
+      type: string
+      enum: [DIA, MES, ANIO]
+
+    EstadoPublico:
+      type: string
+      description: Los cuatro estados que ve el administrado. No hay estado «Atendido» ni «Observado» (FR-006)
+      enum: [RECIBIDO, EN_TRAMITE, RESPONDIDO, ARCHIVADO]
+
+    Reporte:
+      type: object
+      additionalProperties: false
+      required: [periodo, alcance, filtros, total, porEstado, pendientes, generadoEn, avisoEstadoActual]
+      properties:
+        periodo: { $ref: '#/components/schemas/PeriodoEfectivo' }
+        alcance: { $ref: '#/components/schemas/Alcance' }
+        filtros: { $ref: '#/components/schemas/FiltrosAplicados' }
+        total:
+          type: integer
+          minimum: 0
+          description: Expedientes cuya fecha de ingreso cae en el periodo y que están en el alcance. Igual a la suma de `porEstado`
+        porEstado: { $ref: '#/components/schemas/ConteoPorEstado' }
+        pendientes:
+          type: integer
+          minimum: 0
+          description: 'Agrupación RECIBIDO + EN_TRAMITE. No es un estado'
+        generadoEn:
+          type: string
+          format: date-time
+          description: Hora del servidor, con el desfase de Lima (-05:00)
+        avisoEstadoActual:
+          type: string
+          description: El estado es el actual y no el de la fecha de ingreso (FR-007)
+
+    PeriodoEfectivo:
+      type: object
+      additionalProperties: false
+      required: [tipo, valor, desde, hasta]
+      properties:
+        tipo: { $ref: '#/components/schemas/TipoPeriodo' }
+        valor: { type: string }
+        desde: { type: string, format: date, description: Primer día del periodo, hora de Lima }
+        hasta: { type: string, format: date, description: 'Primer día del periodo siguiente (excluido)' }
+
+    Alcance:
+      type: object
+      additionalProperties: false
+      required: [tipo]
+      properties:
+        tipo:
+          type: string
+          enum: [GLOBAL, AREA]
+        areaId: { type: string, format: uuid, description: 'Solo si `tipo` = AREA' }
+        areaNombre: { type: string, description: 'Solo si `tipo` = AREA' }
+
+    FiltrosAplicados:
+      type: object
+      additionalProperties: false
+      required: [estado, areaId]
+      properties:
+        estado:
+          oneOf:
+            - { $ref: '#/components/schemas/EstadoPublico' }
+            - { type: 'null' }
+        areaId:
+          oneOf:
+            - { type: string, format: uuid }
+            - { type: 'null' }
+          description: El filtro que envió el Operador; nulo para los demás roles (su área va en `alcance`)
+
+    ConteoPorEstado:
+      type: object
+      additionalProperties: false
+      required: [RECIBIDO, EN_TRAMITE, RESPONDIDO, ARCHIVADO]
+      properties:
+        RECIBIDO: { type: integer, minimum: 0 }
+        EN_TRAMITE: { type: integer, minimum: 0 }
+        RESPONDIDO: { type: integer, minimum: 0 }
+        ARCHIVADO: { type: integer, minimum: 0 }
 
     Problema:
       type: object
