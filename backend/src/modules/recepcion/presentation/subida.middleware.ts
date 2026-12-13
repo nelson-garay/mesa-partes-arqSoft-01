@@ -10,6 +10,7 @@ import { unlink } from 'node:fs/promises';
 import { pipeline } from 'node:stream';
 import type { Request, RequestHandler, Response } from 'express';
 import multer, { MulterError, type StorageEngine } from 'multer';
+import type { Logger } from 'pino';
 import { CargaMuyGrandeError, DatosInvalidosError } from '../../../shared/errores.js';
 import { uuidv7 } from '../../../shared/uuid.js';
 import type { AlmacenDocumentos } from '../domain/almacen-documentos.port.js';
@@ -26,11 +27,28 @@ export interface ArchivoSubido {
   sha256: string;
 }
 
+/** Opciones comunes de los almacenamientos de subida. */
+interface OpcionesAlmacenamiento {
+  /** Aviso cuando falla el borrado de un archivo parcial. Sin él, el fallo no se registra. */
+  logger?: Pick<Logger, 'warn'>;
+  /** Borrado de un archivo parcial (por defecto `unlink`); permite probar un borrado lento o fallido. */
+  borrarParcial?: (ruta: string) => Promise<void>;
+}
+
 class AlmacenamientoConHuella implements StorageEngine {
-  constructor(private readonly almacen: Pick<AlmacenDocumentos, 'rutaTemporal'>) {}
+  /**
+   * Por petición, una promesa por archivo que termina cuando su escritura terminó y, si falló, cuando
+   * su archivo parcial ya se borró. Nunca rechaza.
+   */
+  private readonly cierres = new WeakMap<Request, Array<Promise<void>>>();
+
+  constructor(
+    private readonly almacen: Pick<AlmacenDocumentos, 'rutaTemporal'>,
+    private readonly opciones: OpcionesAlmacenamiento = {},
+  ) {}
 
   _handleFile(
-    _req: Request,
+    req: Request,
     file: Express.Multer.File,
     cb: (error?: unknown, info?: Partial<Express.Multer.File> & Partial<ArchivoSubido>) => void,
   ): void {
@@ -42,14 +60,43 @@ class AlmacenamientoConHuella implements StorageEngine {
       huella.update(trozo);
       tamano += trozo.length;
     });
-    pipeline(file.stream, createWriteStream(destino, { flags: 'wx', mode: 0o640 }), (error) => {
-      if (error) {
-        void unlink(destino).catch(() => undefined);
-        cb(error);
-        return;
-      }
-      cb(null, { id, path: destino, size: tamano, sha256: huella.digest('hex') });
+    const cierre = new Promise<void>((cerrar) => {
+      pipeline(file.stream, createWriteStream(destino, { flags: 'wx', mode: 0o640 }), (error) => {
+        if (error) {
+          void this.borrarParcial(destino).then(cerrar);
+          cb(error);
+          return;
+        }
+        cerrar();
+        cb(null, { id, path: destino, size: tamano, sha256: huella.digest('hex') });
+      });
     });
+    const lista = this.cierres.get(req) ?? [];
+    lista.push(cierre);
+    this.cierres.set(req, lista);
+  }
+
+  /**
+   * Espera a que ningún archivo de esta petición siga escribiéndose y a que se hayan borrado los
+   * parciales. Se usa antes de responder un rechazo, para que no quede nada en disco al responder.
+   */
+  async esperarCierres(req: Request): Promise<void> {
+    await Promise.allSettled(this.cierres.get(req) ?? []);
+  }
+
+  /** Borra un archivo parcial. Un fallo se avisa sin nombres de archivo ni datos de la persona. */
+  private async borrarParcial(ruta: string): Promise<void> {
+    try {
+      await (this.opciones.borrarParcial ?? unlink)(ruta);
+    } catch (error) {
+      const codigo = (error as NodeJS.ErrnoException | undefined)?.code;
+      if (codigo === 'ENOENT') return; // nunca llegó a crearse: no hay nada que borrar
+      // No se registra `err`: su mensaje incluye la ruta del archivo.
+      this.opciones.logger?.warn(
+        { codigo },
+        'No se pudo borrar un archivo parcial de una subida rechazada',
+      );
+    }
   }
 
   _removeFile(_req: Request, file: Express.Multer.File, cb: (error: Error | null) => void): void {
@@ -60,17 +107,20 @@ class AlmacenamientoConHuella implements StorageEngine {
   }
 }
 
-export function crearSubida(deps: {
-  almacen: Pick<AlmacenDocumentos, 'rutaTemporal'>;
-  adjuntoMaximoMb: number;
-}): RequestHandler {
+export function crearSubida(
+  deps: {
+    almacen: Pick<AlmacenDocumentos, 'rutaTemporal'>;
+    adjuntoMaximoMb: number;
+  } & OpcionesAlmacenamiento,
+): RequestHandler {
+  const almacenamiento = new AlmacenamientoConHuella(deps.almacen, deps);
   const subir = multer({
-    storage: new AlmacenamientoConHuella(deps.almacen),
+    storage: almacenamiento,
     limits: { fileSize: deps.adjuntoMaximoMb * MB, files: 1, fields: 2 },
   }).single('archivo');
 
   return (req, res, next) => {
-    subir(req, res, (error: unknown) => {
+    const alTerminar = (error: unknown): void => {
       if (error instanceof MulterError) {
         if (error.code === 'LIMIT_FILE_SIZE') {
           next(
@@ -103,6 +153,14 @@ export function crearSubida(deps: {
         sha256: archivo.sha256 ?? '',
       } satisfies ArchivoSubido;
       next();
+    };
+    subir(req, res, (error: unknown) => {
+      if (!error) {
+        alTerminar(error);
+        return;
+      }
+      // Un rechazo se responde solo cuando ya no queda ningún archivo parcial en disco.
+      void almacenamiento.esperarCierres(req).then(() => alTerminar(error));
     });
   };
 }
@@ -130,8 +188,9 @@ class AlmacenamientoDeEnvio extends AlmacenamientoConHuella {
     almacen: Pick<AlmacenDocumentos, 'rutaTemporal'>,
     private readonly envioMaximoBytes: number,
     private readonly alExcederEnvio: () => Error,
+    opciones: OpcionesAlmacenamiento = {},
   ) {
-    super(almacen);
+    super(almacen, opciones);
   }
 
   override _handleFile(
@@ -153,23 +212,32 @@ class AlmacenamientoDeEnvio extends AlmacenamientoConHuella {
  * en `res.locals.archivosSubidos` (en el orden recibido). El gancho `antesDelPrimerArchivo` se ejecuta
  * UNA vez por petición (se memoiza): antes de escribir el primer archivo o, si no hay ninguno, al
  * terminar de leer el cuerpo. Los límites: `fileSize` por archivo, `envioMaximoMb` en total (también
- * por `Content-Length`, antes de leer) y `maximoArchivos`.
+ * por `Content-Length`, antes de leer) y `maximoArchivos`. Un rechazo se responde solo cuando ya se
+ * borraron los archivos de ese envío que se alcanzaron a escribir (FR-038, SC-006).
  */
-export function crearSubidaMultiple(deps: {
-  almacen: Pick<AlmacenDocumentos, 'rutaTemporal'>;
-  adjuntoMaximoMb: number;
-  envioMaximoMb: number;
-  maximoArchivos: number;
-  antesDelPrimerArchivo: AntesDelPrimerArchivo;
-}): RequestHandler {
+export function crearSubidaMultiple(
+  deps: {
+    almacen: Pick<AlmacenDocumentos, 'rutaTemporal'>;
+    adjuntoMaximoMb: number;
+    envioMaximoMb: number;
+    maximoArchivos: number;
+    antesDelPrimerArchivo: AntesDelPrimerArchivo;
+  } & OpcionesAlmacenamiento,
+): RequestHandler {
   const envioMuyGrande = () =>
     new CargaMuyGrandeError(
       'ENVIO_MUY_GRANDE',
       deps.envioMaximoMb,
       `El envío supera el máximo de ${deps.envioMaximoMb} MB o de ${deps.maximoArchivos} archivos.`,
     );
+  const almacenamiento = new AlmacenamientoDeEnvio(
+    deps.almacen,
+    deps.envioMaximoMb * MB,
+    envioMuyGrande,
+    deps,
+  );
   const subir = multer({
-    storage: new AlmacenamientoDeEnvio(deps.almacen, deps.envioMaximoMb * MB, envioMuyGrande),
+    storage: almacenamiento,
     limits: {
       fileSize: deps.adjuntoMaximoMb * MB,
       files: deps.maximoArchivos,
@@ -216,7 +284,7 @@ export function crearSubidaMultiple(deps: {
       req.resume();
       return;
     }
-    subir(req, res, (error: unknown) => {
+    const alTerminar = (error: unknown): void => {
       if (error instanceof MulterError) {
         if (error.code === 'LIMIT_FILE_SIZE') {
           next(
@@ -252,6 +320,15 @@ export function crearSubidaMultiple(deps: {
         },
         (e: unknown) => next(e),
       );
+    };
+    subir(req, res, (error: unknown) => {
+      if (!error) {
+        alTerminar(error);
+        return;
+      }
+      // Un rechazo se responde solo cuando ya no queda ningún archivo de este envío en disco: el
+      // borrado de los parciales corre por su cuenta y, sin esta espera, el 413 podría salir antes.
+      void almacenamiento.esperarCierres(req).then(() => alTerminar(error));
     });
   };
 }

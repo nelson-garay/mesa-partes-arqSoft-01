@@ -203,7 +203,11 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
     controlador,
     limites: crearLimitadoresPublicos(deps.config.limites),
     token: new ValidarTokenEnvio({ verificaciones, reloj: reloj }),
-    subida: crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb }),
+    subida: crearSubida({
+      almacen,
+      adjuntoMaximoMb: deps.config.adjuntoMaximoMb,
+      logger: deps.logger,
+    }),
   });
 
   const generarCargo = new GenerarCargoUseCase({
@@ -237,7 +241,11 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
     uow: deps.uow,
     reloj,
   });
-  const subidaPersonal = crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb });
+  const subidaPersonal = crearSubida({
+    almacen,
+    adjuntoMaximoMb: deps.config.adjuntoMaximoMb,
+    logger: deps.logger,
+  });
   const consultarExpediente = new ConsultarExpedienteUseCase({
     expedientes,
     notificador,
@@ -417,6 +425,7 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
           envioMaximoMb: o.envioMaximoMb,
           maximoArchivos: o.maximoArchivos,
           antesDelPrimerArchivo: o.antesDelPrimerArchivo,
+          logger: deps.logger,
         }),
       /**
        * Como `subirTemporal`, con un dueño efímero (32 bytes aleatorios de la petición, que no salen
