@@ -28,6 +28,7 @@ import BandejaArea from './paginas/derivacion/BandejaArea';
 import DetalleDerivacion from './paginas/derivacion/DetalleDerivacion';
 import Enviados from './paginas/derivacion/Enviados';
 import Archivados from './paginas/archivo/Archivados';
+import Reporte from './paginas/reportes/Reporte';
 import { ROLES_DERIVACION } from './sesion/roles-derivacion';
 import {
   RUTA_AREAS,
@@ -41,6 +42,7 @@ import {
   RUTA_INICIO_SESION,
   RUTA_PORTAL,
   RUTA_REGISTRO_PRESENCIAL,
+  RUTA_REPORTES,
   RUTA_SEGUIMIENTO,
   RUTA_TIPOS_TRAMITE,
   RUTA_USUARIOS,
@@ -66,6 +68,8 @@ export const enrutador = createBrowserRouter([
     children: [
       { path: '/', element: <Inicio /> },
       { path: RUTA_CAMBIO_CONTRASENA, element: <CambioContrasena /> },
+      // Reportes (007): los cuatro roles; el servidor limita el alcance.
+      { path: RUTA_REPORTES, element: <Reporte /> },
       {
         element: <RequiereRol roles={['OPERADOR_MESA_PARTES']} />,
         children: [

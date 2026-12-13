@@ -112,3 +112,67 @@ verde** (dato del responsable; Claude no lo ejecutó ni lo vio). **No hay cifras
 pegó el resumen del CI, así que no se anotan. Si hace falta el detalle, está en esa ejecución del CI.
 
 Con esto la regresión de 001 a 005 tras tocar `aplicacion.ts` queda cubierta por el CI, y la **Fase 2 queda cerrada**.
+
+## Fase 3 — Reporte en pantalla, rendimiento e índice
+
+### T050 — Verificación sin Docker (2026-12-13)
+
+**Rojo primero (antes de implementar).** Con `tests/reportes-api.test.ts` (T037) y `tests/reportes.test.tsx` (T038) escritos y
+sin `src/api/reportes.ts` ni `src/paginas/reportes/Reporte.tsx`: `cd frontend && npm test` → **2 suites fallan** («Cannot find
+module '../src/api/reportes'»), **17 suites y 183 pruebas pasan**. Las pruebas de las dos suites nuevas no llegaron a ejecutarse:
+fallaron al cargar. (Las pruebas se ubican en `frontend/tests/`, que es donde Jest las busca; `tasks.md` las nombra como
+`F/api/reportes.test.ts` y `F/paginas/reportes/Reporte.test.tsx`.)
+
+**Verde.** Tras implementar T039 a T041: `cd frontend && npm test` → **19 suites y 199 pruebas, todas en verde** (+2 suites y
++16 pruebas: 7 del cliente y 9 de la pantalla).
+
+| Comprobación | Resultado |
+|---|---|
+| `frontend`: `typecheck`, `lint` | sin errores |
+| `frontend`: `npm test` | 19 suites, 199 pruebas, en verde |
+| `backend`: `typecheck`, `lint`, `depcruise` | sin errores; 353 módulos, sin violaciones |
+| `backend`: `test:unit` | 74 suites, 1146 pruebas, en verde (sin regresión) |
+| `prettier --check` de lo tocado (incluye `e2e/reportes.spec.ts`, `perf/reportes.k6.js` y la prueba T044) | todo con el estilo |
+
+**Sin ejecutar** (requieren Docker, Playwright o k6; las ejecuta el responsable): T042 (`e2e/reportes.spec.ts`), T044
+(`reportes-plan-consulta.test.ts`), T045 (`perf/reportes.k6.js`), la precarga T043 (`perf/precargar-reportes.sql`, **no fue
+ejecutada**) y T051. T037 a T045 y T050 están en `[X]` por estar escritas y verificadas hasta donde se puede sin Docker; **«debe
+fallar primero» no se comprobó para T042, T044 y T045** (no hay Docker aquí).
+
+Lo que se ve en pantalla (`/reportes`, los cuatro roles, enlace «Reportes» en la cabecera): aviso de estado actual siempre, total
+y los cuatro estados siempre (el elegido se destaca con `aria-current`, decisión F), «Pendientes», ceros sin error, selector de
+área solo para el Operador, año validado de 2000 a 2100, y un lugar `acciones` para el botón de la Fase 4. **No hay botón de PDF.**
+
+### T044 — Plan de la consulta de conteos [MANUAL] (con Docker, stack apagado)
+
+Medido por el responsable: `cd backend && npm run test:integration -- reportes-plan-consulta` → **1 suite y 6 pruebas, todas en
+verde, 6,5 s**, con **20 000 expedientes** sembrados por la propia prueba. Tiempo de ejecución (ms) y si el plan usó un índice
+sobre `recibido_en`:
+
+| Alcance | Periodo | Tiempo (ms) | Índice sobre `recibido_en` |
+|---|---|---|---|
+| Global | un día | 0,4 | sí |
+| Global | un mes | 2,0 | no |
+| Global | un año | 203,4 | no |
+| Un área | un día | 0,1 | sí |
+| Un área | un mes | 0,1 | sí |
+| Un área | un año | 0,1 | sí |
+
+**Observación (extrapolación NO medida).** El año global tarda 203,4 ms con 20 000 filas. Si el tiempo creciera linealmente, con
+180 000 expedientes (el volumen máximo de ADR-020) rondaría 1,8 s, cerca del umbral de 2 s. Un índice sobre `recibido_en` no
+ayudaría en ese caso, porque el planificador recorre casi toda la tabla. El volumen real que alcanzará el instituto es
+**[PENDIENTE]**. Esto es una cuenta, no una medición: la medición con volumen es la de T046.
+
+Las filas «un área» se midieron con un área sin derivaciones (la prueba usa un uuid al azar), así que miden el recorrido por fecha
+y no un área con volumen: no son evidencia del costo de un área real.
+
+**T047 sigue abierta**: la decisión del índice espera el resultado de `k6 run perf/reportes.k6.js` (T046).
+
+### Rendimiento [MANUAL] (T046)
+
+Pendiente de la persona responsable. Pegar aquí: la salida de `reportes-plan-consulta` (líneas `[T044]`) y el resumen de
+`k6 run perf/reportes.k6.js`.
+
+### Decisión del índice [MANUAL] (T047)
+
+Pendiente de la persona responsable. T048 y T049 **no se hicieron** y siguen abiertas: dependen de esta decisión.

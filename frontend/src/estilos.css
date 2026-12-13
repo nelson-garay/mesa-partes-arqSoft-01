@@ -141,6 +141,16 @@ a:focus-visible {
   gap: 1rem;
 }
 
+.cabecera nav a {
+  color: #fff;
+  font-weight: 600;
+}
+
+.tabla tr[aria-current='true'] {
+  background: var(--color-aviso-fondo);
+  font-weight: 700;
+}
+
 .cabecera button.secundario {
   margin: 0;
   color: #fff;
