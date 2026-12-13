@@ -244,11 +244,21 @@ Se cierra cuando el responsable anote esa prueba a mano o se añadan esas dos co
 el historial que no responde), T088 (HTTP con piezas falsas: 503 `AUDITORIA_NO_DISPONIBLE`, `application/problem+json`, sin `%PDF`, generador con cero
 llamadas) y T089 (botón): en verde.
 
-**No ejecutado (requiere Docker, Playwright o k6; escritos completos):** T067 `informe-auditoria.test.ts`, T068 `reportes-informe.contract.test.ts`,
+**No ejecutado (requiere Docker, Playwright o k6; escritos completos):** T067 `informe-auditoria.test.ts` y T068 `reportes-informe.contract.test.ts` (estas dos, corridas después por el responsable: ver abajo),
 T065 `e2e/reportes-informe.spec.ts`, T066 `perf/reportes-informe.k6.js`, y el cambio de `perf/reportes.k6.js`. **Nada de esto se declara verificado.**
-**T065, T066, T067 y T068 vuelven a `[ ]` en `tasks.md` con la nota «escrita, sin correr»**: se cierran cuando el responsable las ejecute (T070). Cerradas en
-esta fase solo T052 a T064, T069, T087, T088 y T089.
+**T065 y T066 siguen en `[ ]` con la nota «escrita, sin correr»** (E2E y k6). T067 y T068 se cerraron después con Docker (ver «T067 y T068 — Verificación con Docker»).
 El «debe fallar primero» de T067 y T068 queda **no comprobado**.
+
+### T067 y T068 — Verificación con Docker [MANUAL] (2026-12-13, corrida por el responsable)
+
+- **Integración, `informe-auditoria`:** 1 suite, **10 tests aprobados en 9,4 s**. Cubre: un único evento `REPORTE_EXPEDIENTES_GENERADO` anterior a la entrega; 503 con el
+  historial caído y sin PDF; recuperación al volver el historial; 403 sin evento para Usuario de área, Dirección General y Administrador; 401; FR-016 (ver el reporte no
+  genera evento); y las cabeceras `no-store` y `attachment`. **T067 cerrada `[X]`.**
+- **Contrato, `reportes`:** 2 suites (`reportes-informe` y `reportes`), **25 tests aprobados en 16 s**. **T068 cerrada `[X]`.**
+- La prueba «debe fallar primero» de T067 y T068 sigue **no comprobada** (se corrieron ya con la implementación hecha).
+- **Siguen abiertas:** T065 (E2E) y T066 (k6 del informe), «escrita, sin correr»; y **T070**, que además exige las corridas **completas** de `npm run test:integration` y
+  `npm run test:contract`. **Estas corridas completas están pendientes**: hay que descartar regresión por los cambios en `win-ansi` (movido a `shared/pdf/`), `evento.ts`
+  (`ACCIONES`/`TIPOS_ENTIDAD`) y `errores` (`AuditoriaNoDisponibleError` y su 503). Lo que se corrió fue solo `-- informe-auditoria` y `-- reportes`.
 
 ### [DECISIÓN] Aprobadas por el usuario (2026-12-13)
 
