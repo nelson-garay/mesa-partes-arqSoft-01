@@ -109,6 +109,7 @@ motivo ni clave; Mesa de Partes recibe 403; las derivaciones no cambian.
 - [X] T035 [CC] [US1] Ejecutar `npx prettier --check` sobre lo tocado, `typecheck`, `lint`, `depcruise` (0 violaciones) y `npm run test:unit` en `backend/`; deben pasar T003 a T010.
 - [X] T036 [MANUAL] [US1] Correr `npm run migrar:dev`, `npm run test:integration` (T002, T011, T032 a T034) y `npm run test:contract` (T031) en `backend/`; anotar resultados y la primera corrida en rojo. — _ejecutada por el responsable: integración 63 pruebas en 5 suites y contrato 7 pruebas, verdes_
 - [ ] T037 [MANUAL] [US2] **Punto de verificación A**: levantar Compose de pruebas, observar un expediente por la API con un usuario de área y ver el aviso en Mailpit sin motivo ni clave; Mesa de Partes recibe 403; las derivaciones no cambian (quickstart A1 a A13). — _diferida: se hará junto con el punto de control de la fase B_
+  - _Verificación con el stack real (por el responsable)_: **hecha** — Caddy arranca con la configuración nueva (healthy); un envío de 34 000 000 bytes a `/api/v1/publico/seguimiento/subsanacion` recibe `413` sin cuerpo de Caddy y uno de 32 000 000 bytes pasa a la aplicación (`403 CSRF_RECHAZADO` por falta de cabecera). **Diferido al E2E de la fase C**: el recorrido observar, consultar y subsanar con Mailpit; por eso la tarea sigue sin marcar.
 
 ---
 
@@ -158,6 +159,7 @@ límites de la consulta se aplican; el área puede bajar versiones por API; el r
 - [X] T068 [CC] [US3] Ejecutar `prettier --check`, `typecheck`, `lint`, `depcruise` y `npm run test:unit` en `backend/`; deben pasar T038 a T043 y T051. Ejecutar además `git diff main -- backend/src/modules/reportes backend/src/modules/consulta/domain/estado-publico.ts backend/tests/unit/reportes/filtros-esquema.test.ts backend/tests/integration/reportes/equivalencia-con-seguimiento.test.ts` y comprobar que está **vacío** (R1, ADR-031). _Verificada: prettier --check, typecheck, lint, depcruise sin errores; 94 suites y 1355 pruebas unitarias en verde; diff vacío de reportes/, estado-publico.ts, filtros-esquema.test.ts y equivalencia-con-seguimiento.test.ts._
 - [ ] T069 [MANUAL] [US3] Correr `npm run test:integration` (T044 a T050) y `npm run test:contract` (T052 a T054) y `npm run verificar-documentos`; las pruebas existentes de 002, 003 y 005 deben pasar **sin editarse**. Incluye `BT/integration/observaciones/observar-derivacion-otra-area.test.ts` (repone los dos casos quitados de `observar.test.ts` en la fase A; escrita, sin correr).
 - [ ] T070 [MANUAL] [US3] **Punto de verificación B**: con `curl` o la prueba de integración, observar → consultar → subsanar (un AGREGA y un REEMPLAZA) y ver el historial completo; el reporte y la consulta coinciden (quickstart B1 a B15, R1 a R5).
+  - _Verificación con el stack real (por el responsable)_: **hecha** — Caddy arranca con la configuración nueva (healthy); un envío de 34 000 000 bytes a `/api/v1/publico/seguimiento/subsanacion` recibe `413` sin cuerpo de Caddy y uno de 32 000 000 bytes pasa a la aplicación (`403 CSRF_RECHAZADO` por falta de cabecera). **Diferido al E2E de la fase C**: el recorrido observar, consultar y subsanar con Mailpit; por eso la tarea sigue sin marcar.
   - _Nota (límite de Caddy)_: al levantar el stack, el responsable debe confirmar que Caddy arranca con la configuración nueva (`@subsanacion` con `SUBSANACION_MAXIMO_CUERPO`, 32MiB = 33 554 432 bytes) y que un envío de unos 31 MiB llega a la aplicación y uno de más de 32 MiB lo corta Caddy con `413`. Solo escrito, sin levantar Docker ni `caddy`.
   - _Deuda (no corregida)_: el margen de adjuntos con `ADJUNTO_MAXIMO_CUERPO=11MB` (decimal, 11 000 000 bytes) es de 514 240 bytes frente a los 10 MiB (10 485 760 bytes) de la aplicación.
 
@@ -169,25 +171,25 @@ límites de la consulta se aplican; el área puede bajar versiones por API; el r
 
 ### Pruebas primero (deben fallar)
 
-- [ ] T071 [P] [US1] Escribir prueba de componente `FT/dialogo-observar.test.tsx`: botón solo con `puedeObservar`, contador de 2000, aviso «lo verá el administrado y no viaja por correo», estado del aviso tras registrar (C1).
-- [ ] T072 [P] [US3] Escribir prueba de componente `FT/formulario-subsanacion.test.tsx`: orden del `FormData` (`codigo`, `clave`, `declaraciones`, `archivos`), `Idempotency-Key` en la cabecera, declaración AGREGA/REEMPLAZA con la lista de documentos, errores por archivo con los archivos conservados (C4, C5).
-- [ ] T073 [P] [US2] Escribir prueba de componente `FT/seguimiento-observacion.test.tsx`: aviso destacado con motivo y fecha, formulario, recorrido sin cambios, nada sin observación; la clave no va a `localStorage`, `sessionStorage`, cookies ni URL (C3, C6); **sin editar** `FT/seguimiento.test.tsx`.
-- [ ] T074 [P] [US3] Escribir prueba `FT/cliente-formulario.test.ts` de `enviarFormulario` (`credentials: 'omit'`, sin `Content-Type` manual, `X-Requested-With`).
+- [X] T071 [P] [US1] Escribir prueba de componente `FT/dialogo-observar.test.tsx`: botón solo con `puedeObservar`, contador de 2000, aviso «lo verá el administrado y no viaja por correo», estado del aviso tras registrar (C1). _Verificada: 11 pruebas en verde (diálogo y botón en el detalle)._
+- [X] T072 [P] [US3] Escribir prueba de componente `FT/formulario-subsanacion.test.tsx`: orden del `FormData` (`codigo`, `clave`, `declaraciones`, `archivos`), `Idempotency-Key` en la cabecera, declaración AGREGA/REEMPLAZA con la lista de documentos, errores por archivo con los archivos conservados (C4, C5). _Verificada: 14 pruebas en verde._
+- [X] T073 [P] [US2] Escribir prueba de componente `FT/seguimiento-observacion.test.tsx`: aviso destacado con motivo y fecha, formulario, recorrido sin cambios, nada sin observación; la clave no va a `localStorage`, `sessionStorage`, cookies ni URL (C3, C6); **sin editar** `FT/seguimiento.test.tsx`. _Verificada: 6 pruebas en verde; `seguimiento.test.tsx` sin editar._
+- [X] T074 [P] [US3] Escribir prueba `FT/cliente-formulario.test.ts` de `enviarFormulario` (`credentials: 'omit'`, sin `Content-Type` manual, `X-Requested-With`). _Verificada: 5 pruebas en verde._
 
 ### Implementación
 
-- [ ] T075 [P] [US1] Crear `F/api/observaciones.ts` con tipos y clientes de `preparacion`, `registrar` y `listar`.
-- [ ] T076 [P] [US3] Añadir `enviarFormulario` en `F/api/cliente.ts` y `SeguimientoPublico.observacion?` (opcional) más `subsanar` en `F/api/consulta.ts`.
-- [ ] T077 [US1] Crear `F/componentes/DialogoObservar.tsx` a imagen de `DialogoResponder.tsx` (depende de T075).
-- [ ] T078 [US1] Integrar `DialogoObservar` en `F/paginas/derivacion/DetalleDerivacion.tsx` solo con `puedeObservar`; Mesa de Partes no ve «Observar» (FR-003; `FT/bandeja.test.tsx` sin editar).
-- [ ] T079 [US3] Crear `F/componentes/FormularioSubsanacion.tsx` (depende de T076).
-- [ ] T080 [US2] Mostrar en `F/paginas/publico/Seguimiento.tsx` el aviso destacado y el `FormularioSubsanacion` solo si hay `observacion`; sin ruta nueva y sin pasos nuevos en `RecorridoPublico.tsx` (FR-015).
-- [ ] T081 [P] [US2] Ajustar `F/estilos.css` solo si el aviso destacado lo exige.
-- [ ] T082 [US3] Escribir prueba E2E `e2e/observacion-subsanacion.spec.ts` (C7): ingreso, derivar, recibir, observar, correo en Mailpit, consulta, subsanar y ver el cierre; Mesa de Partes sin «Observar»; sin errores de consola. Sin editar `respuesta.spec.ts` ni `consulta.spec.ts`.
+- [X] T075 [P] [US1] Crear `F/api/observaciones.ts` con tipos y clientes de `preparacion`, `registrar` y `listar`. _Verificada: typecheck y lint sin errores; cubierta por T071._
+- [X] T076 [P] [US3] Añadir `enviarFormulario` en `F/api/cliente.ts` y `SeguimientoPublico.observacion?` (opcional) más `subsanar` en `F/api/consulta.ts`. _Verificada: typecheck y lint sin errores; cubierta por T072, T073 y T074._
+- [X] T077 [US1] Crear `F/componentes/DialogoObservar.tsx` a imagen de `DialogoResponder.tsx` (depende de T075). _Verificada: cubierta por T071._
+- [X] T078 [US1] Integrar `DialogoObservar` en `F/paginas/derivacion/DetalleDerivacion.tsx` solo con `puedeObservar`; Mesa de Partes no ve «Observar» (FR-003; `FT/bandeja.test.tsx` sin editar). _Verificada: cubierta por T071; `bandeja.test.tsx` sin editar y en verde. Mesa de Partes ni consulta la preparación._
+- [X] T079 [US3] Crear `F/componentes/FormularioSubsanacion.tsx` (depende de T076). _Verificada: cubierta por T072. No reutiliza `SubidaAdjuntos.tsx` (sube un archivo por petición con token); solo reutiliza `mensajeDeRechazo`._
+- [X] T080 [US2] Mostrar en `F/paginas/publico/Seguimiento.tsx` el aviso destacado y el `FormularioSubsanacion` solo si hay `observacion`; sin ruta nueva y sin pasos nuevos en `RecorridoPublico.tsx` (FR-015). _Verificada: cubierta por T073; sin ruta nueva ni pasos nuevos en `RecorridoPublico.tsx`._
+- [X] T081 [P] [US2] Ajustar `F/estilos.css` solo si el aviso destacado lo exige. _Verificada: sin cambios; la clase `.aviso` existente basta para el aviso destacado._
+- [ ] T082 [US3] Escribir prueba E2E `e2e/observacion-subsanacion.spec.ts` (C7): ingreso, derivar, recibir, observar, correo en Mailpit, consulta, subsanar y ver el cierre; Mesa de Partes sin «Observar»; sin errores de consola. Sin editar `respuesta.spec.ts` ni `consulta.spec.ts`. _escrita, sin correr; se ejecuta en T084._
 
 ### Verificación de la fase C
 
-- [ ] T083 [CC] [US3] Ejecutar `prettier --check`, `typecheck`, `lint` y `npm test` en `frontend/` (T071 a T074 en verde; pruebas existentes sin editar) y `typecheck` y `depcruise` en `backend/`.
+- [X] T083 [CC] [US3] Ejecutar `prettier --check`, `typecheck`, `lint` y `npm test` en `frontend/` (T071 a T074 en verde; pruebas existentes sin editar) y `typecheck` y `depcruise` en `backend/`. _Verificada: prettier --check, typecheck y lint sin errores; 25 suites y 244 pruebas de componentes en verde con `--maxWorkers=2` (pruebas existentes sin editar); `typecheck` y `depcruise` del backend sin errores._
 - [ ] T084 [MANUAL] [US3] Levantar el Compose de pruebas y correr `cd e2e && npx playwright test observacion-subsanacion` (T082).
 - [ ] T085 [MANUAL] [US3] **Punto de verificación C**: recorrido completo desde el navegador (quickstart C1 a C7), cronometrando SC-001 y, si se puede, SC-003. **Mínimo para el corte.**
 

@@ -86,6 +86,10 @@ export async function solicitar<T = void>(
     });
   }
 
+  return leerRespuesta<T>(respuesta);
+}
+
+async function leerRespuesta<T>(respuesta: Response): Promise<Respuesta<T>> {
   const texto = await respuesta.text();
   const cuerpo = leerCuerpo(texto);
   if (!respuesta.ok) {
@@ -94,4 +98,42 @@ export async function solicitar<T = void>(
     throw new ErrorApi(respuesta.status, { ...problema, status: respuesta.status });
   }
   return { datos: cuerpo as T, etag: respuesta.headers.get('ETag') };
+}
+
+export interface OpcionesFormulario {
+  /** Cabeceras propias de la ruta (p. ej., la Idempotency-Key de la subsanación). */
+  cabeceras?: Record<string, string>;
+  /** El portal público no envía la cookie del personal (research D12). */
+  sinCredenciales?: boolean;
+}
+
+/**
+ * Envía un `FormData` por POST (004, ADR-025). No fija `Content-Type`: el navegador pone el tipo
+ * `multipart/form-data` con su frontera. El orden de los campos es el de `append`.
+ */
+export async function enviarFormulario<T = void>(
+  ruta: string,
+  datos: FormData,
+  opciones: OpcionesFormulario = {},
+): Promise<Respuesta<T>> {
+  let respuesta: Response;
+  try {
+    respuesta = await fetch(`${BASE}${ruta}`, {
+      method: 'POST',
+      credentials: opciones.sinCredenciales ? 'omit' : 'include',
+      headers: {
+        Accept: 'application/json, application/problem+json',
+        'X-Requested-With': 'mesa-partes',
+        ...opciones.cabeceras,
+      },
+      body: datos,
+    });
+  } catch {
+    throw new ErrorApi(0, {
+      status: 0,
+      codigo: 'SIN_CONEXION',
+      detail: 'No se pudo conectar con el servidor. Revise su conexión e intente nuevamente.',
+    });
+  }
+  return leerRespuesta<T>(respuesta);
 }

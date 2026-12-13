@@ -18,12 +18,14 @@ import {
   type DetalleParaArea,
   type RecorridoExpediente,
 } from '../../api/derivacion';
+import { apiObservaciones } from '../../api/observaciones';
 import { NOMBRES_DE_CLASE_DOCUMENTO } from '../../api/publico';
 import { apiRespuestas, type RespuestaDelArea } from '../../api/respuestas';
 import Cabecera from '../../componentes/Cabecera';
 import DialogoArchivar from '../../componentes/DialogoArchivar';
 import DialogoDerivar from '../../componentes/DialogoDerivar';
 import DialogoDevolver from '../../componentes/DialogoDevolver';
+import DialogoObservar from '../../componentes/DialogoObservar';
 import DialogoResponder from '../../componentes/DialogoResponder';
 import EtiquetaFinalidad from '../../componentes/EtiquetaFinalidad';
 import MensajeError from '../../componentes/MensajeError';
@@ -72,8 +74,12 @@ export default function DetalleDerivacion() {
     expedienteId: string;
     tieneCorreo: boolean;
   } | null>(null);
+  // Observar (004, historia 1): el expediente para el que la preparación dijo que se puede.
+  const [observando, setObservando] = useState(false);
+  const [puedeObservar, setPuedeObservar] = useState<string | null>(null);
   const [recargas, setRecargas] = useState(0);
   const area = sesion?.usuario.area.id;
+  const rol = sesion?.usuario.rol;
 
   useEffect(() => {
     let vigente = true;
@@ -148,6 +154,22 @@ export default function DetalleDerivacion() {
       vigente = false;
     };
   }, [expedienteId, puedeActuar, recargas]);
+
+  // Si puede observar (004, FR-001): solo lo preguntan los roles que pueden observar; Mesa de
+  // Partes no tiene esta acción y ni siquiera consulta la preparación (FR-003). Un fallo no oculta
+  // el resto de la pantalla: simplemente no hay botón.
+  const rolObserva = rol === 'USUARIO_AREA' || rol === 'DIRECCION_GENERAL';
+  useEffect(() => {
+    if (!expedienteId || !rolObserva) return;
+    let vigente = true;
+    apiObservaciones.preparacion(expedienteId).then(
+      (p) => vigente && setPuedeObservar(p.puedeObservar ? expedienteId : null),
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [expedienteId, rolObserva, recargas]);
 
   // Si el área puede archivar (005, historia 4): la preparación dice si puede y, si no, por qué.
   // Depende del estado de la derivación: al confirmar la recepción cambia la respuesta.
@@ -310,6 +332,16 @@ export default function DetalleDerivacion() {
                 Responder
               </button>
             )}{' '}
+            {!archivado && puedeObservar === d.expedienteId && !observando && (
+              <button
+                type="button"
+                className="secundario"
+                disabled={ocupado}
+                onClick={() => setObservando(true)}
+              >
+                Observar
+              </button>
+            )}{' '}
             {puedeArchivarAqui && !archivando && (
               <button
                 type="button"
@@ -404,6 +436,20 @@ export default function DetalleDerivacion() {
               setRespondiendo(null);
               setExito(`Se registró la respuesta del expediente ${d.expedienteCodigo}.`);
               setRecargas((n) => n + 1);
+            }}
+          />
+        )}
+
+        {d && observando && !archivado && (
+          <DialogoObservar
+            expedienteId={d.expedienteId}
+            codigo={d.expedienteCodigo}
+            alCerrar={() => setObservando(false)}
+            alRegistrar={() => {
+              setObservando(false);
+              // Ya hay una observación vigente: la preparación dejaría de ofrecer «Observar».
+              setPuedeObservar(null);
+              setExito(`Se observó el expediente ${d.expedienteCodigo}.`);
             }}
           />
         )}

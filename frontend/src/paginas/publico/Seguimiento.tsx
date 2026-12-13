@@ -12,7 +12,9 @@ import {
   apiConsulta,
   type CredencialesDeConsulta,
   type SeguimientoPublico,
+  type SubsanacionRecibida,
 } from '../../api/consulta';
+import FormularioSubsanacion from '../../componentes/FormularioSubsanacion';
 import MarcoPortal from '../../componentes/MarcoPortal';
 import MensajeError from '../../componentes/MensajeError';
 import RecorridoPublico from '../../componentes/RecorridoPublico';
@@ -56,6 +58,8 @@ export default function Seguimiento() {
   // Solo en memoria: sirven para descargar y se descartan al cerrar la consulta.
   const [credenciales, setCredenciales] = useState<CredencialesDeConsulta | null>(null);
   const [seguimiento, setSeguimiento] = useState<SeguimientoPublico | null>(null);
+  // Lo que se presentó en esta consulta (004): se muestra cuando la observación ya se cerró.
+  const [subsanada, setSubsanada] = useState<SubsanacionRecibida | null>(null);
 
   async function consultar(e: SyntheticEvent) {
     e.preventDefault();
@@ -83,8 +87,21 @@ export default function Seguimiento() {
     }
   }
 
+  // Tras subsanar se vuelve a consultar: la observación cerrada deja de mostrarse. Si la
+  // consulta falla, se queda la confirmación del formulario (la subsanación ya está registrada).
+  async function alSubsanar(recibida: SubsanacionRecibida) {
+    setSubsanada(recibida);
+    if (!credenciales) return;
+    try {
+      setSeguimiento(await apiConsulta.consultar(credenciales));
+    } catch {
+      // Sin ruido: no se registra nada, y la clave nunca va a la consola.
+    }
+  }
+
   function nuevaConsulta() {
     setSeguimiento(null);
+    setSubsanada(null);
     setCredenciales(null);
     setCodigo('');
     setClave('');
@@ -158,6 +175,42 @@ export default function Seguimiento() {
               <dd>{fechaHora.format(new Date(seguimiento.recibidoEn))}</dd>
             </dl>
           </section>
+
+          {seguimiento.observacion && (
+            <>
+              <section aria-label="Observación de su trámite" className="aviso">
+                <h2>Su trámite tiene una observación</h2>
+                <p>
+                  Registrada el {fechaHora.format(new Date(seguimiento.observacion.desde))}. Para
+                  que su trámite continúe, presente lo que se le pide:
+                </p>
+                <p className="texto-libre">{seguimiento.observacion.motivo}</p>
+              </section>
+              {credenciales && (
+                <section aria-label="Subsanar la observación">
+                  <h2>Presentar la subsanación</h2>
+                  <FormularioSubsanacion
+                    credenciales={credenciales}
+                    observacion={seguimiento.observacion}
+                    alSubsanar={(r) => void alSubsanar(r)}
+                  />
+                </section>
+              )}
+            </>
+          )}
+          {!seguimiento.observacion && subsanada && (
+            <section aria-label="Subsanación presentada" className="exito" role="status">
+              <p>Su subsanación fue recibida. Presentó:</p>
+              <ul>
+                {subsanada.documentos.map((d, i) => (
+                  <li key={i}>
+                    {d.nombre} (
+                    {d.accion === 'REEMPLAZA' ? 'reemplaza un documento' : 'documento nuevo'})
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section aria-label="Recorrido">
             <h2>Recorrido</h2>
