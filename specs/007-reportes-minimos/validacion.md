@@ -166,17 +166,57 @@ ayudaría en ese caso, porque el planificador recorre casi toda la tabla. El vol
 Las filas «un área» se midieron con un área sin derivaciones (la prueba usa un uuid al azar), así que miden el recorrido por fecha
 y no un área con volumen: no son evidencia del costo de un área real.
 
-**T047 sigue abierta**: la decisión del índice espera el resultado de `k6 run perf/reportes.k6.js` (T046).
+T047 se cerró después con la medición de T046 (ver «Decisión del índice»).
 
-### Rendimiento [MANUAL] (T046)
+### Rendimiento [MANUAL] (T043, T045, T046; medido por el responsable, 2026-12-13)
 
-Pendiente de la persona responsable. Pegar aquí: la salida de `reportes-plan-consulta` (líneas `[T044]`) y el resumen de
-`k6 run perf/reportes.k6.js`.
+**Precarga (`perf/precargar-reportes.sql`, T043).** Ejecutada: **12 000 expedientes** `PERF-2001-*` con `recibido_en` repartido desde
+**2024-12-01 hasta hoy**. La base quedó con **18 000 expedientes** en total (6000 de `precargar-derivacion.sql` más 12 000). El
+script tuvo **dos defectos, ya corregidos**: el resumen final (referenciaba una columna que no existe) y el reparto de las derivaciones
+(todas iban a Dirección); se verificó además el efecto idempotente (repetirlo no duplica).
 
-### Decisión del índice [MANUAL] (T047)
+**k6 (`perf/reportes.k6.js`, T045 y T046).** 20 usuarios, 2 minutos, **2394 peticiones y 2374 iteraciones**. Umbrales todos en ✓:
 
-Pendiente de la persona responsable. T048 y T049 **no se hicieron** y siguen abiertas: dependen de esta decisión.
+| Medida | Resultado | Umbral |
+|---|---|---|
+| `checks` | **100 %** (4768 de 4768) | 100 % |
+| p95 del reporte | **28,75 ms** | ≤ 2000 ms |
+| Máximo del reporte | **349,81 ms** | < 5000 ms |
+| `http_req_failed` | **0,00 %** (0 de 2394) | 0 |
+
+El k6 tuvo **un defecto, ya corregido**: `URLSearchParams` no existe en k6 (la consulta se arma ahora a mano).
+
+**Límites de esta medición (no esconder):**
+- El volumen medido es de **18 000 expedientes, no de 180 000** (el máximo de ADR-020). La extrapolación del año global
+  (≈ 1,8 s con 180 000, ver T044) **sigue sin medir**.
+- El check «conteos coherentes» solo comprueba que `total` sea la suma de los cuatro estados y que `pendientes` sea
+  Recibido + En trámite. **No comprueba `total > 0`**: una respuesta con todo en cero lo pasaría.
+- **Alcance por área.** Por lectura, `perf/reportes.k6.js` **no comprueba que los usuarios de área reciban conteos distintos de
+  cero**: pide el reporte con su sesión y valida solo el 200 y la coherencia. Es una **limitación de lo que prueba la medición**
+  del alcance por área (el p95 de los usuarios de área podría ser de consultas que devuelven ceros). El script no se cambió. La
+  precarga sí reparte derivaciones entre atención y Dirección, pero esta corrida no demuestra que el k6 las haya contado.
+
+### Decisión del índice [DECISIÓN aprobada por el responsable] (T047, 2026-12-13)
+
+**Opción (a): sin índice.** Los umbrales se cumplen sin índice (p95 28,75 ms frente a 2000 ms). Por tanto:
+- **T048 y T049 se omiten**: no se escribe `013_reportes-indices.sql` ni su prueba, y no se renumera nada de la 005.
+- **No se escribe ninguna migración.** La Fase 5 de la 005 **conserva la 013** (`013_conformidad.sql`).
+- La regla G07 queda cumplida: T047 está cerrada, así que la Fase 5 de la 005 puede empezar.
+- La decisión vale para **18 000 expedientes**. Con el volumen real del instituto, **[PENDIENTE]**, y con los límites de arriba, podría
+  revisarse; el propio T044 indica que un índice sobre `recibido_en` no ayudaría en el año global (el planificador recorre casi
+  toda la tabla).
 
 ### T051 — Defecto de la prueba E2E (2026-12-13)
 
 En la corrida local, `e2e/reportes.spec.ts` fallaba porque esperaba el aviso del contrato de ejemplo («…actuales de cada expediente, no los que tenía en su fecha…») y el servidor devuelve «Los estados son los actuales, no los que tenía cada expediente en su fecha de ingreso.» (`reporte.ts`); además `getByText('Todo el sistema')` chocaba con la opción del selector de área del Operador. **Defecto de la prueba, no de la pantalla**: se corrigió solo `e2e/reportes.spec.ts` (sin volver a ejecutarlo). El ejemplo de `contracts/openapi.yaml` y la prueba unitaria usan otra redacción; no se tocaron.
+
+### T051 — E2E y comprobación con los cuatro roles (2026-12-13)
+
+**E2E completo: 60 de 60 pasan con base nueva, 2,8 min** (los 54 anteriores más las 6 de `reportes.spec.ts`), tras corregir el texto del
+aviso y un localizador en la prueba. **CI en verde** sobre la corrección.
+
+**T051 sigue abierta (`[ ]`).** Lo que el E2E cubre: el aviso de estado actual con el Operador, el Usuario de área y el Administrador;
+ceros en un periodo sin datos (año 2099) solo con el Operador; y que el Usuario de área, Dirección y el Administrador no ven el selector
+de área. **Lo que falta:** (1) el aviso con Dirección General no lo comprueba la prueba; (2) los ceros solo se comprobaron con el
+Operador, no con los otros tres roles; (3) la prueba manual en el navegador con los cuatro roles que pide T051 no está registrada.
+Se cierra cuando el responsable anote esa prueba a mano o se añadan esas dos comprobaciones.

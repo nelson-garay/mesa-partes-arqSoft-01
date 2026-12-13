@@ -88,7 +88,10 @@ function cuentaDe(lista, nombre) {
 
 function pedirReporte(extra = {}) {
   const { periodo, valor } = periodoSorteado();
-  const consulta = new URLSearchParams({ periodo, valor, ...extra }).toString();
+  // k6 no trae URLSearchParams: la consulta se arma a mano.
+  const consulta = Object.entries({ periodo, valor, ...extra })
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&');
   const res = http.get(`${BASE}/api/v1/reportes/expedientes?${consulta}`, {
     headers: CABECERAS,
     tags: { name: 'GET /reportes/expedientes', operacion: 'reporte', periodo },

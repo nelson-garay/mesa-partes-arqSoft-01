@@ -29,8 +29,10 @@
 --   respuesta y derivación presentes o ausentes;
 --   las derivaciones (Mesa de Partes → atención o Dirección, a partes iguales) para las combinaciones
 --   que las tienen; las de un expediente archivado quedan con la marca `archivada_en`.
--- Si ya está cargada, no hace nada. NO fue ejecutada al escribirla: la primera corrida es parte de
--- T046 y debe revisarse el aviso final.
+-- Volver a ejecutarla NO duplica datos: si ya hay expedientes PERF-2001-*, avisa y no hace nada. Todo el
+-- bloque es una sola transacción: si algo falla, no queda nada insertado (se puede corregir y repetir).
+-- Para repetirla desde cero hay que recrear la base de rendimiento: los expedientes no se pueden borrar.
+-- La primera corrida es parte de T046 y debe revisarse el aviso final.
 
 DO $perf$
 DECLARE
@@ -107,7 +109,8 @@ BEGIN
      responsable_id, responsable_rol, responsable_area_id, creada_en, indicaciones, finalidad,
      es_devolucion)
   SELECT d1, op1, expediente_id, 'PERF-2001-' || lpad(n::text, 6, '0'), area_mp,
-         CASE WHEN n % 2 = 0 THEN area_atencion ELSE area_direccion END,
+         -- (n / 8) % 2 y no n % 2: las derivaciones son las combinaciones impares, que son los n impares.
+         CASE WHEN (n / 8) % 2 = 0 THEN area_atencion ELSE area_direccion END,
          usr_op, 'OPERADOR_MESA_PARTES', area_mp, en + interval '5 minutes',
          'Para su atención (precarga de reportes).', 'ATENCION', false
     FROM perf_rep WHERE combinacion % 2 = 1;
@@ -147,8 +150,8 @@ BEGIN
 
   RAISE NOTICE 'Precarga hecha: % expedientes PERF-2001 entre % y % (hora de Lima).',
     (SELECT count(*) FROM recepcion.expediente WHERE codigo LIKE 'PERF-2001-%'),
-    (SELECT min(recibido_en AT TIME ZONE 'America/Lima')::date FROM perf_rep),
-    (SELECT max(recibido_en AT TIME ZONE 'America/Lima')::date FROM perf_rep);
+    (SELECT min((en AT TIME ZONE 'America/Lima')::date) FROM perf_rep),
+    (SELECT max((en AT TIME ZONE 'America/Lima')::date) FROM perf_rep);
 END
 $perf$;
 
