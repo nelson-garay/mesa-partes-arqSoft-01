@@ -260,6 +260,38 @@ El «debe fallar primero» de T067 y T068 queda **no comprobado**.
   `npm run test:contract`. **Estas corridas completas están pendientes**: hay que descartar regresión por los cambios en `win-ansi` (movido a `shared/pdf/`), `evento.ts`
   (`ACCIONES`/`TIPOS_ENTIDAD`) y `errores` (`AuditoriaNoDisponibleError` y su 503). Lo que se corrió fue solo `-- informe-auditoria` y `-- reportes`.
 
+### T065, T066 y T070 — E2E, regresión, k6 y prueba manual [MANUAL] (2026-12-13, corridas del responsable)
+
+**1. E2E y regresión completa (en CI, no localmente).** CI #85 (commit 5cb8734) **en verde**. El E2E de la suite completa dio **65 passed en 2,3 min** (antes de la Fase 4 eran 60; las
+5 nuevas son las de `e2e/reportes-informe.spec.ts`: 2 pruebas del Operador y 1 por cada uno de los 3 roles restantes). La regresión completa de `test:integration` y
+`test:contract` por el cambio de `win-ansi`, `evento.ts` y `errores` **queda cubierta por ese CI verde**; se hizo en CI y **no se corrió localmente**. **T065 cerrada `[X]`.**
+
+**2. Base de rendimiento recreada.** El `down -v` del E2E borró el volumen. Se rehízo: `crear-admin-inicial`; `sembrar-perf` (30 operadores, 5 administradores, 15 usuarios de
+área, 5 de Dirección); y las tres precargas: 6000 expedientes y 11000 derivaciones; 400 respuestas y 200 archivados; 12000 expedientes PERF-2001 entre 2024-12-01 y 2026-11-28
+(hora de Lima).
+
+**3. k6 del reporte, solo, con el check «total distinto de cero»** (20 VUs, 2 min): p95 del reporte **77,77 ms**, máximo **470,04 ms**, `http_req_failed` **0 de 2338**, checks
+**6159 de 6159**, 2318 iteraciones. **Esta medición reemplaza como válida a la de 28,75 ms de la Fase 3** (ver «Rendimiento» y «Decisión del índice»), que se hizo **sin** exigir
+`total > 0` y por tanto no medía el alcance por área sobre datos reales. La anterior se conserva arriba como registro histórico; la decisión «sin índice» no cambia (77,77 ms ≪ 2000 ms).
+
+**4. T066: las dos k6 en paralelo (dos terminales a la vez).**
+- Informe: p95 **59,49 ms**, máximo **68,41 ms**, **0 de 7** peticiones fallidas (login + 6 PDF), checks **19 de 19** (200, es un PDF, attachment y no-store). Con solo 6 PDF el p95
+  equivale casi al máximo: no es un percentil representativo, solo una cota.
+- Reporte concurrente: p95 **68,29 ms**, máximo **173,48 ms**, **0 de 2351** fallos, checks **6194 de 6194**.
+**T066 cerrada `[X]`.**
+
+**5. Auditoría.** Hay **7** eventos `REPORTE_EXPEDIENTES_GENERADO` tras las pruebas: 6 de k6 y 1 del PDF manual (coincide con un evento por informe generado).
+
+**6. T070, prueba manual del PDF** (Operador `perf.op`): el PDF abierto a mano muestra quién lo generó, fecha y hora de Lima (13/12/2026 09:01:40), periodo Año 2026, alcance del
+área, estado destacado En trámite, Total 8772 = 0 + 6293 + 893 + 1586, Pendientes 6293, el aviso de estados actuales y la leyenda «no es un documento firmado digitalmente». En pantalla,
+Mes Junio 2026 cuadra (252 = 0 + 63 + 63 + 126). **T070 cerrada `[X]`.**
+
+**7. Pendientes que NO se cierran:**
+- **Mejora de `BotonInforme`:** pasar los filtros por `acciones`. Hoy los lee del formulario al hacer clic, así que el PDF puede diferir de lo que se ve si se cambia un selector sin
+  consultar (ver [DECISIÓN] 2).
+- **T051:** la comprobación manual con los cuatro roles sigue abierta.
+- **Equipo de las mediciones:** CPU y RAM del equipo donde se corrieron los k6, todavía sin registrar.
+
 ### [DECISIÓN] Aprobadas por el usuario (2026-12-13)
 
 1. **El informe es solo del Operador; un no Operador recibe 403 `ACCESO_DENEGADO`, no 400.** `requerirRol` va antes de validar los filtros (así el
