@@ -13,7 +13,11 @@ const ADMINISTRADOR = {
   nombre: 'Administración de Reportes',
   clave: 'clave larga del administrador de reportes',
 };
-const AVISO = /Los estados son los actuales de cada expediente/;
+// Texto real de `AVISO_ESTADO_ACTUAL` (backend/src/modules/reportes/domain/reporte.ts), que la pantalla muestra tal cual.
+const AVISO =
+  /Los estados son los actuales, no los que tenía cada expediente en su fecha de ingreso\./;
+// La línea de alcance y periodo. «Todo el sistema» solo no sirve: el Operador también tiene esa opción en el selector de área.
+const ALCANCE_GLOBAL = /Todo el sistema · (Día|Mes|Año) /;
 
 /** Elige el periodo y consulta; el valor se escribe en el control que corresponde (día, mes o año). */
 async function consultar(page: Page, periodo: 'Día' | 'Mes' | 'Año', valor: string) {
@@ -59,7 +63,7 @@ test.describe.serial('reportes en pantalla', () => {
     await expect(page).toHaveURL(/\/reportes$/);
     await expect(page.getByRole('heading', { name: 'Reportes' })).toBeVisible();
     await expect(page.getByText(AVISO)).toBeVisible();
-    await expect(page.getByText('Todo el sistema')).toBeVisible();
+    await expect(page.getByText(ALCANCE_GLOBAL)).toBeVisible();
     await expect(page.getByRole('row', { name: /^Total/ })).toBeVisible();
     await esCoherente(page);
 
@@ -134,7 +138,7 @@ test.describe.serial('reportes en pantalla', () => {
   }) => {
     await ingresarComo(page, ADMINISTRADOR.usuario, ADMINISTRADOR.clave);
     await page.getByRole('link', { name: 'Reportes' }).click();
-    await expect(page.getByText('Todo el sistema')).toBeVisible();
+    await expect(page.getByText(ALCANCE_GLOBAL)).toBeVisible();
     await expect(page.getByLabel('Área')).toHaveCount(0);
     await expect(page.getByText(AVISO)).toBeVisible();
     await esCoherente(page);

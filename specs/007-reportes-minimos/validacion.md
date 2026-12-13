@@ -176,3 +176,7 @@ Pendiente de la persona responsable. Pegar aquí: la salida de `reportes-plan-co
 ### Decisión del índice [MANUAL] (T047)
 
 Pendiente de la persona responsable. T048 y T049 **no se hicieron** y siguen abiertas: dependen de esta decisión.
+
+### T051 — Defecto de la prueba E2E (2026-12-13)
+
+En la corrida local, `e2e/reportes.spec.ts` fallaba porque esperaba el aviso del contrato de ejemplo («…actuales de cada expediente, no los que tenía en su fecha…») y el servidor devuelve «Los estados son los actuales, no los que tenía cada expediente en su fecha de ingreso.» (`reporte.ts`); además `getByText('Todo el sistema')` chocaba con la opción del selector de área del Operador. **Defecto de la prueba, no de la pantalla**: se corrigió solo `e2e/reportes.spec.ts` (sin volver a ejecutarlo). El ejemplo de `contracts/openapi.yaml` y la prueba unitaria usan otra redacción; no se tocaron.
