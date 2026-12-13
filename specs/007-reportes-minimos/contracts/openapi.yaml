@@ -98,6 +98,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problema' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
         '404':
           description: El `areaId` del Operador no existe (`codigo` = `AREA_NO_ENCONTRADA`). Un área desactivada **sí** se acepta y devuelve sus conteos o ceros
           content:

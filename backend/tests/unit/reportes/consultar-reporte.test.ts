@@ -9,8 +9,12 @@ import { ConsultarReporteUseCase } from '../../../src/modules/reportes/applicati
 import type { Alcance } from '../../../src/modules/reportes/domain/alcance-tipos.js';
 import type { ConteoPorHechos } from '../../../src/modules/reportes/domain/estado-reporte.js';
 import { crearPeriodo } from '../../../src/modules/reportes/domain/periodo.js';
-import type { LecturaDeConteos } from '../../../src/modules/reportes/domain/puertos.js';
+import type {
+  LecturaDeConteos,
+  NombresDeAreas,
+} from '../../../src/modules/reportes/domain/puertos.js';
 import { AVISO_ESTADO_ACTUAL } from '../../../src/modules/reportes/domain/reporte.js';
+import { NoEncontradoError } from '../../../src/shared/errores.js';
 import type { Reloj } from '../../../src/shared/reloj.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -26,6 +30,19 @@ class LecturaFalsa implements LecturaDeConteos {
     return this.filas;
   }
 }
+
+const AREA_EXISTENTE = 'a1b2c3d4-0000-4000-8000-000000000001';
+const AREA_INEXISTENTE = 'a1b2c3d4-0000-4000-8000-0000000000ff';
+
+/** Puerto de áreas falso: una desactivada también devuelve su nombre; una inexistente, null. */
+class AreasFalsas implements NombresDeAreas {
+  readonly consultadas: string[] = [];
+  async nombreDe(areaId: string) {
+    this.consultadas.push(areaId);
+    return areaId === AREA_EXISTENTE ? 'Oficina de Trámite Documentario' : null;
+  }
+}
+const areas = new AreasFalsas();
 
 const FILAS: ConteoPorHechos[] = [
   { archivado: false, conRespuesta: false, conDerivacion: false, cantidad: 2 }, // RECIBIDO
@@ -48,6 +65,7 @@ describe('ConsultarReporteUseCase', () => {
     const r = await new ConsultarReporteUseCase({
       lectura: new LecturaFalsa(FILAS),
       reloj,
+      areas,
     }).ejecutar(entrada());
     expect(r.total).toBe(14);
     expect(r.porEstado).toEqual({ RECIBIDO: 2, EN_TRAMITE: 3, RESPONDIDO: 4, ARCHIVADO: 5 });
@@ -58,33 +76,34 @@ describe('ConsultarReporteUseCase', () => {
     const r = await new ConsultarReporteUseCase({
       lectura: new LecturaFalsa(FILAS),
       reloj,
+      areas,
     }).ejecutar(entrada());
     expect(r.generadoEn).toEqual(AHORA);
   });
 
   test('`periodo`, `alcance` y `filtros` son ecos de la entrada', async () => {
-    const alcance: Alcance = { tipo: 'AREA', areaId: 'a1b2c3d4-0000-4000-8000-000000000001' };
+    const alcance: Alcance = { tipo: 'AREA', areaId: AREA_EXISTENTE };
     const r = await new ConsultarReporteUseCase({
       lectura: new LecturaFalsa(FILAS),
       reloj,
+      areas,
     }).ejecutar(
       entrada({
         alcance,
-        filtros: { estado: 'EN_TRAMITE', areaId: 'a1b2c3d4-0000-4000-8000-000000000001' },
+        filtros: { estado: 'EN_TRAMITE', areaId: AREA_EXISTENTE },
       }),
     );
     expect(r.periodo).toEqual(periodo);
-    expect(r.alcance).toEqual(alcance);
-    expect(r.filtros).toEqual({
-      estado: 'EN_TRAMITE',
-      areaId: 'a1b2c3d4-0000-4000-8000-000000000001',
-    });
+    expect(r.alcance).toEqual({ ...alcance, areaNombre: 'Oficina de Trámite Documentario' });
+    expect(r.filtros).toEqual({ estado: 'EN_TRAMITE', areaId: AREA_EXISTENTE });
   });
 
   test('trae siempre el aviso de estado actual (FR-007)', async () => {
-    const r = await new ConsultarReporteUseCase({ lectura: new LecturaFalsa([]), reloj }).ejecutar(
-      entrada(),
-    );
+    const r = await new ConsultarReporteUseCase({
+      lectura: new LecturaFalsa([]),
+      reloj,
+      areas,
+    }).ejecutar(entrada());
     expect(r.avisoEstadoActual).toBe(AVISO_ESTADO_ACTUAL);
     expect(AVISO_ESTADO_ACTUAL).toMatch(/actuales/);
     expect(AVISO_ESTADO_ACTUAL).toMatch(/fecha de ingreso/);
@@ -93,8 +112,65 @@ describe('ConsultarReporteUseCase', () => {
   test('pasa a la lectura el periodo y el alcance recibidos, en una sola llamada (una instantánea)', async () => {
     const lectura = new LecturaFalsa(FILAS);
     const alcance: Alcance = { tipo: 'AREA', areaId: 'a1b2c3d4-0000-4000-8000-000000000002' };
-    await new ConsultarReporteUseCase({ lectura, reloj }).ejecutar(entrada({ alcance }));
+    await new ConsultarReporteUseCase({ lectura, reloj, areas }).ejecutar(entrada({ alcance }));
     expect(lectura.llamadas).toEqual([{ periodo, alcance }]);
+  });
+
+  describe('el área del alcance (T030, ADR-021)', () => {
+    test('el alcance global no consulta nombres de áreas ni trae `areaNombre`', async () => {
+      const consultadas = new AreasFalsas();
+      const r = await new ConsultarReporteUseCase({
+        lectura: new LecturaFalsa(FILAS),
+        reloj,
+        areas: consultadas,
+      }).ejecutar(entrada());
+      expect(r.alcance).toEqual({ tipo: 'GLOBAL' });
+      expect(consultadas.consultadas).toEqual([]);
+    });
+
+    test('el área filtrada por el Operador que no existe → 404 AREA_NO_ENCONTRADA, sin leer la base', async () => {
+      const lectura = new LecturaFalsa(FILAS);
+      const caso = new ConsultarReporteUseCase({ lectura, reloj, areas });
+      const intento = caso.ejecutar(
+        entrada({
+          alcance: { tipo: 'AREA', areaId: AREA_INEXISTENTE },
+          filtros: { estado: null, areaId: AREA_INEXISTENTE },
+        }),
+      );
+      await expect(intento).rejects.toBeInstanceOf(NoEncontradoError);
+      await expect(intento).rejects.toMatchObject({ codigo: 'AREA_NO_ENCONTRADA' });
+      expect(lectura.llamadas).toEqual([]);
+    });
+
+    test('un área desactivada se acepta: el puerto devuelve su nombre y el reporte se arma', async () => {
+      // El puerto no distingue activas de desactivadas: «una desactivada SÍ devuelve su nombre».
+      const r = await new ConsultarReporteUseCase({
+        lectura: new LecturaFalsa([]),
+        reloj,
+        areas,
+      }).ejecutar(
+        entrada({
+          alcance: { tipo: 'AREA', areaId: AREA_EXISTENTE },
+          filtros: { estado: null, areaId: AREA_EXISTENTE },
+        }),
+      );
+      expect(r.total).toBe(0);
+    });
+
+    test('el área de la sesión (sin filtro) no da 404: se cuenta aunque su nombre no se pueda leer', async () => {
+      const r = await new ConsultarReporteUseCase({
+        lectura: new LecturaFalsa(FILAS),
+        reloj,
+        areas,
+      }).ejecutar(
+        entrada({
+          alcance: { tipo: 'AREA', areaId: AREA_INEXISTENTE },
+          filtros: { estado: null, areaId: null },
+        }),
+      );
+      expect(r.total).toBe(14);
+      expect(r.alcance).toEqual({ tipo: 'AREA', areaId: AREA_INEXISTENTE, areaNombre: null });
+    });
   });
 
   describe('el filtro `estado` es solo de presentación (aprobación F)', () => {
@@ -102,7 +178,7 @@ describe('ConsultarReporteUseCase', () => {
       'con estado=%s la respuesta sigue trayendo los 4 estados y el total, y lo destaca',
       async (estado) => {
         const lectura = new LecturaFalsa(FILAS);
-        const r = await new ConsultarReporteUseCase({ lectura, reloj }).ejecutar(
+        const r = await new ConsultarReporteUseCase({ lectura, reloj, areas }).ejecutar(
           entrada({ filtros: { estado, areaId: null } }),
         );
         expect(r.porEstado).toEqual({ RECIBIDO: 2, EN_TRAMITE: 3, RESPONDIDO: 4, ARCHIVADO: 5 });
@@ -118,6 +194,7 @@ describe('ConsultarReporteUseCase', () => {
       const r = await new ConsultarReporteUseCase({
         lectura: new LecturaFalsa(FILAS),
         reloj,
+        areas,
       }).ejecutar(entrada());
       expect(r.estadoDestacado).toBeNull();
       expect(r.filtros.estado).toBeNull();
@@ -125,9 +202,11 @@ describe('ConsultarReporteUseCase', () => {
   });
 
   test('un periodo sin expedientes da ceros y no es un error (FR-014)', async () => {
-    const r = await new ConsultarReporteUseCase({ lectura: new LecturaFalsa([]), reloj }).ejecutar(
-      entrada(),
-    );
+    const r = await new ConsultarReporteUseCase({
+      lectura: new LecturaFalsa([]),
+      reloj,
+      areas,
+    }).ejecutar(entrada());
     expect(r.total).toBe(0);
     expect(r.porEstado).toEqual({ RECIBIDO: 0, EN_TRAMITE: 0, RESPONDIDO: 0, ARCHIVADO: 0 });
     expect(r.pendientes).toBe(0);
@@ -137,6 +216,7 @@ describe('ConsultarReporteUseCase', () => {
     const r = await new ConsultarReporteUseCase({
       lectura: new LecturaFalsa(FILAS),
       reloj,
+      areas,
     }).ejecutar(entrada());
     const { RECIBIDO, EN_TRAMITE, RESPONDIDO, ARCHIVADO } = r.porEstado;
     expect(RECIBIDO + EN_TRAMITE + RESPONDIDO + ARCHIVADO).toBe(r.total);
@@ -147,6 +227,7 @@ describe('ConsultarReporteUseCase', () => {
       new ConsultarReporteUseCase({
         lectura: new LecturaFalsa(new Error('base caída')),
         reloj,
+        areas,
       }).ejecutar(entrada()),
     ).rejects.toThrow('base caída');
   });
@@ -155,6 +236,7 @@ describe('ConsultarReporteUseCase', () => {
     const r = await new ConsultarReporteUseCase({
       lectura: new LecturaFalsa(FILAS),
       reloj,
+      areas,
     }).ejecutar(entrada());
     const texto = JSON.stringify(r).toLowerCase();
     expect(texto).not.toContain('atendid');

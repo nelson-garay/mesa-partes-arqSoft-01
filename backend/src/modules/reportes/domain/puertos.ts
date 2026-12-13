@@ -16,3 +16,11 @@ export interface LecturaDeConteos {
    */
   contarPorHechos(periodo: Periodo, alcance: Alcance): Promise<ConteoPorHechos[]>;
 }
+
+export interface NombresDeAreas {
+  /**
+   * El nombre del área, o `null` si no existe. Una desactivada SÍ devuelve su nombre. Lo implementa
+   * `aplicacion.ts` sobre Administración: `reportes` no la importa (FR-022).
+   */
+  nombreDe(areaId: string): Promise<string | null>;
+}

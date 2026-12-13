@@ -19,6 +19,7 @@ import {
 } from './modules/derivacion/index.js';
 import { crearModuloHistorial, type ModuloHistorial } from './modules/historial/index.js';
 import { crearModuloConsulta } from './modules/consulta/index.js';
+import { crearModuloReportes } from './modules/reportes/index.js';
 import { crearModuloNotificaciones } from './modules/notificaciones/index.js';
 import { crearModuloRecepcion } from './modules/recepcion/index.js';
 import {
@@ -202,6 +203,16 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
       ? {}
       : { sondeoTareasSegundos: deps.sondeoTareasSegundos }),
   });
+  // 007: Reportes es una hoja, se crea al final. Lee sus tablas con su propio SQL de solo lectura (ADR-018);
+  // lo ajeno (el nombre de un área) le llega por un puerto estructural, no por un import (FR-022).
+  const reportes = crearModuloReportes({
+    pool,
+    reloj,
+    requerirRol,
+    areas: {
+      nombreDe: async (areaId) => (await administracion.areas.obtener(areaId))?.nombre ?? null,
+    },
+  });
 
   const app = crearApp({
     logger,
@@ -219,6 +230,7 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
       app.use('/api/v1', recepcion.rutas);
       app.use('/api/v1', derivacion.rutas);
       app.use('/api/v1', respuestas.rutas);
+      app.use('/api/v1', reportes.rutas);
     },
   });
 
@@ -232,5 +244,6 @@ export async function construirAplicacion(deps: DependenciasAplicacion) {
     derivacion,
     respuestas,
     consulta,
+    reportes,
   };
 }

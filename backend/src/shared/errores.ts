@@ -65,6 +65,20 @@ export class DatosInvalidosError extends ErrorDelSistema {
   }
 }
 
+/**
+ * 007 · Reportes (ADR-021): un rol que no es Operador envió `areaId` → 400 FILTRO_NO_PERMITIDO. Código
+ * propio y no `ENTRADA_INVALIDA`: la forma de la entrada es válida, lo que no se permite es el filtro,
+ * y un intento de manipulación debe verse y poder probarse (FR-011, SC-003).
+ */
+export class FiltroNoPermitidoError extends ErrorDelSistema {
+  readonly codigo = 'FILTRO_NO_PERMITIDO';
+  constructor(
+    mensaje = 'Su rol no puede filtrar el reporte por área: se muestran los expedientes que le corresponden.',
+  ) {
+    super(mensaje);
+  }
+}
+
 /** Motivos de rechazo de una contraseña (FR-033; contracts/openapi.yaml › ProblemaContrasena). */
 export type MotivoRechazoContrasena =
   | 'MUY_CORTA'

@@ -7,31 +7,33 @@ ejecutado. Fechas en hora de Lima.
 
 **T001 — sin Docker, rama `007-reportes-minimos`, antes de tocar código** (2026-12-12).
 
-| Comando | Resultado |
-|---|---|
-| `cd backend && npm run typecheck` | Sin errores |
-| `cd backend && npm run lint` | Sin errores ni advertencias |
+| Comando                           | Resultado                                                         |
+| --------------------------------- | ----------------------------------------------------------------- |
+| `cd backend && npm run typecheck` | Sin errores                                                       |
+| `cd backend && npm run lint`      | Sin errores ni advertencias                                       |
 | `cd backend && npm run depcruise` | «no dependency violations found» (339 módulos, 1353 dependencias) |
-| `cd backend && npm run test:unit` | 65 suites, **846 pruebas, todas en verde** |
-| `cd frontend && npm test` | 17 suites, **183 pruebas, todas en verde** |
+| `cd backend && npm run test:unit` | 65 suites, **846 pruebas, todas en verde**                        |
+| `cd frontend && npm test`         | 17 suites, **183 pruebas, todas en verde**                        |
 
 **Qué falla antes de tocar nada:** nada.
 
-**T002 [MANUAL] — con Docker:** sin ejecutar (la hace el responsable). Pendiente anotar aquí las pruebas
-que ya fallan por causas ajenas a la 007.
+**T002 [MANUAL] — con Docker:** cerrada **sin repetir la corrida**, por [DECISIÓN] del usuario. La línea base con
+Docker se toma de la última verificación de la 005: integración **491/491 en 60 suites**, contrato **101/101 en
+14 suites**, y CI **#71 en verde sobre `main`**. Por tanto, pruebas que ya fallan por causas ajenas a la 007: ninguna.
+(Esta cifra no la ejecutó Claude en esta sesión: es la que el responsable aporta de la 005.)
 
 ## Fase 1
 
 ### T021 — Verificación sin Docker (2026-12-12)
 
-| Comando | Resultado |
-|---|---|
-| `npx prettier --write` sobre lo tocado | Aplicado a `src/modules/reportes`, `tests/unit/reportes`, `tests/integration/reportes`, `tests/unit/shared/arquitectura-007.test.ts` y `.dependency-cruiser.cjs` |
-| `cd backend && npm run lint` | Sin errores (tras corregir una aserción innecesaria en `reporte.test.ts`) |
-| `npx prettier --check` (mismas rutas) | «All matched files use Prettier code style!» |
-| `cd backend && npm run typecheck` | Sin errores (incluye los 4 archivos de integración nuevos y `soporte.ts`) |
-| `cd backend && npm run depcruise` | «no dependency violations found» (348 módulos, 1377 dependencias; la línea base era 339 y 1353) |
-| `cd backend && npm run test:unit` (suite completa) | 71 suites, **1045 pruebas, todas en verde** (línea base: 65 y 846; diferencia: 6 suites y 199 pruebas nuevas) |
+| Comando                                            | Resultado                                                                                                                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npx prettier --write` sobre lo tocado             | Aplicado a `src/modules/reportes`, `tests/unit/reportes`, `tests/integration/reportes`, `tests/unit/shared/arquitectura-007.test.ts` y `.dependency-cruiser.cjs` |
+| `cd backend && npm run lint`                       | Sin errores (tras corregir una aserción innecesaria en `reporte.test.ts`)                                                                                        |
+| `npx prettier --check` (mismas rutas)              | «All matched files use Prettier code style!»                                                                                                                     |
+| `cd backend && npm run typecheck`                  | Sin errores (incluye los 4 archivos de integración nuevos y `soporte.ts`)                                                                                        |
+| `cd backend && npm run depcruise`                  | «no dependency violations found» (348 módulos, 1377 dependencias; la línea base era 339 y 1353)                                                                  |
+| `cd backend && npm run test:unit` (suite completa) | 71 suites, **1045 pruebas, todas en verde** (línea base: 65 y 846; diferencia: 6 suites y 199 pruebas nuevas)                                                    |
 
 Pruebas nuevas, todas en verde: T003 `arquitectura-007` 17 · T006 `periodo` 69 · T008 `estado-reporte` 21
 (matriz de las 8 combinaciones contra `calcularEstado`) · T010 `reporte` 11 · T013 `sql-tablas-permitidas` 65 ·
@@ -47,6 +49,64 @@ en rojo registrada**. En T014 a T017 no se comprobó (necesitan Docker).
 **T017 no puede pasar todavía**: llama a `GET /api/v1/reportes/expedientes`, que se crea en la Fase 2 (T031 y T032).
 Hoy responde 404. Las otras tres (T014 a T016) no dependen de esa ruta.
 
-### T022 — Verificación con Docker [MANUAL]
+### T022 — Verificación con Docker [MANUAL] (2026-12-12)
 
-Sin ejecutar. Pendiente anotar resultado y fecha.
+Ejecutada por el responsable: integración de **T014, T015 y T016**: **3 suites, 26 pruebas, todas en verde, 13,6 s**.
+(Dato aportado por el responsable; Claude no ejecutó Docker.)
+
+**T017 queda diferida al cierre de la Fase 2** por [DECISIÓN] del usuario: necesita `GET /reportes/expedientes`,
+que se crea en T031 y T032. **Sigue siendo obligatoria** (aprobación A) y permanece abierta en `tasks.md`. Si falla
+al correrla, se detiene todo: el reporte y la consulta del ciudadano se contradicen. Comando, una vez hecha la Fase 2:
+`cd backend && npm run test:integration -- reportes/equivalencia-con-seguimiento`.
+
+## Fase 2 — Alcance por rol en el servidor
+
+### T034 — Verificación sin Docker (2026-12-12)
+
+**Corrida en rojo (antes de implementar T028 a T033)**, con las pruebas de T023, T024, T019 ajustada (T030) y la
+de rutas con piezas falsas:
+`npm run test:unit -- reportes/alcance reportes/filtros reportes/consultar-reporte reportes/reportes.routes` →
+**4 suites falladas de 4; 25 pruebas falladas, 17 en verde, 42 en total.** Detalle: `alcance.test.ts` y
+`filtros-esquema.test.ts` no cargan (los módulos no existen: 0 pruebas ejecutadas); `consultar-reporte.test.ts`,
+3 falladas (eco del alcance con el nombre del área y los dos casos de 404/área de sesión; las otras 17 eran las
+anteriores); `reportes.routes.test.ts`, 22 falladas (la ruta no existía). `tsc` también marcaba los errores.
+
+**Corrida en verde (después):**
+
+| Comando                                                                                                                                                                  | Resultado                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npx prettier --write` sobre lo tocado                                                                                                                                   | Aplicado (`src/modules/reportes`, `src/aplicacion.ts`, `src/shared/errores.ts`, `src/shared/http/errores.middleware.ts`, `tests/unit/reportes`, `tests/integration/reportes`, `tests/contract/reportes.contract.test.ts`) |
+| `cd backend && npm run lint`                                                                                                                                             | Sin errores (tras quitar un import sin uso y dos aserciones innecesarias)                                                                                                                                                 |
+| `npx prettier --check src/modules/reportes src/aplicacion.ts src/shared openapi tests/unit/reportes tests/integration/reportes tests/contract/reportes.contract.test.ts` | «All matched files use Prettier code style!»                                                                                                                                                                              |
+| `cd backend && npm run typecheck`                                                                                                                                        | Sin errores (incluye integración y contrato)                                                                                                                                                                              |
+| `cd backend && npm run depcruise`                                                                                                                                        | «no dependency violations found» (353 módulos, 1401 dependencias)                                                                                                                                                         |
+| `cd backend && npm run test:unit` (suite completa)                                                                                                                       | 74 suites, **1146 pruebas, todas en verde** (Fase 1: 71 y 1045; sin regresión)                                                                                                                                            |
+
+Pruebas unitarias nuevas o ajustadas de la fase, en verde: T023 `alcance` 21 · T024 `filtros-esquema` 54 · T019/T030
+`consultar-reporte` 20 (eran 16) · `reportes.routes` 22 (la ruta real con pool falso: 400 `FILTRO_NO_PERMITIDO` sin leer la
+base, el área sale de la sesión, 404, 401, 403, forma del contrato). `reportes` + `arquitectura-007`: 9 suites, 300 pruebas.
+
+**Con Docker, ver «T035» más abajo:** T025, T026, T027 y T017 se ejecutaron después y pasaron.
+
+**«Debe fallar primero»**: T025, T026 y T027 **no tuvieron corrida en rojo con Docker**; solo la hubo unitaria (la de arriba,
+que cubre T023, T024, T030 y la ruta con piezas falsas). T017 tampoco tuvo una corrida en rojo con Docker.
+
+### T035 — Verificación con Docker [MANUAL] (2026-12-12, stack apagado)
+
+Medida por el responsable (Claude no ejecutó Docker):
+
+| Qué                       | Resultado                                                                                                                                                                                                                    |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Integración de `reportes` | **6 suites y 64 pruebas, todas en verde, 35,3 s**: `equivalencia-con-seguimiento` (T017), `alcance-por-rol` (T025), `administrador` (T026), `lectura-de-conteos` (T014), `permisos-solo-lectura` (T016) y `huso-lima` (T015) |
+| Contrato                  | **15 suites y 121 pruebas, todas en verde, 99,5 s**: las 14 suites y 101 pruebas de la base más `reportes.contract.test.ts` (T027) con 20 pruebas nuevas                                                                     |
+
+Con esto quedan cerradas **T017** (obligatoria, diferida de la Fase 1: el estado de `POST /publico/seguimiento` coincide con el
+que cuenta el reporte), **T025**, **T026**, **T027** y **T035**. El punto de control de la Fase 1 («la matriz y la equivalencia con
+el seguimiento pasan») queda cumplido. La comprobación a mano con `curl` que menciona T035 no se hizo: sus dos afirmaciones (400
+al Usuario de área con `areaId` ajeno; sin campos de expediente para el Administrador) las cubren T025 y T026.
+
+### T036 — Regresión de 001 a 005 [MANUAL]
+
+**Abierta.** La regresión de 001 a 005 tras tocar `aplicacion.ts` la hará el CI al subir la rama; se registrará aquí con el
+CI como fuente (número de ejecución y resultado). Hasta entonces, lo único medido es que el contrato de la base (14 suites y
+101 pruebas) pasa con la 007 integrada; la integración completa de 001 a 005 no se ha corrido con estos cambios.

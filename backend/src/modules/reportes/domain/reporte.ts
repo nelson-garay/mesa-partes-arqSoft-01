@@ -3,7 +3,6 @@
  * Invariante (SC-001): `total` = RECIBIDO + EN_TRAMITE + RESPONDIDO + ARCHIVADO. Si no se cumpliera
  * es un error de programación y no se entrega un número engañoso. No existe «atendidos» (FR-006).
  */
-import type { Alcance } from './alcance-tipos.js';
 import type { Periodo } from './periodo.js';
 import {
   ESTADOS_DEL_REPORTE,
@@ -69,10 +68,14 @@ export function conteosDesdeFilas(filas: readonly ConteoPorHechos[]): ConteosDel
 export const AVISO_ESTADO_ACTUAL =
   'Los estados son los actuales, no los que tenía cada expediente en su fecha de ingreso.';
 
+/** El alcance con el nombre del área, para mostrarlo (`null` si no se pudo leer; nunca falla por eso). */
+export type AlcanceDelReporte =
+  { tipo: 'GLOBAL' } | { tipo: 'AREA'; areaId: string; areaNombre: string | null };
+
 /** El resultado del caso de uso (data-model › Reporte). */
 export interface Reporte extends ConteosDelReporte {
   periodo: Periodo;
-  alcance: Alcance;
+  alcance: AlcanceDelReporte;
   /** Eco de lo que pidió el usuario; el servidor no oculta nada por ellos (aprobación F). */
   filtros: { estado: EstadoReporte | null; areaId: string | null };
   /** El estado que la pantalla destaca (el filtro `estado`, solo de presentación). */

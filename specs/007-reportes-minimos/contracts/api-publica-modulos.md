@@ -70,12 +70,11 @@ monta desde `reportes.module.ts` solo si ambos llegan (tareas T063 y T064).
 
 ```ts
 interface LecturaDeConteos {
-  /** Cuántos expedientes hay por combinación de hechos, para un rango de fechas de Lima y un alcance. */
-  contarPorHechos(consulta: {
-    desde: string;                 // 'AAAA-MM-DD' (incluido), fecha de calendario de Lima
-    hasta: string;                 // 'AAAA-MM-DD' (excluido)
-    areaId: string | null;         // null = todo el sistema
-  }): Promise<ConteoPorHechos[]>;  // como máximo 8 filas; vacío = cero expedientes
+  /** Cuántos expedientes hay por combinación de hechos, para un periodo (hora de Lima) y un alcance. */
+  contarPorHechos(
+    periodo: Periodo,                // { tipo, valor, desde, hasta }: `desde` incluido y `hasta` excluido, 'AAAA-MM-DD' de Lima
+    alcance: Alcance,                // { tipo: 'GLOBAL' } | { tipo: 'AREA', areaId }
+  ): Promise<ConteoPorHechos[]>;     // como máximo 8 filas; vacío = cero expedientes
 }
 
 interface ConteoPorHechos {

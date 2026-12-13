@@ -17,6 +17,7 @@ import {
   DocumentoAlteradoError,
   ErrorDelSistema,
   FaltaIdempotencyKeyError,
+  FiltroNoPermitidoError,
   FaltaIfMatchError,
   NoAutenticadoError,
   NoEncontradoError,
@@ -60,6 +61,7 @@ export function responderProblema(
 
 function estadoHttp(error: ErrorDelSistema): number {
   if (error instanceof DatosInvalidosError) return 400;
+  if (error instanceof FiltroNoPermitidoError) return 400;
   if (error instanceof NoAutenticadoError) return 401;
   if (error instanceof AccesoDenegadoError) return 403;
   if (error instanceof NoEncontradoError) return 404;
