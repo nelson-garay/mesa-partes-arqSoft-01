@@ -114,7 +114,7 @@ la acción.
    una nueva conformidad; las anteriores permanecen en el historial y rige la última.
 7. **Dada** la conformidad de un voucher, **cuando** el administrado consulta su expediente,
    **entonces** no la ve (la comunicación al administrado de un voucher no conforme corresponde a
-   la observación, funcionalidad 004).
+   la observación, funcionalidad 004, ya construida en [004-observacion-subsanacion](../004-observacion-subsanacion/spec.md); la conformidad sigue sin implementar).
 
 ---
 
@@ -226,7 +226,7 @@ deniega archivar a quien no corresponde.
 - **Falla al registrar el evento**: la respuesta, la conformidad o el archivo no se aplican
   (Principio I).
 - **Respuesta y observación** (004): una respuesta no reemplaza una observación; la relación
-  entre ambas se define en la 004.
+  entre ambas se define en la 004, que **no impide** responder ni archivar un expediente observado (limitación documentada, [PENDIENTE] 3 de la 004).
 
 ## Requisitos *(obligatorio)*
 
@@ -270,7 +270,7 @@ deniega archivar a quien no corresponde.
   conformidad debe registrarse antes de responder. Valor inicial *(configurable)*: **no se exige**.
 - **FR-011**: El resultado de la conformidad NO se muestra al administrado en esta funcionalidad.
   Qué ocurre con un voucher no conforme (observación, devolución al administrado) pertenece a la
-  funcionalidad 004.
+  funcionalidad 004 ([004-observacion-subsanacion](../004-observacion-subsanacion/spec.md), construida; la conformidad del voucher no).
 
 **Consulta de seguimiento (RF22, RF23, HU14; Principio IV, ADR-004)**
 
@@ -429,7 +429,7 @@ Las metas de tiempo son del proyecto para validar AC01, AC05 y AC06, no requisit
 
 ## Fuera de alcance
 
-- Observaciones, subsanación y la comunicación de un voucher no conforme al administrado (004).
+- Observaciones, subsanación y la comunicación de un voucher no conforme al administrado (004, construida; la conformidad del voucher sigue sin implementar).
 - Firma digital de respuestas (006) y reportes (007).
 - Derivación múltiple (historia 5 de 003, diferida).
 - Pagos o su verificación contra una entidad bancaria.
@@ -456,7 +456,7 @@ Los valores *configurables* son iniciales y quedan **pendientes de validación p
   no un cierre.
 - **Estados para el administrado [PENDIENTE]**: *Recibido*, *En trámite*, *Respondido* y
   *Archivado* se calculan a partir de las derivaciones, las respuestas y el archivo; los nombres
-  deben validarse con el instituto. No hay estados de observación (004).
+  deben validarse con el instituto. No hay estados de observación (004: «Observado» es una condición, no un estado).
 - **Límites de consulta**: los de FR-017 son valores iniciales de proyecto, no del instituto, y se
   ajustan con la experiencia real. El bloqueo por código puede usarse para molestar al
   administrado; es una limitación aceptada y acotada a 15 minutos.

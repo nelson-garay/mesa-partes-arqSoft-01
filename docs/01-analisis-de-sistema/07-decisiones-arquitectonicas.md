@@ -81,12 +81,12 @@ ADR-001 a ADR-017 no se modifican. La 007 no agrega tecnologías, contenedores n
 
 | ADR | Estado | Pendiente |
 |---|---|---|
-| ADR-024 | **[DECISIÓN]** (2026-12-13), aprobada con el plan de `specs/004-observacion-subsanacion/plan.md` | Confirmar que la 013 sigue libre al escribirla |
+| ADR-024 | **[DECISIÓN]** (2026-12-13), aprobada con el plan de `specs/004-observacion-subsanacion/plan.md` | La 013 estaba libre y se escribió como `013_observaciones.sql` (T001); su aplicación y sus pruebas de integración se ejecutaron en la fase A (ver `specs/004-observacion-subsanacion/validacion.md`) |
 | ADR-025 | **[DECISIÓN]** (2026-12-13) | El tope de 10 archivos por envío es un límite técnico configurable **[DECISIÓN]**, no una regla institucional |
 | ADR-026 | **[DECISIÓN]** (2026-12-13) | Aprobado el uso de `token_envio_hash` como dueño efímero (evita una migración sobre `recepcion`) |
-| ADR-027 | **[DECISIÓN]** (2026-12-13) | **[PENDIENTE]** D-03: competencia por tipo de trámite |
-| ADR-028 | **[DECISIÓN]** (2026-12-13) | **[PENDIENTE]** con el docente: lista de documentos visible para el administrado (spec 004, pendiente 7); el recorrido público no cambia: la observación es un aviso destacado |
-| ADR-029 | **[DECISIÓN]** (2026-12-13) | **[PENDIENTE]** con el docente: que el aviso sin motivo sea suficiente; el reenvío manual del aviso queda fuera de la primera entrega (recorte opcional) |
+| ADR-027 | **[DECISIÓN]** (2026-12-13) | **[PENDIENTE]** D-03: competencia por tipo de trámite. Entregada la política copiada de `PoliticaRespuesta` (cualquier área con atención vigente) |
+| ADR-028 | **[DECISIÓN]** (2026-12-13) | **[PENDIENTE]** con el docente: lista de documentos visible para el administrado (spec 004, pendiente 7); el recorrido público no cambia: la observación es un aviso destacado. **No implementado en la entrega:** la marca «observado» en bandejas y en Mesa de Partes (fases E1 y E3): `CondicionObservado` existe pero no se conecta a esos consumidores |
+| ADR-029 | **[DECISIÓN]** (2026-12-13) | **[PENDIENTE]** con el docente: que el aviso sin motivo sea suficiente; el reenvío manual del aviso **no se implementó** (fase E4, recorte opcional) |
 | ADR-030 | **[DECISIÓN]** (2026-12-13) | — |
 | ADR-031 | **[DECISIÓN]** (2026-12-13) | — |
 

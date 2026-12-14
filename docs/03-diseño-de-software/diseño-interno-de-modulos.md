@@ -548,3 +548,42 @@ Un módulo nuevo, `reportes`, con la misma estructura (`domain`, `application`, 
 ### 8.4 Qué sigue pendiente
 
 El significado de «atendidos» (RF35) y los permisos del Administrador frente a la HU21 son **[PENDIENTE] con el docente**; los permisos viven en una sola función (`alcanceDe`) para que cambiarlos sea editar ese archivo y su prueba.
+
+---
+
+## 9. Funcionalidad 004: observación y subsanación
+
+Un módulo nuevo, `observaciones`, con la misma estructura (`domain`, `application`, `infrastructure`, `presentation`, `observaciones.module.ts`, `index.ts`), más cambios **aditivos** en Recepción y Consulta. No es una hoja (Consulta y Recepción leen sus hechos por puertos que `aplicacion.ts` inyecta), pero ningún módulo la importa y ella no importa a Derivación, Respuestas, Consulta ni Reportes (cinco reglas de dependency-cruiser). Las clases están en `04-modelo-c4/Nivel4-DiagramadeCodigo.md`, sección 3.2.
+
+### 9.1 Capas
+
+| Capa | Contiene |
+|---|---|
+| Dominio | `Observacion` (motivo de 1 a 2000 caracteres), `PoliticaObservacion` (copia de `PoliticaRespuesta`), `documento-version.ts` (versiones vigentes y reemplazos) y los puertos del módulo |
+| Aplicación | `PrepararObservacionUseCase`, `RegistrarObservacionUseCase`, `ListarObservacionesUseCase`, `SubsanarExpedienteUseCase` y `DescargarDocumentoSubsanacionUseCase` |
+| Infraestructura | Repositorio del esquema `observaciones` (migración 013, tres tablas de solo anexado), lecturas de solo lectura (`crearObservacionesPublicas`, `crearDocumentosSubsanacion`, `crearCondicionObservado`) y adaptadores a Recepción, Notificaciones e Historial |
+| Presentación | Rutas `/api/v1/observaciones/*` del personal; la subsanación pública vive en Consulta (`POST /api/v1/publico/seguimiento/subsanacion`) |
+
+### 9.2 Patrón: sección crítica por expediente
+
+Observar y subsanar toman primero el bloqueo del expediente con `bloquear(expedienteId)`, que **se añadió** a `CompuertaExpediente` de Derivación (`pg_advisory_xact_lock` sobre `derivacion:<id>`, la misma clave que usan derivar, devolver, responder y archivar). Dentro del bloqueo se lee el estado, se aplica la regla y se escribe; así dos observaciones, o dos reemplazos del mismo documento, no pasan a la vez (exactamente una prospera). El bloqueo es la primera defensa; los disparadores y los `UNIQUE` de la migración 013 son la segunda (ADR-027).
+
+### 9.3 Patrón: condición leída por puerto
+
+«Observado» no se guarda en el expediente ni cambia el estado público: se **lee** de las observaciones. Cada consumidor declara su propio puerto y `aplicacion.ts` lo cumple con una consulta de solo lectura de `observaciones` (ADR-028). En la entrega, Consulta lee la observación vigente por `ObservacionesPublicas`. El puerto `CondicionObservado` y `crearCondicionObservado(pool)` existen, pero **ninguna bandeja ni pantalla de Mesa de Partes lo usa todavía** (fases E1 y E3 no implementadas).
+
+### 9.4 Flujos
+
+**Observar**: `POST /observaciones/expedientes/{id}/observaciones` con `Idempotency-Key` → bloqueo del expediente → `PoliticaObservacion` (`403` con `ROL_SIN_PERMISO`, `SOLO_CONOCIMIENTO` o `SIN_ATENCION_VIGENTE`; `409 EXPEDIENTE_ARCHIVADO` u `OBSERVACION_YA_VIGENTE`) → inserta la observación → programa el aviso `AVISO_OBSERVACION` (sin motivo ni clave) y registra `OBSERVACION_REGISTRADA`, en una transacción. Sin correo: `SIN_CORREO`. Si el envío falla después, la observación sigue vigente y el aviso queda `FALLIDO`.
+
+**Subsanar**: ver la secuencia de `Nivel4-DiagramadeCodigo.md`. La autenticación con código y clave ocurre **antes del primer archivo** (ADR-025); los archivos usan el volumen y el validador de Recepción con un dueño efímero (ADR-026); todo o nada.
+
+**Descargar una versión**: el evento se registra **antes** de entregar el archivo; con el historial caído, `503 AUDITORIA_NO_DISPONIBLE` y ningún archivo (ADR-030).
+
+### 9.5 Configuración y límites
+
+`SUBSANACION_MAX_ARCHIVOS` (10; rango de 1 a 20) es un límite técnico, no una regla institucional. El aviso usa la misma dirección que el de respuestas (`RESPUESTA_AVISO_URL`). En Caddy, `SUBSANACION_MAXIMO_CUERPO` (32 MiB) limita el cuerpo de la ruta de subsanación.
+
+### 9.6 Qué sigue pendiente
+
+La competencia por tipo de trámite (D-03) y los siete pendientes de la spec 004 son **[PENDIENTE] con el docente**. No hay reenvío manual del aviso, historial de observaciones anteriores en pantalla ni marca «observado» en las bandejas (ver `specs/004-observacion-subsanacion/validacion.md`).

@@ -84,6 +84,8 @@ Abrir la caja «Sistema de Gestión Documentaria» del nivel 1 y mostrar los **c
 > `docker-compose.pruebas.yml` y en las pruebas con Testcontainers; **no** es un contenedor del
 > despliegue de producción, que sigue teniendo los cinco contenedores de esta tabla.
 
+> **Funcionalidad 004 (observación y subsanación): sin cambios en este nivel.** No agrega contenedores, tecnologías ni dependencias: el módulo `observaciones` corre dentro del contenedor API Backend, guarda sus tres tablas en PostgreSQL (migración 013) y sus archivos en el mismo volumen de Recepción. Solo cambia la configuración de Caddy: un límite de cuerpo propio para `/api/v1/publico/seguimiento/subsanacion` (`SUBSANACION_MAXIMO_CUERPO`, 32 MiB por defecto).
+
 ### Pendientes por definir
 
 | Tema | Detalle |

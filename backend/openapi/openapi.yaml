@@ -1738,8 +1738,8 @@ paths:
         con su declaración (AGREGA o REEMPLAZA), la versión que reemplazan y su huella. Sin acceso: `403` y
         `ACCESO_DENEGADO` en el historial, sin revelar contenido.
 
-        Un Operador de Mesa de Partes **no** usa esta ruta: ve solo la condición `observado` en
-        `/recepcion/*` (fase D).
+        Un Operador de Mesa de Partes **no** usa esta ruta. La condición `observado` en las bandejas y en
+        `/recepcion/*` **no está implementada** en esta entrega (fases recortables E1 y E3 de la 004).
       parameters:
         - { $ref: '#/components/parameters/ExpedienteId' }
       responses:
@@ -2418,7 +2418,7 @@ components:
 
     EstadoPublico:
       type: string
-      description: Los cuatro estados que ve el administrado. No hay estado «Atendido» ni «Observado» (FR-006)
+      description: Los cuatro estados que ve el administrado. No hay estado «Atendido» ni «Observado» (FR-006). Observado es una condición, no un estado
       enum: [RECIBIDO, EN_TRAMITE, RESPONDIDO, ARCHIVADO]
 
     Reporte:

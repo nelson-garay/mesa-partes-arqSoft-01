@@ -27,6 +27,8 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 | Decorator | Administración → Caché | Consultar los catálogos de áreas y tipos de trámite más rápido sin modificar el repositorio | Redis | `cached-catalogo.repository.ts` (`CachedCatalogoRepository` y `CachedAreasRepository`) |
 | Cola de trabajos (productor–consumidor) | Módulos → Notificaciones | Un fallo del correo no debe detener el trámite | pg-boss sobre PostgreSQL, encolado en la misma transacción (ADR-013) | `programar-envio.use-case.ts`, `pgboss-cola-envios.ts`, `enviar-correo.worker.ts` |
 | Unit of Work | Todos los módulos → Historial (ADR-011) | Guardar una actuación y registrarla en el historial deben ir en una sola transacción | Transacción de `pg` compartida mediante `AsyncLocalStorage` | `src/shared/db/unidad-de-trabajo.ts` |
+| Sección crítica por expediente | Observaciones, Respuestas, Derivación → Derivación | Dos actuaciones simultáneas sobre un expediente (dos observaciones, dos reemplazos del mismo documento) no deben prosperar ambas | Bloqueo `pg_advisory_xact_lock` de PostgreSQL por expediente, tomado con `bloquear(expedienteId)` de `CompuertaExpediente` (ADR-027) | `compuerta-expediente.ts`, `postgres-compuerta-expediente.ts` |
+| Condición leída por puerto | Consulta → Observaciones | «Observado» no es un estado: se lee de las observaciones sin que el consumidor las importe | Puerto que declara el consumidor y que `aplicacion.ts` cumple con una consulta de solo lectura (ADR-028); hoy lo usa Consulta, y `CondicionObservado` queda sin conectar | `observaciones-publicas.port.ts`, `postgres-observaciones-publicas.ts`, `postgres-condicion-observado.ts` |
 
 ## Cómo funciona cada patrón
 
@@ -39,6 +41,8 @@ Documentar los patrones de diseño aplicados en el backend del Sistema de Gesti�
 | Decorator | Busca primero en Redis; si no está, consulta PostgreSQL y lo guarda en Redis para la próxima vez (5 minutos). Cada cambio borra la copia **después de confirmar** la transacción (gancho de la Unit of Work), y si Redis no responde se consulta PostgreSQL directamente. |
 | Cola de trabajos | El módulo deja la notificación en la cola y continúa; un proceso aparte (worker) envía el correo y reintenta si falla. |
 | Unit of Work | El caso de uso pide `ejecutar(...)`; todos los repositorios, incluido el del Historial, usan la misma transacción, y si algo falla se revierte todo. |
+| Sección crítica por expediente | Antes de decidir, el caso de uso toma el bloqueo del expediente; quien llega segundo espera y encuentra el estado ya cambiado. |
+| Condición leída por puerto | El módulo que necesita saber si algo está observado pregunta por su propio puerto; no hay un campo «observado» que guardar ni que sincronizar. |
 
 ## Beneficio
 

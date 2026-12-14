@@ -4,7 +4,7 @@
 
 **Creada**: 2026-12-13
 
-**Estado**: Borrador
+**Estado**: Construida (fases A a D, núcleo) con la verificación **incompleta**: faltan la corrida de cierre de integración y contrato (T069), el E2E, el recorrido manual y el k6; las fases recortables E1 a E4 **no se implementaron**. Ver [validacion.md](validacion.md)
 
 **Entrada**: descripción del usuario: "Funcionalidad 004 – Observación y subsanación de expedientes".
 Es una versión recortada (lite) por el plazo de entrega. Especifica solo el qué y el por qué.
@@ -440,6 +440,21 @@ consulta pública dan el mismo estado para cada uno, y el filtro «Observado» s
 - **Descarga por el administrado** de los documentos que presentó o de sus versiones anteriores.
 - **Competencia por tipo de trámite** (D-03): sigue el criterio de la 005.
 - **Notificaciones por otros canales** (mensajes de texto) y recordatorios.
+
+## Limitaciones de esta entrega
+
+Lo que la entrega **no** hace, además de lo ya listado en «Fuera de alcance»:
+
+- **Fases recortables no implementadas (E1 a E4)**, por falta de tiempo antes del corte (lunes 2026-12-14, 14:00), en el
+  orden de recorte pactado: **E1** marca de solo lectura «Observado» en Mesa de Partes (D6); **E2** historial de
+  observaciones anteriores en pantalla (D5; la API sigue devolviéndolo en `GET …/observaciones`); **E3** marca
+  «observado» en las bandejas (D1); **E4** reenvío manual del aviso (A10, opcional). El puerto `CondicionObservado`
+  y `crearCondicionObservado` existen, pero ningún módulo los usa.
+- **Sin pasos nuevos en el recorrido público** («observación registrada», «subsanación recibida»): la observación es un
+  aviso destacado (FR-015).
+- **Responder y archivar con observación vigente no se impide** ([PENDIENTE] 3).
+- **Sin aviso al área** cuando el administrado subsana, y **sin descarga por el administrado** de sus documentos.
+- FR-029 de la 003 (presentación del expediente observado en las bandejas) sigue **Parcial**, porque E3 no se hizo.
 
 ## Dependencias
 

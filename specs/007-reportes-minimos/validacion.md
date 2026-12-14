@@ -374,3 +374,7 @@ T086 sigue **abierta**: este borrador debe revisarse cuando se cierren T082 a T0
 - **Mejora de `BotonInforme`:** que `Reporte` le pase los filtros mostrados por `acciones` (hoy los lee del formulario).
 - **Volumen real del instituto:** la decisión «sin índice» se midió con 18 000 expedientes.
 
+
+### Mitigación 5 de ADR-018 demostrada por la 004 (2026-12-13)
+
+La mitigación 5 de ADR-018 (quien cambie los hechos de estado debe actualizar la lectura, la precedencia y las matrices) la ejerció la **004** con «Observado» (ADR-031): «Observado» es una condición y no un hecho de estado, por lo que `reportes/`, `estado-publico.ts` y las pruebas de 007 **no se tocaron**. Las pruebas de la 004 son `reportes-no-menciona-observaciones.test.ts` (T051, unitaria, **verificada en verde**), `equivalencia-con-observacion.test.ts` (T050, integración) y `reportes-observado.contract.test.ts` (T052, contrato). T050 y T052 entran en las corridas completas de integración (694 de 695) y de contrato (145 de 146) de la fase B de la 004; en cada una falló una prueba que se corrigió después y **no se volvió a correr**, y no hay registro de cuál era: por eso T069 sigue abierta y T050 y T052 no se dan por demostradas. Detalle en `specs/004-observacion-subsanacion/validacion.md`.
