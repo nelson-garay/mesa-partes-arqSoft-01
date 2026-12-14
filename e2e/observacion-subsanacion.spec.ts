@@ -16,6 +16,7 @@ import {
   USUARIO_SECRETARIA,
 } from './soporte/derivacion.js';
 import { ingresarComo } from './soporte/sesion.js';
+import { psql } from './soporte/sistema.js';
 
 const sufijo = Date.now().toString(36);
 const MOTIVO = `Falta la copia legible del DNI (${sufijo}).`;
@@ -94,6 +95,10 @@ test('observar, avisar por correo, consultar y subsanar desde el navegador (QS C
   try {
     const admin = await contexto.newPage();
     const erroresAdmin = vigilarConsola(admin);
+    // `limites-proxy.spec.ts` (antes en el orden alfabético) agota el límite por origen durante 60 minutos y
+    // comparte el origen con esta prueba: sin restablecer, la consulta correcta recibiría el bloqueo.
+    // Solo se vacían los contadores aquí; lo que comprueba limites-proxy no se debilita.
+    psql('DELETE FROM consulta.contador_intento');
     await admin.goto('/seguimiento');
     await admin.getByLabel('Código del expediente').fill(tramite.codigo);
     await admin.getByLabel('Clave de consulta').fill(tramite.claveConsulta);

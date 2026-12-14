@@ -186,6 +186,11 @@ prometido en las tareas.
 9. **Otras diferencias que se anotan** (no estaban en la lista del responsable):
    - `SUBSANACION_MAX_ARCHIVOS` está validada en `config.ts` pero **`docker-compose.yml` no la pasa** al backend: se usa el
      valor inicial (10) salvo que se agregue.
+   - **Dependencia del E2E con `limites-proxy.spec.ts`.** `observacion-subsanacion.spec.ts` vacía `consulta.contador_intento`
+     (con `psql`) antes de consultar como administrado, porque `limites-proxy.spec.ts` (que corre justo antes, por orden
+     alfabético) agota el límite por origen durante 60 minutos y comparte el origen. Cualquier otro E2E que consulte la
+     consulta pública **después** de `limites-proxy` tendría el mismo choque. La propuesta A (restablecer los contadores al
+     terminar `limites-proxy`) **no se aplicó** para no editar pruebas de la 005.
    - El aviso usa `RESPUESTA_AVISO_URL` (la misma dirección que el de respuestas); no hay variable propia.
    - Las marcas de `tasks.md` de la fase A (`T002`, `T011`, `T012`, `T020` a `T022`, `T024`, `T026` a `T028`, `T031` a `T034`)
      siguen en `[ ]` con la nota «escrita, sin correr», aunque T036 informa que las corridas de la fase A dieron verde. No se
