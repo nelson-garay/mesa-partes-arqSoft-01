@@ -155,13 +155,9 @@ test('observar, avisar por correo, consultar y subsanar desde el navegador (QS C
     await operador.goto('/recepcion/bandeja');
     // Por defecto la bandeja lista solo los pendientes de revisión: este trámite ya fue derivado
     // (y por tanto revisado), así que no figura en ella. Se espera a que cargue el resultado
-    // (la tabla o el aviso de vacío) para que la ausencia de «Observar» no sea trivial.
+    // (la tabla «Ingresos» existe con o sin filas) para que la ausencia de «Observar» no sea trivial.
     await expect(operador.getByRole('heading', { name: 'Bandeja de ingresos' })).toBeVisible();
-    await expect(
-      operador
-        .getByRole('table', { name: 'Ingresos' })
-        .or(operador.getByText('No hay ingresos con esos filtros.')),
-    ).toBeVisible();
+    await expect(operador.getByRole('table', { name: 'Ingresos' })).toBeVisible();
     await expect(operador.getByRole('button', { name: /observ/i })).toHaveCount(0);
     await operador.goto(`/recepcion/expedientes/${tramite.id}`);
     await expect(operador.getByText(tramite.codigo).first()).toBeVisible();
