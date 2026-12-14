@@ -221,6 +221,10 @@ de área. **Lo que falta:** (1) el aviso con Dirección General no lo comprueba 
 Operador, no con los otros tres roles; (3) la prueba manual en el navegador con los cuatro roles que pide T051 no está registrada.
 Se cierra cuando el responsable anote esa prueba a mano o se añadan esas dos comprobaciones.
 
+**Actualización 2026-12-14: T051 cerrada `[X]`.** Evidencia de sus tres partes: (1) E2E `reportes.spec.ts` en verde (60 de 60 el 2026-12-13; 65 en el CI #85); (2) k6 de
+reportes con p95 ≤ 2000 ms y 0 fallos (28,75 ms y 0 de 2394 en la Fase 3; 77,77 ms y 0 de 2338 en la medición válida posterior); (3) la verificación manual con los cuatro
+roles registrada en «T084» (franja de estados actuales con los cuatro roles; ceros en el periodo vacío con los cuatro roles).
+
 ## Fase 4 — PDF y auditoría (US3)
 
 ### T069 — Verificación sin Docker (2026-12-13)
@@ -289,7 +293,7 @@ Mes Junio 2026 cuadra (252 = 0 + 63 + 63 + 126). **T070 cerrada `[X]`.**
 **7. Pendientes que NO se cierran:**
 - **Mejora de `BotonInforme`:** pasar los filtros por `acciones`. Hoy los lee del formulario al hacer clic, así que el PDF puede diferir de lo que se ve si se cambia un selector sin
   consultar (ver [DECISIÓN] 2).
-- **T051:** la comprobación manual con los cuatro roles sigue abierta.
+- **T051:** la comprobación manual con los cuatro roles se hizo el 2026-12-14 y T051 se cerró (ver «T084»).
 - **Equipo de las mediciones:** CPU y RAM registrados solo para la corrida de T083 (2026-12-13, noche); los k6 anteriores no los registraron.
 
 ### [DECISIÓN] Aprobadas por el usuario (2026-12-13)
@@ -357,9 +361,9 @@ responsable / CI con Docker, donde se indica). «Quién» es quien corrió, no q
 | **SC-001** suma de los cuatro estados = total | Unitaria `reporte` (T010, 11 pruebas) y `consultar-reporte`; integración `lectura-de-conteos` (T014: cada expediente una vez, suma = total); k6 `reportes.k6.js` (check «conteos coherentes»: total = suma de los cuatro, pendientes = Recibido + En trámite) | **Ejecutada** | 2026-12-12 y 2026-12-13 | Claude (unitarias, sin Docker); responsable (T014 con Docker; k6) |
 | **SC-002** estado del reporte = estado de la consulta del administrado | Unitaria `estado-reporte` (T008, matriz de las 8 combinaciones contra `calcularEstado`); integración `equivalencia-con-seguimiento` (T017, sin INSERT directo, contra `POST /publico/seguimiento`) | **Ejecutada** | 2026-12-12 | Claude (matriz); responsable (T017 con Docker, en T035) |
 | **SC-003** Usuario de área y Dirección cuentan 0 expedientes ajenos | Unitaria `alcance` (T023) y `reportes.routes`; integración `alcance-por-rol` (T025); contrato `reportes` (T027) | **Ejecutada** | 2026-12-12 | Claude (unitarias); responsable (T025 y T027 con Docker) |
-| **SC-004** el Administrador obtiene 0 datos de expediente | Integración `administrador` (T026) y contrato `reportes` (T027): **respuestas del sistema**. **En pantalla**: E2E `reportes.spec.ts` (aviso y ausencia del selector de área) | Respuestas: **ejecutada**. Pantalla: **no comprobada a mano** (T051 abierta) | 2026-12-12 (integración); 2026-12-13 (E2E, CI) | Responsable (integración); CI (E2E) |
+| **SC-004** el Administrador obtiene 0 datos de expediente | Integración `administrador` (T026) y contrato `reportes` (T027): **respuestas del sistema**. **En pantalla**: E2E `reportes.spec.ts` (aviso y ausencia del selector de área) | Respuestas: **ejecutada**. Pantalla: **comprobada a mano** el 2026-12-14 (ver «T084»: el Administrador ve «Todo el sistema» solo con conteos, sin selector de área ni botón de PDF) | 2026-12-12 (integración); 2026-12-13 (E2E, CI) | Responsable (integración); CI (E2E) |
 | **SC-005** 23:30 de Lima cuenta en ese día; 00:00 en el siguiente; fin de mes y de año | Integración `huso-lima` (T015): 23:30, 00:00, UTC que cae en otro día de Lima, último instante del mes, febrero bisiesto, 31 de diciembre y sesión en UTC | **Ejecutada** | 2026-12-12 | Responsable (con Docker, en T022) |
-| **SC-006** periodo sin datos muestra ceros y ningún error | Unitaria `consultar-reporte`; integración `lectura-de-conteos` (periodo sin datos = cero filas); E2E `reportes.spec.ts` (año 2099, **solo con el Operador**) | **Parcial**: ceros comprobados con el Operador; **con Usuario de área, Dirección y Administrador no comprobados** (T051 abierta) | 2026-12-12 y 2026-12-13 | Claude; responsable; CI |
+| **SC-006** periodo sin datos muestra ceros y ningún error | Unitaria `consultar-reporte`; integración `lectura-de-conteos` (periodo sin datos = cero filas); E2E `reportes.spec.ts` (año 2099, **solo con el Operador**) | **Ejecutada**: ceros en periodo sin datos comprobados con el Operador (E2E, año 2099) y a mano el 2026-12-14 con los cuatro roles (Operador, Usuario de área, Dirección General, Administrador), sin error (ver «T084») | 2026-12-12, 2026-12-13 y 2026-12-14 | Claude; responsable; CI |
 | **SC-007** el PDF se entrega solo con el evento registrado; con el fallo simulado, ningún PDF | Unitarias T087 (caso de uso con el historial caído y el que no responde) y T088 (HTTP: 503 `AUDITORIA_NO_DISPONIBLE`, sin `%PDF`); integración `informe-auditoria` (T067: 10 pruebas, un evento antes de la entrega, 503 con el historial caído sin PDF, recuperación, 403 sin evento) | **Ejecutada** | 2026-12-13 | Claude (T087 y T088, sin Docker); responsable (T067 con Docker) |
 | **SC-008** reporte en pantalla en menos de 5 s con el volumen de prueba | k6 `reportes.k6.js`, 20 usuarios, 2 min, 18 000 expedientes: p95 **77,77 ms**, máximo **470,04 ms**, 0 de 2338 fallos (medición válida; reemplaza la de 28,75 ms); E2E (65 pruebas en CI) | **Ejecutada** (API; el volumen medido es de 18 000, no de 180 000) | 2026-12-13 | Responsable (k6); CI (E2E) |
 
@@ -398,6 +402,36 @@ Lo que **no** es: una corrida local con `docker compose -f docker-compose.yml -f
 CI (que levanta el stack con Docker y corre las tres suites). Las pruebas nuevas de la 004, la 005 y la 007 hacen que el total supere la línea base;
 ninguna prueba de la línea base figura como fallida. Los números de #111 y #113 los aportó el responsable; esta sesión no ejecutó nada.
 
+### T084 — Verificación manual por roles [MANUAL] (2026-12-14, parcial)
+
+Sesión manual sobre el stack de pruebas (`docker-compose.pruebas.yml`, con Mailpit), base nueva, desde `main` en `4c0b728`. Usuarios: `nelson`
+(Administrador), `operador1` (Operador), `area.a` (Secretaría Académica) y `direccion1` (Dirección General). Periodo **Mes de diciembre de 2026**, con 5
+expedientes: 000001 en trámite, 000002 recibido, 000003 respondido, 000004 archivado y 000005 en trámite en otra área. Se transcribe lo informado
+por el responsable.
+
+| Rol | Alcance mostrado | Total y conteos | Selector de área | Botón de PDF |
+|---|---|---|---|---|
+| Operador (`operador1`) | Todo el sistema | **5**: Recibido 1, En trámite 2, Respondido 1, Archivado 1; Pendientes 3 | Sí | Sí |
+| Usuario de área (`area.a`) | «Expedientes de Secretaría Académica» | **3**: En trámite 1, Respondido 1, Archivado 1, Recibido 0; Pendientes 1 | No | No |
+| Dirección General (`direccion1`) | «Expedientes de Dirección General» | **0**, porque ningún expediente fue derivado a esa área | No | No |
+| Administrador (`nelson`) | «Todo el sistema» | **5**, con los mismos conteos que el Operador; solo conteos | No | No |
+
+- **Periodo vacío (visto a mano el 2026-12-14):** Día 13/12/2026, sin expedientes, con el total y todos los estados en cero y la franja «Los estados son los
+  actuales, no los que tenía cada expediente en su fecha de ingreso.», con los cuatro roles:
+  - Operador: todo en cero.
+  - Usuario de área (`area.a`, 13:37): «Expedientes de Secretaría Académica · Día 2026-12-13».
+  - Administrador (`nelson`, 13:38): «Todo el sistema · Día 2026-12-13».
+  - Dirección General: todo en cero.
+- **PDF del Operador:** el descargado trae título institucional, usuario generador con su rol, fecha y hora de Lima, filtros, conteos y el aviso «Este
+  informe no es un documento firmado digitalmente».
+- **Coincidencias:** el Usuario de área y Dirección coinciden con FR-009, FR-017 y ADR-021; el Administrador, con FR-010. El texto de la HU21
+  («Dirección u operador») sigue **[PENDIENTE]** con el docente.
+- **No verificado a mano:** el error 503 `AUDITORIA_NO_DISPONIBLE`, los escenarios de huso horario (el ingreso a las 23:30) y el `areaId` ajeno del
+  Usuario de área (400). Los dos primeros están cubiertos por pruebas de integración (`informe-auditoria` y `huso-lima`).
+- **T084 sigue abierta**: pide también el ingreso a las 23:30, el `areaId` ajeno (400) y el 503 con el historial detenido, y eso no se hizo a mano.
+- **Referencia cruzada:** el defecto de «· ·» en la lista de Respuestas, hallado en esta misma sesión manual y corregido en el PR #9, consta en
+  `specs/005-respuesta-consulta-archivo/validacion.md`.
+
 ### T086 (borrador) — Lo NO ejecutado y los [PENDIENTE] vigentes
 
 T086 sigue **abierta**: este borrador debe revisarse cuando se cierren T082 a T085 y entregarse al responsable.
@@ -405,8 +439,8 @@ T086 sigue **abierta**: este borrador debe revisarse cuando se cierren T082 a T0
 **No ejecutado o no comprobado:**
 - ~~**T082** regresión completa con Docker~~ **Cerrada** el 2026-12-14 con la evidencia del CI (ver «T082»); **no se corrió en local** y el E2E solo tiene cifra registrada en el CI #105.
 - ~~**T083** k6 final~~ **Cerrada** el 2026-12-13 por la noche: `reportes`, `reportes-informe`, `derivacion` y `consulta` corridos sobre la rama integrada, sin degradación (ver «T083 — k6 final»). Queda anotado que solo la derivación tiene archivo de salida y que `reportes` e `informe` se solaparon (confirmado por el responsable; hora de inicio no registrada).
-- **T084** prueba manual de defensa con los cuatro roles (E2E ≠ prueba manual); hay un PDF del Operador comprobado a mano (T070) pero **no** el 503 con el historial detenido a mano.
-- **T051** comprobación manual con los cuatro roles; aviso con Dirección General y ceros con los otros tres roles.
+- **T084** prueba manual de defensa: **parcial** (2026-12-14, ver «T084»). Hechos a mano: los cuatro roles, periodo con datos y vacío, el PDF del Operador y el Administrador sin datos de expediente. **No** hechos a mano: el 503 con el historial detenido, el huso horario (23:30) y el `areaId` ajeno (400); los cubren pruebas de integración.
+- ~~**T051** comprobación manual con los cuatro roles~~ **Cerrada** el 2026-12-14: aviso de estados actuales y ceros en el periodo vacío con los cuatro roles, vistos a mano (ver «T084»).
 - **T085** verificación final antes del congelamiento (CI, secretos, `git diff --stat`, corte de la Fase 4).
 - «Debe fallar primero» no comprobado en T006, T008, T010, T013, T019, T014 a T017, T025 a T027, T067 y T068.
 - Extrapolación de la consulta del año global a 180 000 expedientes (≈ 1,8 s por cuenta, **no medida**).

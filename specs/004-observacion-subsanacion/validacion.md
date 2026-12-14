@@ -2,10 +2,10 @@
 
 **Rama**: `004-observacion-subsanacion` · **Documento de cierre de la fase F** · **Fecha de redacción**: 2026-12-13
 
-**Estado**: **verificación casi completa; falta el cronometraje de SC-001 y SC-003 y el recorrido manual (T085)**. El rendimiento (k6) se midió la noche del 2026-12-13 (2.6). Las fases A a D (núcleo) están construidas y la
+**Estado**: **verificación casi completa; T085 quedó parcial tras la sesión manual del 2026-12-14 (2.7): cronometraje hecho por el desarrollador, sin la prueba con 5 usuarios de SC-003**. El rendimiento (k6) se midió la noche del 2026-12-13 (2.6). Las fases A a D (núcleo) están construidas y la
 **CI #105** (commit `3dddf85`, rama `004-observacion-subsanacion`) está **en verde** con el E2E, la integración, el contrato
 y las unitarias del backend. Las fases recortables **E1 a E4 no se implementaron**. Los k6 de la 004 (SC-012) se ejecutaron
-la noche del 2026-12-13 (2.6, con limitaciones). Siguen abiertos el cronometraje de SC-001 y SC-003 (T085) y la revisión del
+la noche del 2026-12-13 (2.6, con limitaciones). Sigue abierta la parte restante de T085 (la prueba con usuarios de SC-003 y los errores de C5 a mano) y la revisión del
 responsable (T144). Este documento dice qué se
 ejecutó, quién lo ejecutó, qué se vio y qué **no** se ejecutó. Nada se da por verificado sin una corrida registrada.
 
@@ -34,7 +34,7 @@ ejecutó, quién lo ejecutó, qué se vio y qué **no** se ejecutó. Nada se da 
 | Límite de Caddy con el stack real | `34 000 000` bytes → `413` de Caddy; `32 000 000` bytes → pasa a la aplicación | [MANUAL] |
 | `npm run verificar-documentos` con el stack | **No se ejecutó**; lo cubre la suite `verificar-documentos-subsanacion.test.ts`, que pasó en la CI #105 | [CI] (la suite) |
 | k6 de la 004 (SC-012, subsanación) | **Ejecutados el 2026-12-13, noche** (2.6): consulta p95 346,77 ms sin degradación; subsanación p95 454 a 543 ms en 3 corridas de 20 de 20. **Limitación**: SC-012 mide solo la tabla `observacion` (200 filas), sin subsanaciones ni documentos | [MANUAL] |
-| Cronometraje de SC-001 y SC-003 (T085) | **No se midió** | [MANUAL] pendiente |
+| Cronometraje de SC-001 y SC-003 (T085) | **Medido el 2026-12-14 por el desarrollador, no por un usuario externo** (2.7). SC-001 (< 1 min): 35 s, 42 s y 39 s. SC-003 (< 5 min): 4 min 40 s y 4 min 20 s, con poco margen (40 s y 20 s). La prueba con 5 personas de SC-003 **no se realizó** (0 de 5) | [MANUAL] parcial |
 
 Históricos (para ver la evolución): unitarias, fase B, 94 suites y 1355 pruebas (T068, [CC]); fase C, 25 suites y 244 pruebas de
 componentes (T083, [CC]); integración fase A, 63 pruebas en 5 suites y contrato fase A, 7 pruebas ([MANUAL], T036); corrida
@@ -170,6 +170,51 @@ fallos; checks 19 de 19; 6 iteraciones. **Solape confirmado por el responsable: 
 y no se observa degradación de la 004 sobre la 005 ni de la 007 sobre lo anterior. No se demuestra nada sobre el costo de
 consultar un expediente que tenga subsanaciones y documentos.
 
+### 2.7 [MANUAL] Sesión manual del 2026-12-14 (stack de pruebas, base nueva)
+
+Sesión del responsable sobre `docker-compose.pruebas.yml` (con Mailpit), base nueva, desde `main` en `4c0b728` (antes del PR #9).
+Usuarios por rol: `nelson` (Administrador), `operador1` (Operador de Mesa de Partes), `area.a` (Secretaría Académica), `area.b`
+(Administración) y `direccion1` (Dirección General). Se transcribe lo informado por el responsable.
+
+**Recorrido verificado en `EXP-2026-000001`.**
+- Registro por el portal con el cargo enviado por correo; revisión y derivación por el Operador a Secretaría Académica;
+  confirmación de recepción por `area.a`.
+- Observación con motivo: contador «33 de 2000» en el diálogo; estado «Vigente (sin subsanar)», «Observada por Secretaría
+  Académica» y «Aviso al administrado: enviado».
+- Correo recibido en Mailpit con asunto «Su trámite EXP-2026-000001 tiene una observación – IES Público Manuel Antonio Hierro
+  Pozo», **sin el motivo ni la clave**.
+- Consulta pública con «Su trámite tiene una observación» y el formulario de subsanación.
+- Subsanación con AGREGA y con REEMPLAZA, aceptada («Su subsanación fue recibida»).
+- Detalle del área con la observación «Subsanada», «Agrega» y «Reemplaza a …», con «Descargar» y «Descargar versión anterior».
+- Una segunda subsanación con `version2.pdf`: «Descargar» abrió el PDF «VERSIÓN 2» y «Descargar versión anterior» abrió el PDF previo.
+- Observaciones repetidas sobre el mismo expediente (incluidas las de los intentos de cronometraje).
+- **D4:** `area.b` abriendo la derivación recibe «Su área no participa en esta derivación.».
+- **C2:** tras la derivación, Mesa de Partes ve solo «Reimprimir cargo», sin botón «Observar».
+
+**Cronometraje (T085).** Todo lo hizo el desarrollador, que conoce el sistema; **ninguno por un usuario externo**.
+
+| Criterio | Umbral | Intentos medidos con cronómetro | Margen |
+|---|---|---|---|
+| SC-001 | menos de 1 minuto | 35 s, 42 s y 39 s | amplio |
+| SC-003 | menos de 5 minutos | 4 min 40 s y 4 min 20 s | poco: 20 s y 40 s |
+
+**Prueba con usuarios (SC-003): NO realizada.** La spec pide 5 participantes y que al menos 4 completen sin ayuda; se hicieron
+**0 de 5**, por falta de personas disponibles. Queda como **prueba parcial y limitación declarada**, **[PENDIENTE]** de validar
+con el docente. No se da por cumplida.
+
+**Desviación menor (quickstart frente a pantalla).** La huella del documento **no se muestra** en el detalle de la subsanación.
+FR-029 no la exige, la API sí la entrega y la descarga la verifica, pero el quickstart D2 la lista entre los datos del
+documento. Se registra como diferencia entre el quickstart y la pantalla.
+
+**Observación abierta.** Con una observación vigente siguen habilitados «Derivar», «Responder», «Archivar» y «Devolver» (visto el
+2026-12-14 en la pantalla de `area.a`). Es coherente con el [PENDIENTE] 3 de la sección 6 (si debe impedirse responder o archivar
+con una observación vigente; valor inicial: no se impide) y con lo ya dicho en 5.2.
+
+**Mesa de Partes** sigue viendo solo el documento original: ya registrado en 5.1 (E1 y E2 no implementados; D5 y D6 de 3.5).
+
+**Defecto hallado en la misma sesión:** el «· ·» en la lista de respuestas de la derivación, corregido en el PR #9; ver
+`specs/005-respuesta-consulta-archivo/validacion.md`.
+
 ---
 
 ## 3. Escenarios del quickstart
@@ -216,7 +261,7 @@ incluidas desde la CI #105 en una corrida en verde (2.5); antes, solo en corrida
 
 | # | Escenario | Evidencia | Estado |
 |---|---|---|---|
-| C1 | Diálogo «Observar» | U `dialogo-observar` (11 pruebas) [CC] | Componentes verdes; el diálogo se usa en el E2E que pasó en la CI #105 [CI]; el cronometraje de SC-001 **no se midió** |
+| C1 | Diálogo «Observar» | U `dialogo-observar` (11 pruebas) [CC] | Componentes verdes; el diálogo se usa en el E2E que pasó en la CI #105 [CI]; el cronometraje de SC-001 se midió a mano el 2026-12-14: 35 s, 42 s y 39 s (2.7; hecho por el desarrollador, no por un usuario externo) |
 | C2 | Mesa de Partes no ve «Observar» | `bandeja.test.tsx` sin editar y en verde [CC] | Verde en componentes; el E2E con el Operador **pasó en la CI #105** [CI] (ver desviación 11 sobre la bandeja por defecto) |
 | C3 | Aviso destacado y formulario | U `seguimiento-observacion` (6 pruebas) [CC] | Verde en componentes; E2E en verde en la CI #105 [CI] (aviso destacado, clave fuera de la URL y del almacenamiento) |
 | C4 | Declaración y envío | U `formulario-subsanacion` (14) y `cliente-formulario` (5) [CC] | Verde en componentes; E2E en verde en la CI #105 [CI] (un AGREGA y un REEMPLAZA en un envío) |
@@ -353,14 +398,15 @@ de 2.5 (en `tasks.md`, con la prueba citada). Sigue pendiente:
 | Qué | Por qué sigue abierto |
 |---|---|
 | **T095** — k6 de la 004 | **Cerrada** el 2026-12-13 (noche): E2E en la CI #105 y k6 medidos (2.6). Fila D7 de 3.5: consulta p95 346,77 ms, subsanación p95 454 a 543 ms. Limitación de SC-012: solo 200 observaciones, 0 subsanaciones y 0 documentos |
-| **T085** — punto de verificación C | El E2E cubre C1 a C7, pero no el cronometraje de SC-001 y SC-003 ni el recorrido manual en el navegador |
+| **T085** — punto de verificación C | **Parcial** (2.7). Hecho el 2026-12-14: recorrido manual de C1 a C4 y de C2, D2 a D4, y cronometraje de SC-001 (35, 42 y 39 s) y SC-003 (4 min 40 s y 4 min 20 s), todo por el desarrollador. Sin registro manual: los errores de C5 (401, 429, 422, 409) y la comprobación manual de C6 (la clave no se guarda), que cubre el E2E de la CI #105. Sigue sin `[X]`, y la prueba con 5 usuarios de SC-003 no se hizo (0 de 5) |
 | **T091** | `precargar-observaciones.sql` se usó como 3d (200 observaciones), pero **sigue abierta**: la deuda de coherencia con 3b (2.6) queda a decisión del responsable |
 | **T092** | **Cerrada**: `subsanacion.k6.js` corregido (multipart a mano) y corrido tres veces en verde; `consulta.k6.js` sin editar. La corrección está sin confirmar en un commit |
 | **T055 a T057, T059, T060, T062 a T066** (fase B) | Dependían de T069, que quedó cerrada; **no se cerraron**: no se comprobó prueba por prueba cuál las ejerce. Las revisa el responsable en T144 |
 | **T143** — suite completa y CI en verde | **Cerrada**: CI #105 en verde (E2E 66, integración 81 suites y 695, contrato 20 suites y 146, unitarias del backend 96 suites y 1360) más los k6 de 2.6. Reservas: las unitarias del frontend son corrida local; la CI #105 es del commit `3dddf85` y no incluye la corrección de `perf/subsanacion.k6.js` |
-| **T141** — este documento | Actualizado con la CI #105 y los k6 (2.6); **sigue incompleto solo por T085** (cronometraje de SC-001 y SC-003 y recorrido manual) |
+| **T141** — este documento | Actualizado con la CI #105, los k6 (2.6) y la sesión manual del 2026-12-14 (2.7); **sigue incompleto por T085** (parcial) |
 | **T144** — revisar este documento y marcar `[X]` | [MANUAL]: lo hace el responsable |
-| Primera corrida en rojo, plan `EXPLAIN` de la bandeja y cronometraje de SC-001 y SC-003 | No hechos. El `EXPLAIN` no aplica: la bandeja no cambió (E3 no se hizo) |
+| Prueba de SC-003 con 5 usuarios (al menos 4 sin ayuda) | **No realizada: 0 de 5**, por falta de personas disponibles. Prueba parcial y limitación declarada; **[PENDIENTE]** de validar con el docente (2.7) |
+| Primera corrida en rojo y plan `EXPLAIN` de la bandeja | No hechos (el cronometraje de SC-001 y SC-003 sí se hizo a mano; ver 2.7). El `EXPLAIN` no aplica: la bandeja no cambió (E3 no se hizo) |
 
 ---
 
