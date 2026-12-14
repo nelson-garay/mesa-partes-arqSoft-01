@@ -9,6 +9,7 @@ import {
   abrirDerivacionDeLaBandeja,
   derivarComoMesa,
   registrarExpediente,
+  SECRETARIA,
   USUARIO_SECRETARIA,
   USUARIO_UNIDAD,
 } from './soporte/derivacion.js';
@@ -48,6 +49,8 @@ test('el área responde con un PDF, se avisa al administrado y otra área es rec
   // La respuesta queda visible con su adjunto y el estado del aviso.
   const respuestas = page.getByRole('region', { name: 'Respuestas' });
   await expect(respuestas.getByText(TEXTO)).toBeVisible();
+  // El área y el responsable llegan como cadenas (antes la línea salía «· ·»).
+  await expect(respuestas).toContainText(`${SECRETARIA} · ${USUARIO_SECRETARIA.usuario}`);
   await expect(respuestas.getByRole('button', { name: 'Descargar certificado.pdf' })).toBeVisible();
   await expect(respuestas.getByText(/Aviso al administrado:/)).toBeVisible();
 

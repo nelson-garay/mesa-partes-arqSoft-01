@@ -627,7 +627,7 @@ export default function DetalleDerivacion() {
               {respuestas.map((r) => (
                 <li key={r.id}>
                   <p>
-                    <strong>{r.area.nombre}</strong> · {r.responsable.nombreUsuario} ·{' '}
+                    <strong>{r.area}</strong> · {r.responsable} ·{' '}
                     {fechaHora.format(new Date(r.registradaEn))}
                     {r.corrigeId && <span className="etiqueta">Corrección</span>}
                   </p>
@@ -656,7 +656,7 @@ export default function DetalleDerivacion() {
                   <p>Aviso al administrado: {NOMBRES_DE_AVISO[r.aviso.estado]}</p>
                   {!archivado &&
                     puedeResponder?.expedienteId === r.expedienteId &&
-                    r.area.id === area && (
+                    r.area === sesion?.usuario.area.nombre && (
                       <button
                         type="button"
                         className="secundario"

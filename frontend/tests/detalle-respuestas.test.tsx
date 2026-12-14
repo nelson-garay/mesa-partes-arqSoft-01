@@ -1,7 +1,7 @@
 // T036 — Detalle de la derivación con respuestas (005, historia 1; FR-007, FR-008): se listan las
 // respuestas con el estado de su aviso y «Responder» solo se ofrece si la preparación lo permite.
 import { jest } from '@jest/globals';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { apiDerivacion, type DerivacionVista, type DetalleParaArea } from '../src/api/derivacion';
@@ -59,8 +59,8 @@ const respuesta: RespuestaDelArea = {
   id: '0193a5c2-0000-7000-8000-0000000000f2',
   expedienteId: EXP,
   corrigeId: null,
-  area: { id: SECRETARIA, nombre: 'Secretaría Académica' },
-  responsable: { nombreUsuario: 'persona.uno' },
+  area: 'Secretaría Académica',
+  responsable: 'persona.uno',
   registradaEn: '2026-03-04T15:00:00.000Z',
   texto: 'Su constancia está lista.',
   documentos: [
@@ -129,6 +129,35 @@ describe('DetalleDerivacion: respuestas', () => {
     expect(await screen.findByText('Su constancia está lista.')).toBeInTheDocument();
     expect(screen.getByText(/Aviso al administrado: enviado/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Descargar constancia.pdf' })).toBeInTheDocument();
+  });
+
+  // Defecto: el frontend leía r.area.nombre y r.responsable.nombreUsuario, pero el backend y el
+  // contrato envían ambos como cadenas, y la línea salía «· ·».
+  test('muestra el área y el responsable de cada respuesta (cadenas, forma real del backend)', async () => {
+    montar();
+    const region = await screen.findByRole('region', { name: 'Respuestas' });
+    expect(region).toHaveTextContent('Secretaría Académica');
+    expect(region).toHaveTextContent('persona.uno');
+    expect(region).not.toHaveTextContent('undefined');
+  });
+
+  test('ofrece «Corregir» solo en las respuestas de su propia área (comparación por nombre)', async () => {
+    espias.listar.mockResolvedValue([
+      respuesta,
+      {
+        ...respuesta,
+        id: '0193a5c2-0000-7000-8000-0000000000f3',
+        area: 'Mesa de Partes',
+        responsable: 'operador.uno',
+        texto: 'Respuesta de otra área.',
+      },
+    ]);
+    montar();
+    await screen.findByText('Respuesta de otra área.');
+    await waitFor(() => expect(espias.preparacion).toHaveBeenCalled());
+    expect(await screen.findAllByRole('button', { name: 'Corregir' })).toHaveLength(1);
+    const propia = screen.getByText('Su constancia está lista.').closest('li')!;
+    expect(within(propia).getByRole('button', { name: 'Corregir' })).toBeInTheDocument();
   });
 
   test('ofrece «Responder» si la preparación lo permite y abre el diálogo', async () => {
