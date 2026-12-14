@@ -196,23 +196,19 @@ export function subsanar(datos) {
       tipo: 'application/pdf',
     },
   ]);
-  const res = http.post(
-    `${BASE}/api/v1/publico/seguimiento/subsanacion`,
-    cuerpo,
-    {
-      headers: {
-        ...cabeceras,
-        'Content-Type': `multipart/form-data; boundary=${frontera}`,
-        'Idempotency-Key': uuid(),
-      },
-      tags: {
-        name: 'POST /publico/seguimiento/subsanacion',
-        operacion: 'subsanacion',
-        subida: 'si',
-      },
-      responseCallback: http.expectedStatuses({ min: 200, max: 299 }),
+  const res = http.post(`${BASE}/api/v1/publico/seguimiento/subsanacion`, cuerpo, {
+    headers: {
+      ...cabeceras,
+      'Content-Type': `multipart/form-data; boundary=${frontera}`,
+      'Idempotency-Key': uuid(),
     },
-  );
+    tags: {
+      name: 'POST /publico/seguimiento/subsanacion',
+      operacion: 'subsanacion',
+      subida: 'si',
+    },
+    responseCallback: http.expectedStatuses({ min: 200, max: 299 }),
+  });
   check(res, {
     'subsanación 201': (r) => r.status === 201,
     'no-store en la respuesta': (r) => (r.headers['Cache-Control'] || '').includes('no-store'),

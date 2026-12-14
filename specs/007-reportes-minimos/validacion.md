@@ -383,12 +383,27 @@ pasó sola (15 de 15) y la suite completa con `--maxWorkers=2` pasó 21 de 21. E
 
 **T081 queda abierta** porque su criterio es «todo en verde» y el `prettier --check` no lo está por un archivo ajeno a la 007.
 
+### T082 — Regresión completa con Docker (2026-12-14, cierre documental con evidencia del CI)
+
+T082 exige que el resultado sea «igual o mejor que la línea base de T002» y anotarlo aquí. La línea base de T002 (ver «Línea base») es integración
+**491/491 en 60 suites**, contrato **101/101 en 14 suites** y CI #71 en verde sobre `main`; para el E2E no registra cifra.
+
+| Conjunto | Línea base (T002) | Resultado | Fuente |
+|---|---|---|---|
+| Integración (`npm run test:integration`) | 491/491, 60 suites | **695 pruebas en 81 suites**, en verde | CI #105, #111 y #113 (esta última sobre `main`, d57319d) |
+| Contrato (`npm run test:contract`) | 101/101, 14 suites | **146 pruebas en 20 suites**, en verde | CI #105, #111 y #113 |
+| E2E (`npx playwright test` sobre el stack Docker) | sin cifra | **66 pruebas** pasadas en el CI #105 (según la validación de la 004); de #111 y #113 solo consta el CI en verde, sin cifra | CI #105; #111 y #113 |
+
+Lo que **no** es: una corrida local con `docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d --build`. Las cifras son de las corridas del
+CI (que levanta el stack con Docker y corre las tres suites). Las pruebas nuevas de la 004, la 005 y la 007 hacen que el total supere la línea base;
+ninguna prueba de la línea base figura como fallida. Los números de #111 y #113 los aportó el responsable; esta sesión no ejecutó nada.
+
 ### T086 (borrador) — Lo NO ejecutado y los [PENDIENTE] vigentes
 
 T086 sigue **abierta**: este borrador debe revisarse cuando se cierren T082 a T085 y entregarse al responsable.
 
 **No ejecutado o no comprobado:**
-- **T082** regresión completa con Docker en local (la cubre el CI #85 en verde, pero no se corrió localmente; ver «T065, T066 y T070»).
+- ~~**T082** regresión completa con Docker~~ **Cerrada** el 2026-12-14 con la evidencia del CI (ver «T082»); **no se corrió en local** y el E2E solo tiene cifra registrada en el CI #105.
 - ~~**T083** k6 final~~ **Cerrada** el 2026-12-13 por la noche: `reportes`, `reportes-informe`, `derivacion` y `consulta` corridos sobre la rama integrada, sin degradación (ver «T083 — k6 final»). Queda anotado que solo la derivación tiene archivo de salida y que `reportes` e `informe` se solaparon (confirmado por el responsable; hora de inicio no registrada).
 - **T084** prueba manual de defensa con los cuatro roles (E2E ≠ prueba manual); hay un PDF del Operador comprobado a mano (T070) pero **no** el 503 con el historial detenido a mano.
 - **T051** comprobación manual con los cuatro roles; aviso con Dirección General y ceros con los otros tres roles.
@@ -402,7 +417,9 @@ T086 sigue **abierta**: este borrador debe revisarse cuando se cierren T082 a T0
 **[PENDIENTE] vigentes:**
 - **«Atendidos» (RF35):** su significado, con el docente. El reporte tiene cuatro estados y «Pendientes»; no hay categoría «atendidos».
 - **Permisos del Administrador frente a la HU21:** con el docente. Hoy consulta todo el sistema (solo conteos) y no descarga el informe.
-- **Mejora de `BotonInforme`:** que `Reporte` le pase los filtros mostrados por `acciones` (hoy los lee del formulario).
+- **Mejora de `BotonInforme`:** que `Reporte` le pase los filtros mostrados por `acciones` (hoy los lee del formulario). **Deuda:** `BotonInforme`
+  filtra en el momento del clic, no con los filtros que muestra el reporte; si el formulario cambió desde la última consulta, el informe puede
+  salir con filtros distintos de los visibles.
 - **Volumen real del instituto:** la decisión «sin índice» se midió con 18 000 expedientes.
 
 

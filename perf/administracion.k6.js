@@ -26,7 +26,8 @@ export const options = {
 let conSesion = false;
 
 function iniciarSesion() {
-  const cuenta = CREDENCIALES.administradores[(exec.vu.idInTest - 1) % CREDENCIALES.administradores.length];
+  const cuenta =
+    CREDENCIALES.administradores[(exec.vu.idInTest - 1) % CREDENCIALES.administradores.length];
   const res = http.post(
     `${BASE}/api/v1/sesion`,
     JSON.stringify({ nombreUsuario: cuenta.nombreUsuario, contrasena: cuenta.contrasena }),
