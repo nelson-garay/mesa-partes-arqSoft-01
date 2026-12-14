@@ -27,8 +27,10 @@ export interface RespuestaDelArea {
   expedienteId: string;
   /** Respuesta anterior que esta corrige, si la hay. */
   corrigeId: string | null;
-  area: { id: string; nombre: string };
-  responsable: { nombreUsuario: string; rol?: string };
+  /** Nombre del área tal como se copió al registrar (el contrato no envía su id). */
+  area: string;
+  /** Nombre de usuario del responsable (o su rol si no se resolvió); solo para el personal. */
+  responsable: string;
   registradaEn: string;
   texto: string;
   documentos: DocumentoDeRespuesta[];

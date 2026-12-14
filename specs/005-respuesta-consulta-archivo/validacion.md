@@ -377,3 +377,23 @@ y en `specs/007-reportes-minimos/validacion.md` («[PENDIENTE] vigentes»); no s
   En local dio mediana 30,4 y 31,4 ms y p95 48,7 y 48,3 ms.
 - **Limitación.** Con Argon2 de parámetros de prueba, la prueba puede no detectar que un camino se salte Argon2 si su coste
   queda por debajo del margen. La indistinguibilidad en tiempo de SC-005 no queda demostrada por esta prueba para ese caso.
+
+**Lista de respuestas del detalle de derivación mostraba «· ·» y «Corregir» no aparecía (corregido el 2026-12-14, rama `fix/respuestas-area-responsable`).**
+
+- **Causa.** `frontend/src/api/respuestas.ts` tipaba `RespuestaDelArea.area` como `{id, nombre}` y `responsable` como `{nombreUsuario, rol?}`,
+  pero el backend (`respuestas.controller.ts`) y el contrato (`backend/openapi/openapi.yaml`, `RespuestaDelArea`) envían ambos como
+  cadenas: `area` es el nombre copiado al registrar y `responsable` el nombre de usuario (o el rol si no se resolvió). El código no envía el id del área.
+- **Efecto.** `DetalleDerivacion.tsx` leía `r.area.nombre` y `r.responsable.nombreUsuario`, que con cadenas valen `undefined`: cada respuesta
+  salía como «· ·». Además `r.area.id === area` era siempre falso, así que el botón «Corregir» nunca se ofrecía (T036 tenía la acción
+  sin efecto). El portal público no se vio afectado: usa `RespuestaPublica`, con `area: string`.
+- **Corrección (solo frontend).** El tipo pasa a `area: string` y `responsable: string`; la línea de la respuesta pinta ambos tal cual y
+  «Corregir» compara `r.area === sesion.usuario.area.nombre`. No se tocó el backend ni el contrato.
+- **Hueco de pruebas.** Ninguna prueba cubría la forma real. El contrato del backend sí valida `area` y `responsable` como cadenas (el primero
+  de forma implícita, con `cumple(...)` contra el esquema), pero las unitarias del frontend usaban fixtures con la forma de objeto, copiadas del
+  tipo erróneo, y el E2E `e2e/respuesta.spec.ts` no comprobaba el área ni el responsable. Ahora `tests/detalle-respuestas.test.tsx` usa cadenas
+  y tiene dos pruebas nuevas (línea de área y responsable; «Corregir» solo en el área propia), y el E2E comprueba «Secretaría Académica · derivacion.secretaria».
+- **Limitación de comparar por nombre.** El backend guarda `area_nombre` como copia al registrar. Si se renombra el área, las respuestas
+  anteriores ya no coinciden con el nombre de la sesión y dejan de ofrecer «Corregir» (la respuesta sigue visible). Tampoco distingue dos áreas con el mismo
+  nombre, aunque el catálogo tiene `nombre_normalizado` único. El backend no limita la corrección al área autora (solo exige que sea del mismo
+  expediente), así que el filtro es de interfaz. Se resolvería enviando el id del área en el contrato, cambio que queda fuera de este arreglo.
+- **Sin ejecutar aquí.** E2E, contrato e integración (requieren Docker).
