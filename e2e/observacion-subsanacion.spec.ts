@@ -2,6 +2,9 @@
 // desde el navegador, el administrado recibe un aviso por correo SIN el motivo ni la clave, ve la
 // observación como aviso destacado en su consulta y subsana con un documento nuevo y un reemplazo;
 // después ve el cierre. Mesa de Partes no ve «Observar» en ninguna de sus pantallas (FR-003).
+// T093 (fase D): al final, Secretaría abre el detalle del expediente subsanado, ve qué se agregó y qué
+// se reemplazó y descarga la versión anterior con su contenido intacto (quickstart D2 a D4).
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { comoArchivo, pdfValido } from './soporte/archivos.js';
 import { borrarCorreos, leerAvisoDeObservacion } from './soporte/correo.js';
@@ -128,4 +131,32 @@ test('observar, avisar por correo, consultar y subsanar desde el navegador (QS C
   } finally {
     await mesa.close();
   }
+
+  // D2: el área ve la observación ya subsanada, la fecha de recepción y, por documento, qué hizo.
+  await abrirDerivacionDeLaBandeja(page, tramite.codigo);
+  const detalle = page.getByRole('region', { name: 'Observación' });
+  await expect(detalle).toContainText(MOTIVO);
+  await expect(detalle).toContainText('Subsanada');
+  await expect(detalle).toContainText(/Subsanación recibida el/);
+  await expect(detalle.getByText('dni.pdf')).toBeVisible();
+  const reemplazado = detalle.getByRole('listitem').filter({ hasText: 'solicitud-corregida.pdf' });
+  await expect(reemplazado).toContainText(`Reemplaza a ${tramite.nombreArchivo}`);
+  await expect(detalle.getByRole('listitem').filter({ hasText: 'dni.pdf' })).toContainText(
+    'Agrega',
+  );
+
+  // D3: la versión anterior se descarga por la ruta de Derivación, con el contenido que se presentó.
+  const anterior = page.waitForEvent('download');
+  await page
+    .getByRole('button', { name: `Descargar versión anterior ${tramite.nombreArchivo}` })
+    .click();
+  const versionAnterior = await anterior;
+  expect((await readFile(await versionAnterior.path())).equals(tramite.contenido)).toBe(true);
+
+  // D3: una versión de la subsanación se descarga por la ruta de Observaciones.
+  const nueva = page.waitForEvent('download');
+  await detalle.getByRole('button', { name: 'Descargar dni.pdf' }).click();
+  const descargada = await nueva;
+  expect((await readFile(await descargada.path())).equals(pdfValido(`dni ${sufijo}`))).toBe(true);
+  expect(erroresArea).toEqual([]);
 });

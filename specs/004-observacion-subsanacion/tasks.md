@@ -202,21 +202,21 @@ en silencio** (plan, paso 4 de recorte).
 
 ### Pruebas primero (deben fallar)
 
-- [ ] T086 [P] [US4] Escribir prueba de componente `FT/detalle-subsanacion.test.tsx`: observación vigente con motivo y quién, fecha de recepción, por documento AGREGA/REEMPLAZA, cuál reemplazó, enlace a la versión anterior; sin acceso, sin contenido (D2, D3).
-- [ ] T087 [P] [US4] Escribir prueba de componente `FT/marca-observado.test.tsx`: texto «Observado» que **no** es `button` ni `role="button"` (compatible con `FT/bandeja.test.tsx`, que busca `/observ/i` entre botones).
+- [X] T086 [P] [US4] Escribir prueba de componente `FT/detalle-subsanacion.test.tsx`: observación vigente con motivo y quién, fecha de recepción, por documento AGREGA/REEMPLAZA, cuál reemplazó, enlace a la versión anterior; sin acceso, sin contenido (D2, D3). _(Hecha: 9 pruebas en verde; la primera corrida en rojo no se observó, se escribieron junto a la implementación.)_
+- [X] T087 [P] [US4] Escribir prueba de componente `FT/marca-observado.test.tsx`: texto «Observado» que **no** es `button` ni `role="button"` (compatible con `FT/bandeja.test.tsx`, que busca `/observ/i` entre botones). _(Hecha: 2 pruebas en verde.)_
 
 ### Implementación
 
-- [ ] T088 [US4] Añadir a `F/api/observaciones.ts` el cliente del detalle (`listar` con subsanaciones y documentos) y la URL de descarga de versión (misma pieza que T075; depende de T075).
-- [ ] T089 [US4] Crear `F/componentes/MarcaObservado.tsx` (etiqueta de texto, sin acción; reutilizada por E1 y E3).
-- [ ] T090 [US4] En `F/paginas/derivacion/DetalleDerivacion.tsx` mostrar la observación vigente (motivo, área, fecha, estado del aviso), la subsanación recibida y, por documento, la acción, la versión reemplazada y la descarga de la versión anterior (FR-028, FR-029).
-- [ ] T091 [P] [US4] Escribir `perf/precargar-observaciones.sql` a imagen de `perf/precargar-respuestas.sql` (expedientes observados y versiones).
-- [ ] T092 [P] [US4] Escribir `perf/subsanacion.k6.js` (carga baja, un PDF pequeño por usuario virtual, meta [SUPUESTO] de 005) y dejar `perf/consulta.k6.js` **sin editar** (SC-012).
-- [ ] T093 [US4] Ampliar `e2e/observacion-subsanacion.spec.ts` con el detalle tras la subsanación y la descarga de la versión anterior (depende de T082, T090).
+- [X] T088 [US4] Añadir a `F/api/observaciones.ts` el cliente del detalle (`listar` con subsanaciones y documentos) y la URL de descarga de versión (misma pieza que T075; depende de T075). _(Hecha y verificada.)_
+- [X] T089 [US4] Crear `F/componentes/MarcaObservado.tsx` (etiqueta de texto, sin acción; reutilizada por E1 y E3). _(Hecha y verificada.)_
+- [X] T090 [US4] En `F/paginas/derivacion/DetalleDerivacion.tsx` mostrar la observación vigente (motivo, área, fecha, estado del aviso), la subsanación recibida y, por documento, la acción, la versión reemplazada y la descarga de la versión anterior (FR-028, FR-029). _(Hecha y verificada.)_
+- [ ] T091 [P] [US4] Escribir `perf/precargar-observaciones.sql` a imagen de `perf/precargar-respuestas.sql` (expedientes observados y versiones). _(Escrita, sin correr.)_
+- [ ] T092 [P] [US4] Escribir `perf/subsanacion.k6.js` (carga baja, un PDF pequeño por usuario virtual, meta [SUPUESTO] de 005) y dejar `perf/consulta.k6.js` **sin editar** (SC-012). _(Escrita, sin correr; `k6 inspect` la lee sin errores.)_
+- [ ] T093 [US4] Ampliar `e2e/observacion-subsanacion.spec.ts` con el detalle tras la subsanación y la descarga de la versión anterior (depende de T082, T090). _(Escrita, sin correr.)_
 
 ### Verificación de la fase D
 
-- [ ] T094 [CC] [US4] Ejecutar `prettier --check`, `typecheck`, `lint` y `npm test` en `frontend/`; `typecheck`, `lint` y `depcruise` en `backend/`.
+- [X] T094 [CC] [US4] Ejecutar `prettier --check`, `typecheck`, `lint` y `npm test` en `frontend/`; `typecheck`, `lint` y `depcruise` en `backend/`. _(Hecha y verificada.)_
 - [ ] T095 [MANUAL] [US4] Correr `npx playwright test observacion-subsanacion` y los k6: `perf/precargar-observaciones.sql`, `k6 run perf/consulta.k6.js` (p95 ≤ 2000 ms, `http_req_failed` 0) y `k6 run perf/subsanacion.k6.js`; anotar si hubo degradación (D7, SC-012).
 - [ ] T096 [MANUAL] [US4] **Punto de verificación D**: el área abre un expediente subsanado, ve qué se agregó y reemplazó y descarga la versión anterior con la huella verificada (quickstart D2 a D4).
 

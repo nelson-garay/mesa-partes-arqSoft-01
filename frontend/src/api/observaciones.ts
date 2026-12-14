@@ -3,6 +3,7 @@
  * Idempotency-Key por formulario (ADR-011). Solo las áreas con atención vigente observan: Mesa de
  * Partes no tiene ninguna acción de observar (FR-003).
  */
+import { pedirArchivo } from './archivos';
 import { solicitar } from './cliente';
 import type { EstadoAviso } from './respuestas';
 
@@ -34,6 +35,39 @@ export interface ObservacionRegistrada {
   aviso: EnvioDeAviso;
 }
 
+/** La versión que un documento de subsanación reemplaza (nula si agrega). */
+export interface VersionReemplazada {
+  documentoId: string;
+  origen: 'RECEPCION' | 'SUBSANACION';
+  nombre: string;
+}
+
+/** Un documento incorporado por una subsanación (FR-029). La huella se verifica al descargarlo. */
+export interface DocumentoDeSubsanacion {
+  id: string;
+  orden: number;
+  accion: 'AGREGA' | 'REEMPLAZA';
+  clase: 'SOLICITUD' | 'DOCUMENTO' | 'VOUCHER' | 'DIGITALIZADO';
+  nombre: string;
+  tipoMime: 'application/pdf' | 'application/zip';
+  tamanoBytes: number;
+  incorporadoEn: string;
+  huella: string;
+  reemplaza: VersionReemplazada | null;
+}
+
+export interface SubsanacionDelArea {
+  id: string;
+  recibidaEn: string;
+  documentos: DocumentoDeSubsanacion[];
+}
+
+/** Una observación del expediente tal como la ve el área, de la más reciente a la más antigua. */
+export interface ObservacionDelArea extends ObservacionRegistrada {
+  vigente: boolean;
+  subsanacion: SubsanacionDelArea | null;
+}
+
 export const apiObservaciones = {
   async preparacion(expedienteId: string): Promise<PreparacionObservacion> {
     return (
@@ -58,11 +92,27 @@ export const apiObservaciones = {
     ).datos;
   },
 
-  async listar(expedienteId: string): Promise<ObservacionRegistrada[]> {
-    const { datos } = await solicitar<{ observaciones: ObservacionRegistrada[] }>(
+  async listar(expedienteId: string): Promise<ObservacionDelArea[]> {
+    const { datos } = await solicitar<{ observaciones: ObservacionDelArea[] }>(
       'GET',
       `/observaciones/expedientes/${expedienteId}/observaciones`,
     );
     return datos.observaciones;
+  },
+
+  /**
+   * Una versión de un documento de subsanación. El servidor comprueba el acceso por derivación vigente,
+   * verifica la huella y registra el evento antes de entregar (FR-029, FR-033; ADR-030). Las versiones
+   * presentadas en el ingreso se descargan por `apiDerivacion.descargarDocumento`.
+   */
+  descargarDocumento(
+    expedienteId: string,
+    subsanacionId: string,
+    documentoId: string,
+  ): Promise<Blob> {
+    return pedirArchivo(
+      'GET',
+      `/api/v1/observaciones/expedientes/${expedienteId}/subsanaciones/${subsanacionId}/documentos/${documentoId}`,
+    );
   },
 };
