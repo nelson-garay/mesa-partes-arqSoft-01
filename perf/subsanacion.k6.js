@@ -51,6 +51,24 @@ export const options = {
   insecureSkipTLSVerify: true,
 };
 
+/**
+ * Cuerpo `multipart/form-data` con las partes en el orden del arreglo (sin depender del orden de
+ * las claves de un objeto). Todo el contenido es ASCII (el PDF de prueba lo es), así que la cadena
+ * viaja byte a byte.
+ */
+function cuerpoMultipart(frontera, partes) {
+  let cuerpo = '';
+  for (const p of partes) {
+    cuerpo += `--${frontera}\r\n`;
+    cuerpo += p.archivo
+      ? `Content-Disposition: form-data; name="${p.nombre}"; filename="${p.archivo}"\r\n` +
+        `Content-Type: ${p.tipo}\r\n\r\n`
+      : `Content-Disposition: form-data; name="${p.nombre}"\r\n\r\n`;
+    cuerpo += `${p.valor}\r\n`;
+  }
+  return `${cuerpo}--${frontera}--\r\n`;
+}
+
 function iniciarSesion(cuenta) {
   const res = http.post(
     `${BASE}/api/v1/sesion`,
@@ -164,21 +182,29 @@ export function subsanar(datos) {
   const e = datos.expedientes[exec.vu.idInTest - 1];
   if (!e) fail('No hay un expediente observado para este usuario virtual.');
   const { 'Content-Type': _json, ...cabeceras } = CABECERAS;
-  // El orden de las claves es el orden de los campos (ADR-025): primero las credenciales.
+  // El orden de los campos importa (ADR-025): codigo, clave, declaraciones y por último archivos.
+  // k6 no lo garantiza con un objeto, así que el cuerpo multipart se arma a mano, en ese orden.
+  const frontera = `----k6subsanacion${exec.vu.idInTest}x${uuid().replace(/-/g, '')}`;
+  const cuerpo = cuerpoMultipart(frontera, [
+    { nombre: 'codigo', valor: e.codigo },
+    { nombre: 'clave', valor: e.clave },
+    { nombre: 'declaraciones', valor: JSON.stringify([{ accion: 'AGREGA' }]) },
+    {
+      nombre: 'archivos',
+      valor: pdfDe200Kb(`sub-${e.codigo}`),
+      archivo: `subsanacion-${e.codigo}.pdf`,
+      tipo: 'application/pdf',
+    },
+  ]);
   const res = http.post(
     `${BASE}/api/v1/publico/seguimiento/subsanacion`,
+    cuerpo,
     {
-      codigo: e.codigo,
-      clave: e.clave,
-      declaraciones: JSON.stringify([{ accion: 'AGREGA' }]),
-      archivos: http.file(
-        pdfDe200Kb(`sub-${e.codigo}`),
-        `subsanacion-${e.codigo}.pdf`,
-        'application/pdf',
-      ),
-    },
-    {
-      headers: { ...cabeceras, 'Idempotency-Key': uuid() },
+      headers: {
+        ...cabeceras,
+        'Content-Type': `multipart/form-data; boundary=${frontera}`,
+        'Idempotency-Key': uuid(),
+      },
       tags: {
         name: 'POST /publico/seguimiento/subsanacion',
         operacion: 'subsanacion',
