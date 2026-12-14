@@ -2,10 +2,11 @@
 
 **Rama**: `004-observacion-subsanacion` · **Documento de cierre de la fase F** · **Fecha de redacción**: 2026-12-13
 
-**Estado**: **verificación casi completa; falta el rendimiento (k6)**. Las fases A a D (núcleo) están construidas y la
+**Estado**: **verificación casi completa; falta el cronometraje de SC-001 y SC-003 y el recorrido manual (T085)**. El rendimiento (k6) se midió la noche del 2026-12-13 (2.6). Las fases A a D (núcleo) están construidas y la
 **CI #105** (commit `3dddf85`, rama `004-observacion-subsanacion`) está **en verde** con el E2E, la integración, el contrato
-y las unitarias del backend. Las fases recortables **E1 a E4 no se implementaron**. Siguen sin ejecutarse los k6 de la 004
-(SC-012), el cronometraje de SC-001 y SC-003 (T085) y la revisión del responsable (T144). Este documento dice qué se
+y las unitarias del backend. Las fases recortables **E1 a E4 no se implementaron**. Los k6 de la 004 (SC-012) se ejecutaron
+la noche del 2026-12-13 (2.6, con limitaciones). Siguen abiertos el cronometraje de SC-001 y SC-003 (T085) y la revisión del
+responsable (T144). Este documento dice qué se
 ejecutó, quién lo ejecutó, qué se vio y qué **no** se ejecutó. Nada se da por verificado sin una corrida registrada.
 
 **Etiquetas de evidencia**
@@ -32,7 +33,7 @@ ejecutó, quién lo ejecutó, qué se vio y qué **no** se ejecutó. Nada se da 
 | E2E | **66 pruebas pasadas en 2,4 min** en la CI #105, entre ellas `observacion-subsanacion.spec.ts` y las 3 de `alerta-integridad.spec.ts` (ver 3.4) | [CI] |
 | Límite de Caddy con el stack real | `34 000 000` bytes → `413` de Caddy; `32 000 000` bytes → pasa a la aplicación | [MANUAL] |
 | `npm run verificar-documentos` con el stack | **No se ejecutó**; lo cubre la suite `verificar-documentos-subsanacion.test.ts`, que pasó en la CI #105 | [CI] (la suite) |
-| k6 de la 004 | **Sin ejecutar** | [ESCRITA] |
+| k6 de la 004 (SC-012, subsanación) | **Ejecutados el 2026-12-13, noche** (2.6): consulta p95 346,77 ms sin degradación; subsanación p95 454 a 543 ms en 3 corridas de 20 de 20. **Limitación**: SC-012 mide solo la tabla `observacion` (200 filas), sin subsanaciones ni documentos | [MANUAL] |
 | Cronometraje de SC-001 y SC-003 (T085) | **No se midió** | [MANUAL] pendiente |
 
 Históricos (para ver la evolución): unitarias, fase B, 94 suites y 1355 pruebas (T068, [CC]); fase C, 25 suites y 244 pruebas de
@@ -98,6 +99,76 @@ responsable; Claude no abrió la CI. Con él quedan respaldados, por prueba conc
   `aviso-observacion`, `concurrencia-observar`, `subsanar`, `subsanar-credenciales`, `concurrencia-reemplazo`,
   `descarga-version` y `verificar-documentos-subsanacion`.
 - **Contrato**: `observaciones`, `subsanacion` y `consulta-observacion`.
+
+### 2.6 [MANUAL] Mediciones de rendimiento (2026-12-13, noche, hora de Lima; informadas por el responsable)
+
+Rama `004-observacion-subsanacion`, que incluye `main` con la 007. Claude no volvió a correrlas; se transcriben.
+
+**Equipo.** Intel Core i5-1235U (12.ª generación), 10 núcleos y 12 hilos; 16 835 268 608 bytes de RAM física (unos 15,7 GiB).
+Docker ve 12 CPU y 8 154 984 448 bytes (unos 7,6 GiB). **k6 corre en la misma máquina que el stack** (laptop): las cifras
+incluyen la competencia por CPU entre el generador de carga y el sistema.
+
+**Preparación.** Stack de rendimiento con `perf/.env.k6`, **sin** `docker-compose.pruebas.yml`; base recreada con `down -v` del
+stack de pruebas; administrador y `sembrar-perf`. Precargas: 3a derivación (6000 expedientes y 11 000 derivaciones); 3b
+(400 respuestas y 200 archivados); 3d (200 observaciones, todas vigentes, 0 subsanaciones, 0 documentos); 3c (12 000
+expedientes `PERF-2001` entre 2024-12-01 y 2026-11-28).
+
+**Conteos SQL tras las precargas.**
+
+| Dato | Cantidad |
+|---|---|
+| Expedientes `PERF-2000` / `PERF-2001` | 6000 / 12 000 |
+| Derivaciones `PERF-2000` / `PERF-2001` | 11 000 / 6000 |
+| Respuestas `PERF-2000` / `PERF-2001` | 400 / 6000 |
+| Archivados `PERF-2000` / `PERF-2001` | 200 / 6000 |
+| Observaciones | 200 |
+| Subsanaciones | 0 |
+| Documentos de subsanación | 0 |
+| Usuarios `perf` | 55 |
+
+**Decisión de orden (desviación respecto de lo documentado).** Las precargas se corrieron en el orden 3a, 3b, 3d, 3c, no en el
+documentado. Motivo: 3d antes de 3b dejaba 150 observaciones vigentes sobre expedientes archivados (3b no excluye observados y
+3d solo excluye archivados si 3b corrió antes). El conjunto elegible resultó de **400 expedientes, no 900**, de modo que el grupo
+de la cadena quedó vacío y **no hay subsanadas**.
+
+**Limitaciones de esta medición (no esconder).**
+- **SC-012 mide volumen solo sobre la tabla `observacion` (200 filas)**; `subsanacion` y `documento_subsanacion` están vacías.
+- Los 30 expedientes de `consulta.k6.js` **no tienen observaciones**: la medición **no cubre el armado de la respuesta de un
+  expediente observado** (la que añade la observación vigente y la lista de documentos).
+- **Deuda:** 3d (`precargar-observaciones.sql`) no es coherente con 3b (`precargar-respuestas.sql`): según el orden en que se
+  corran, deja observaciones vigentes sobre expedientes archivados o un conjunto elegible reducido. No se corrigió.
+- En el stack de rendimiento `SMTP_SERVIDOR` está vacío: **el aviso de observación no se envía por correo** en esta medición.
+- El umbral de subsanación (p95 ≤ 2000 ms) es **[SUPUESTO]** heredado de la 005.
+
+**k6 de consulta (`perf/consulta.k6.js`, SC-012; 5 min, 30 VU).** p95 **346,77 ms** (aciertos 348,37; fallos 343,96); máximo
+**502,58 ms**; `http_req_failed` **0 de 7232**; checks **12 248 de 12 248**; 7169 iteraciones; `esperado_401` 2153. Base de la
+005: p95 381,99 ms. **Sin degradación** (el p95 es 35 ms menor). El script no se editó.
+
+**k6 de derivación (`perf/derivacion.k6.js`, 5 min, 30 VU; resumen en `perf/resumen-derivacion-004.json`).** `sc008` p95
+**319,09 ms** (base de la 005: 390,04 ms); bandeja p95 414,49 ms; derivación 125,26 ms; devolución 196,19 ms; recepción
+199,46 ms; máximo global **1,53 s**; `http_req_failed` **0 de 25 731**; checks **26 897 de 26 897**; 6620 iteraciones;
+`esperado_409` 115 y `esperado_403_voucher` 1166 (respuestas esperadas del propio escenario). Sin degradación.
+
+**k6 de reportes (`perf/reportes.k6.js`, 2 min, 20 VU).** p95 **53,31 ms** (previo: 77,77 ms); máximo **319,14 ms**;
+`http_req_failed` **0 de 2370**; checks **6244 de 6244**; 2350 iteraciones.
+
+**k6 del informe (`perf/reportes-informe.k6.js`, 2 min, 1 VU).** p95 **60,67 ms** (previo: 59,49 ms); máximo **72,37 ms**; 0 de 7
+fallos; checks 19 de 19; 6 iteraciones. **Solape confirmado por el responsable: la segunda corrida se lanzó con menos de 1 minuto de diferencia; las dos duran 2 minutos** (por tanto se solaparon durante la mayor parte de su duración); la hora exacta de inicio no se registró y el solape no se verifica en la salida de k6.
+
+**k6 de subsanación (`perf/subsanacion.k6.js`, T092; 20 VU, una iteración cada uno; umbral p95 ≤ 2000 ms [SUPUESTO]).**
+- Las **dos primeras corridas FALLARON**: 3 de 20 y 8 de 20 con `400 ORDEN_DE_CAMPOS_INVALIDO`.
+- **Causa:** el script pasaba un objeto con `http.file` y k6 no garantiza el orden de los campos del multipart, así que a veces
+  el archivo salía antes que `codigo` y `clave`. El backend aplicó **correctamente** la regla del ADR-025; **no es un defecto
+  del producto**.
+- **Corrección:** el script arma el multipart a mano en el orden `codigo`, `clave`, `declaraciones`, archivos
+  (`perf/subsanacion.k6.js`, T092). **Ese cambio sigue sin confirmar en un commit** (en el estado de git de hoy el archivo figura
+  como modificado).
+- Tras la corrección, **tres corridas consecutivas**: 20 de 20, 144 de 144 checks, 0 % de fallos; p95 de subsanación
+  **525,58 ms**, **454,39 ms** y **543,09 ms**.
+
+**Lectura de conjunto.** Con las limitaciones de arriba: ningún p95 se acerca al umbral de 2000 ms, no hay fallos inesperados
+y no se observa degradación de la 004 sobre la 005 ni de la 007 sobre lo anterior. No se demuestra nada sobre el costo de
+consultar un expediente que tenga subsanaciones y documentos.
 
 ---
 
@@ -165,8 +236,8 @@ Historia previa: el comentario de la prueba de regresión de `eab5c2a` (`fronten
 recepción, defecto que ese commit corrige. Los commits siguientes (`8e90474`, `c72e213`, `59bae6b`, `3dddf85`) ajustaron la
 propia prueba hasta dejarla estable (ver desviación 10 y 11).
 
-Quedan abiertas **T085** (cronometraje de SC-001 y SC-003 y recorrido manual) y la parte de k6 de **T095**: el E2E no las
-sustituye.
+Queda abierta **T085** (cronometraje de SC-001 y SC-003 y recorrido manual): el E2E no la sustituye. La parte de k6 de **T095**
+se midió el 2026-12-13 por la noche (2.6).
 
 ### 3.5 Fase D (núcleo mínimo)
 
@@ -178,7 +249,7 @@ sustituye.
 | D4 | Sin acceso | U; I `descarga-version` | U verde; I pasó en la CI #105 [CI] (`descarga-version`: 403 sin derivación vigente y 403 para Mesa de Partes; 503 `AUDITORIA_NO_DISPONIBLE` con el historial caído); T096 cerrada |
 | D5 | Historial de observaciones en pantalla | — | **[NO IMPLEMENTADO]** (E2); la API sí lo devuelve |
 | D6 | Mesa de Partes de solo lectura («Observado») | — | **[NO IMPLEMENTADO]** (E1); `MarcaObservado` existe pero no se muestra en ninguna pantalla |
-| D7 | SC-012 con `perf/consulta.k6.js` | `perf/subsanacion.k6.js` y `perf/precargar-observaciones.sql` [ESCRITA]; `k6 inspect` la lee sin errores | **Sin ejecutar**; sin medición |
+| D7 | SC-012 con `perf/consulta.k6.js` | [MANUAL] 2026-12-13, noche (2.6): `consulta.k6.js` (5 min, 30 VU) p95 **346,77 ms** (base de la 005: 381,99 ms), máximo 502,58 ms, 0 de 7232 fallos, 12 248 de 12 248 checks; `subsanacion.k6.js` (20 VU) p95 525,58 / 454,39 / 543,09 ms en 3 corridas de 20 de 20 | **Medido, sin degradación**, con limitación: solo 200 observaciones, 0 subsanaciones y 0 documentos; los 30 expedientes de consulta no tienen observaciones, así que no mide el armado de la respuesta de un expediente observado |
 
 ### 3.6 Reportes (R1 a R5)
 
@@ -242,6 +313,11 @@ prometido en las tareas.
     (y por tanto revisado), así que **no figura** en la bandeja por defecto. Por eso la prueba no depende de que el trámite
     aparezca en ella: espera a que cargue la tabla «Ingresos» (existe con o sin filas) y comprueba la ausencia de «Observar» allí
     y en el detalle `/recepcion/expedientes/{id}`.
+12. **El k6 de subsanación enviaba el multipart en orden no garantizado.** Las dos primeras corridas fallaron (3 de 20 y 8 de 20
+    con `400 ORDEN_DE_CAMPOS_INVALIDO`) porque k6 no garantiza el orden de los campos cuando se pasa un objeto con `http.file`.
+    El backend cumplió la regla del ADR-025; el defecto estaba en el script, que ahora arma el multipart a mano (ver 2.6).
+13. **Las precargas de rendimiento se corrieron en orden distinto al documentado** (3a, 3b, 3d, 3c) y **3d no es coherente con
+    3b**: deuda anotada en 2.6. Efecto: sin subsanadas y SC-012 acotado a la tabla `observacion`.
 
 ---
 
@@ -276,25 +352,13 @@ de 2.5 (en `tasks.md`, con la prueba citada). Sigue pendiente:
 
 | Qué | Por qué sigue abierto |
 |---|---|
-| **T095** — k6 de la 004 (`precargar-observaciones.sql`, `consulta.k6.js`, `subsanacion.k6.js`) | La parte E2E de T095 pasó en la CI #105; los k6 **no se han ejecutado** y SC-012 sigue sin medir |
+| **T095** — k6 de la 004 | **Cerrada** el 2026-12-13 (noche): E2E en la CI #105 y k6 medidos (2.6). Fila D7 de 3.5: consulta p95 346,77 ms, subsanación p95 454 a 543 ms. Limitación de SC-012: solo 200 observaciones, 0 subsanaciones y 0 documentos |
 | **T085** — punto de verificación C | El E2E cubre C1 a C7, pero no el cronometraje de SC-001 y SC-003 ni el recorrido manual en el navegador |
-| **T091**, **T092** | Escritas (`precargar-observaciones.sql`, `subsanacion.k6.js`), sin correr |
+| **T091** | `precargar-observaciones.sql` se usó como 3d (200 observaciones), pero **sigue abierta**: la deuda de coherencia con 3b (2.6) queda a decisión del responsable |
+| **T092** | **Cerrada**: `subsanacion.k6.js` corregido (multipart a mano) y corrido tres veces en verde; `consulta.k6.js` sin editar. La corrección está sin confirmar en un commit |
 | **T055 a T057, T059, T060, T062 a T066** (fase B) | Dependían de T069, que quedó cerrada; **no se cerraron**: no se comprobó prueba por prueba cuál las ejerce. Las revisa el responsable en T144 |
-| **T143** — suite completa y CI en verde | La CI #105 está en verde (E2E 66, integración 81 suites y 695, contrato 20 suites y 146, unitarias del backend 96 suites y 1360); las unitarias del frontend son corrida local; **faltan los k6**, que T143 nombra |
-| **T141** — este documento | Actualizado con la CI #105; sigue incompleto por T085 y T095 (k6) |
-| **T144** — revisar este documento y marcar `[X]` | [MANUAL]: lo hace el responsable |
-| Primera corrida en rojo, plan `EXPLAIN` de la bandeja y cronometraje de SC-001 y SC-003 | No hechos. El `EXPLAIN` no aplica: la bandeja no cambió (E3 no se hizo) |
-
----|---|
-| **T069** — cierre de `test:integration` y `test:contract` de la fase B, `npm run verificar-documentos` y `observar-derivacion-otra-area.test.ts` | Falló una prueba de integración y una de contrato, corregidas **sin volver a correr**; `observar-derivacion-otra-area` y `verificar-documentos` no se han corrido |
-| **T037**, **T070** — puntos de verificación A y B | Falta el recorrido observar → consultar → subsanar con Mailpit (diferido al E2E); el límite de Caddy ya está hecho |
-| **T084**, **T085**, **T095** — E2E | Sin corrida verde registrada; T095 hasta que pase (en la CI) |
-| **T095** — k6 de la 004 (`precargar-observaciones.sql`, `consulta.k6.js`, `subsanacion.k6.js`) | Sin ejecutar; SC-012 sin medir |
-| **T096** — recorrido manual D2 a D4 | Sin hacer |
-| **T082**, **T091**, **T092**, **T093** | Escritas, sin correr |
-| **T002, T011, T012, T020 a T022, T024, T026 a T028** (fase A) | Siguen «escritas, sin correr» en `tasks.md` (ver 4, punto 9); el responsable decide en T144 |
-| **T055 a T057, T059, T060, T062 a T066** (fase B) | Escritas, sin correr: dependen de T069 |
-| **T143** — suite completa y **CI de GitHub en verde** | [MANUAL], sin hacer |
+| **T143** — suite completa y CI en verde | **Cerrada**: CI #105 en verde (E2E 66, integración 81 suites y 695, contrato 20 suites y 146, unitarias del backend 96 suites y 1360) más los k6 de 2.6. Reservas: las unitarias del frontend son corrida local; la CI #105 es del commit `3dddf85` y no incluye la corrección de `perf/subsanacion.k6.js` |
+| **T141** — este documento | Actualizado con la CI #105 y los k6 (2.6); **sigue incompleto solo por T085** (cronometraje de SC-001 y SC-003 y recorrido manual) |
 | **T144** — revisar este documento y marcar `[X]` | [MANUAL]: lo hace el responsable |
 | Primera corrida en rojo, plan `EXPLAIN` de la bandeja y cronometraje de SC-001 y SC-003 | No hechos. El `EXPLAIN` no aplica: la bandeja no cambió (E3 no se hizo) |
 
