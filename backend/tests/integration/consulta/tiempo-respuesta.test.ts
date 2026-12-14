@@ -44,6 +44,7 @@ async function medirUna(hacer: () => Promise<unknown>): Promise<number> {
 const ms = (n: number) => n.toFixed(1);
 
 function informar(caso: string, v: number[]): void {
+  // eslint-disable-next-line no-console
   console.log(
     `[tiempo-respuesta] ${caso}: n=${v.length} mediana=${ms(percentil(v, 50))} ms ` +
       `p95=${ms(percentil(v, 95))} ms máx=${ms(Math.max(...v))} ms\n` +
