@@ -6,6 +6,8 @@
  * vigente solo queda el registro de la actuación. Desde la historia 3, el área que recibió para
  * atención puede derivar ("Derivar", según la preparación) y se muestra el recorrido (FR-027). Desde
  * la historia 4, el área de destino (no Mesa de Partes) puede devolver con un motivo ("Devolver").
+ * Desde la 004 (T090; FR-028, FR-029), el área ve la observación más reciente del expediente y, si ya
+ * fue subsanada, qué documentos se agregaron o reemplazaron y puede descargar la versión anterior.
  */
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -18,12 +20,18 @@ import {
   type DetalleParaArea,
   type RecorridoExpediente,
 } from '../../api/derivacion';
+import {
+  apiObservaciones,
+  type ObservacionDelArea,
+  type VersionReemplazada,
+} from '../../api/observaciones';
 import { NOMBRES_DE_CLASE_DOCUMENTO } from '../../api/publico';
 import { apiRespuestas, type RespuestaDelArea } from '../../api/respuestas';
 import Cabecera from '../../componentes/Cabecera';
 import DialogoArchivar from '../../componentes/DialogoArchivar';
 import DialogoDerivar from '../../componentes/DialogoDerivar';
 import DialogoDevolver from '../../componentes/DialogoDevolver';
+import DialogoObservar from '../../componentes/DialogoObservar';
 import DialogoResponder from '../../componentes/DialogoResponder';
 import EtiquetaFinalidad from '../../componentes/EtiquetaFinalidad';
 import MensajeError from '../../componentes/MensajeError';
@@ -72,8 +80,18 @@ export default function DetalleDerivacion() {
     expedienteId: string;
     tieneCorreo: boolean;
   } | null>(null);
+  // Observar (004, historia 1): el expediente para el que la preparación dijo que se puede.
+  const [observando, setObservando] = useState(false);
+  const [puedeObservar, setPuedeObservar] = useState<string | null>(null);
+  // Observaciones del expediente con sus subsanaciones (FR-029); `versionObservaciones` las vuelve a leer.
+  const [observaciones, setObservaciones] = useState<{
+    expedienteId: string;
+    lista: ObservacionDelArea[];
+  } | null>(null);
+  const [versionObservaciones, setVersionObservaciones] = useState(0);
   const [recargas, setRecargas] = useState(0);
   const area = sesion?.usuario.area.id;
+  const rol = sesion?.usuario.rol;
 
   useEffect(() => {
     let vigente = true;
@@ -149,9 +167,42 @@ export default function DetalleDerivacion() {
     };
   }, [expedienteId, puedeActuar, recargas]);
 
+  // Si puede observar (004, FR-001): solo lo preguntan los roles que pueden observar; Mesa de
+  // Partes no tiene esta acción y ni siquiera consulta la preparación (FR-003). Un fallo no oculta
+  // el resto de la pantalla: simplemente no hay botón. Depende del estado de la derivación: mientras
+  // está pendiente la respuesta es «sin atención vigente», y al confirmar la recepción cambia a «sí»
+  // (como en «Archivar»); sin repetir la pregunta, «Observar» no aparecería tras recibir.
+  const rolObserva = rol === 'USUARIO_AREA' || rol === 'DIRECCION_GENERAL';
+  const estadoDerivacion = derivacion?.estado ?? null;
+  useEffect(() => {
+    if (!expedienteId || !rolObserva) return;
+    let vigente = true;
+    apiObservaciones.preparacion(expedienteId).then(
+      (p) => vigente && setPuedeObservar(p.puedeObservar ? expedienteId : null),
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [expedienteId, rolObserva, recargas, estadoDerivacion]);
+
+  // Observaciones y subsanaciones (004, FR-028, FR-029): la misma regla de acceso por derivación vigente
+  // la aplica la API; sin acceso responde 403 y no se muestra nada. Mesa de Partes no las consulta
+  // (FR-003): la ruta es del personal de área y una consulta suya solo dejaría un acceso denegado.
+  useEffect(() => {
+    if (!expedienteId || !rolObserva) return;
+    let vigente = true;
+    apiObservaciones.listar(expedienteId).then(
+      (lista) => vigente && setObservaciones({ expedienteId, lista }),
+      () => vigente && setObservaciones(null),
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [expedienteId, rolObserva, recargas, versionObservaciones]);
+
   // Si el área puede archivar (005, historia 4): la preparación dice si puede y, si no, por qué.
   // Depende del estado de la derivación: al confirmar la recepción cambia la respuesta.
-  const estadoDerivacion = derivacion?.estado ?? null;
   useEffect(() => {
     if (!expedienteId) return;
     let vigente = true;
@@ -208,7 +259,50 @@ export default function DetalleDerivacion() {
       guardarArchivo(await apiDerivacion.descargarDocumentoDerivacion(operacionId), nombre);
     });
 
+  // La versión anterior: si la trajo el ingreso se baja por la ruta de Derivación; si la trajo otra
+  // subsanación, por la de Observaciones con la subsanación que la incorporó.
+  const descargarVersionAnterior = (expedienteId: string, anterior: VersionReemplazada) =>
+    accion(async () => {
+      if (anterior.origen === 'RECEPCION') {
+        guardarArchivo(
+          await apiDerivacion.descargarDocumento(expedienteId, anterior.documentoId),
+          anterior.nombre,
+        );
+        return;
+      }
+      const subsanacion = observaciones?.lista.find((o) =>
+        o.subsanacion?.documentos.some((x) => x.id === anterior.documentoId),
+      )?.subsanacion;
+      if (!subsanacion) throw new Error('No se encontró la subsanación de la versión anterior.');
+      guardarArchivo(
+        await apiObservaciones.descargarDocumento(
+          expedienteId,
+          subsanacion.id,
+          anterior.documentoId,
+        ),
+        anterior.nombre,
+      );
+    });
+
+  const descargarDeSubsanacion = (
+    expedienteId: string,
+    subsanacionId: string,
+    documentoId: string,
+    nombre: string,
+  ) =>
+    accion(async () => {
+      guardarArchivo(
+        await apiObservaciones.descargarDocumento(expedienteId, subsanacionId, documentoId),
+        nombre,
+      );
+    });
+
   const d = derivacion;
+  // La observación más reciente del expediente; las anteriores son de la fase recortable (FR-030).
+  const observacion =
+    d !== null && observaciones?.expedienteId === d.expedienteId
+      ? (observaciones.lista[0] ?? null)
+      : null;
   // Archivado: solo lectura, sin ninguna acción sobre el expediente (RN-04).
   const archivo = expediente?.archivo ?? null;
   const archivado = archivo !== null || paraArchivar?.datos.motivoNoPuede === 'YA_ARCHIVADO';
@@ -310,6 +404,16 @@ export default function DetalleDerivacion() {
                 Responder
               </button>
             )}{' '}
+            {!archivado && puedeObservar === d.expedienteId && !observando && (
+              <button
+                type="button"
+                className="secundario"
+                disabled={ocupado}
+                onClick={() => setObservando(true)}
+              >
+                Observar
+              </button>
+            )}{' '}
             {puedeArchivarAqui && !archivando && (
               <button
                 type="button"
@@ -408,6 +512,21 @@ export default function DetalleDerivacion() {
           />
         )}
 
+        {d && observando && !archivado && (
+          <DialogoObservar
+            expedienteId={d.expedienteId}
+            codigo={d.expedienteCodigo}
+            alCerrar={() => setObservando(false)}
+            alRegistrar={() => {
+              setObservando(false);
+              // Ya hay una observación vigente: la preparación dejaría de ofrecer «Observar».
+              setPuedeObservar(null);
+              setVersionObservaciones((n) => n + 1);
+              setExito(`Se observó el expediente ${d.expedienteCodigo}.`);
+            }}
+          />
+        )}
+
         {d && devolviendo && (
           <DialogoDevolver
             derivacionId={d.id}
@@ -430,6 +549,75 @@ export default function DetalleDerivacion() {
           <p className="aviso" role="note">
             {SIN_ACCESO}
           </p>
+        )}
+
+        {d && observacion && (
+          <section aria-label="Observación">
+            <h2>Observación</h2>
+            <dl className="cargo">
+              <dt>Estado</dt>
+              <dd>{observacion.vigente ? 'Vigente (sin subsanar)' : 'Subsanada'}</dd>
+              <dt>Motivo</dt>
+              <dd className="texto-libre">{observacion.motivo}</dd>
+              <dt>Observada por</dt>
+              <dd>
+                {observacion.area} el {fechaHora.format(new Date(observacion.registradaEn))}
+              </dd>
+            </dl>
+            <p>Aviso al administrado: {NOMBRES_DE_AVISO[observacion.aviso.estado]}</p>
+            {observacion.subsanacion && (
+              <>
+                <h3>
+                  Subsanación recibida el{' '}
+                  {fechaHora.format(new Date(observacion.subsanacion.recibidaEn))}
+                </h3>
+                <ul className="documentos">
+                  {observacion.subsanacion.documentos.map((doc) => (
+                    <li key={doc.id}>
+                      <span>{doc.nombre}</span>{' '}
+                      <span className="etiqueta">
+                        {doc.accion === 'AGREGA'
+                          ? 'Agrega'
+                          : `Reemplaza a ${doc.reemplaza?.nombre ?? 'un documento'}`}
+                      </span>{' '}
+                      <button
+                        type="button"
+                        className="secundario"
+                        aria-label={`Descargar ${doc.nombre}`}
+                        disabled={ocupado}
+                        onClick={() =>
+                          void descargarDeSubsanacion(
+                            d.expedienteId,
+                            observacion.subsanacion!.id,
+                            doc.id,
+                            doc.nombre,
+                          )
+                        }
+                      >
+                        Descargar
+                      </button>
+                      {doc.reemplaza && (
+                        <>
+                          {' '}
+                          <button
+                            type="button"
+                            className="secundario"
+                            aria-label={`Descargar versión anterior ${doc.reemplaza.nombre}`}
+                            disabled={ocupado}
+                            onClick={() =>
+                              void descargarVersionAnterior(d.expedienteId, doc.reemplaza!)
+                            }
+                          >
+                            Descargar versión anterior
+                          </button>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
         )}
 
         {respuestas.length > 0 && (

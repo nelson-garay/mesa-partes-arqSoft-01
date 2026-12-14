@@ -5,7 +5,7 @@
  * memoria mientras dura la consulta.
  */
 import { pedirArchivo } from './archivos';
-import { solicitar } from './cliente';
+import { enviarFormulario, solicitar } from './cliente';
 
 export type EstadoSeguimiento = 'RECIBIDO' | 'EN_TRAMITE' | 'RESPONDIDO' | 'ARCHIVADO';
 
@@ -30,6 +30,34 @@ export interface RespuestaPublica {
   documentos: DocumentoPublico[];
 }
 
+export type ClaseDocumentoPublico = 'SOLICITUD' | 'DOCUMENTO' | 'VOUCHER' | 'DIGITALIZADO';
+
+/** Documento vigente que el administrado presentó (004, FR-017): sin huella, ruta ni descarga. */
+export interface DocumentoVigentePublico {
+  id: string;
+  nombre: string;
+  clase: ClaseDocumentoPublico;
+  presentadoEn: string;
+}
+
+/** Observación vigente (004, FR-015): solo motivo y fecha; sin personal, rol ni área. */
+export interface ObservacionPublica {
+  desde: string;
+  motivo: string;
+  documentos: DocumentoVigentePublico[];
+}
+
+export interface DeclaracionDeDocumento {
+  accion: 'AGREGA' | 'REEMPLAZA';
+  reemplazaDocumentoId?: string;
+}
+
+export interface SubsanacionRecibida {
+  codigo: string;
+  recibidaEn: string;
+  documentos: Array<{ nombre: string; accion: 'AGREGA' | 'REEMPLAZA' }>;
+}
+
 /** La lista blanca del administrado (FR-014): no hay datos del personal ni internos. */
 export interface SeguimientoPublico {
   codigo: string;
@@ -40,6 +68,8 @@ export interface SeguimientoPublico {
   recibidoEn: string;
   recorrido: PasoPublico[];
   respuestas: RespuestaPublica[];
+  /** Ausente si no hay una observación vigente (004, FR-015). */
+  observacion?: ObservacionPublica;
 }
 
 export interface CredencialesDeConsulta {
@@ -65,5 +95,28 @@ export const apiConsulta = {
       cuerpo: credenciales,
       sinCredenciales: true,
     });
+  },
+
+  /**
+   * Presenta la subsanación (004, ADR-025): una sola petición multipart con el orden obligatorio
+   * `codigo`, `clave`, `declaraciones` y `archivos`. La clave va en el cuerpo, nunca en la URL.
+   */
+  async subsanar(
+    credenciales: CredencialesDeConsulta,
+    declaraciones: DeclaracionDeDocumento[],
+    archivos: File[],
+    claveIdempotencia: string,
+  ): Promise<SubsanacionRecibida> {
+    const datos = new FormData();
+    datos.append('codigo', credenciales.codigo);
+    datos.append('clave', credenciales.clave);
+    datos.append('declaraciones', JSON.stringify(declaraciones));
+    for (const archivo of archivos) datos.append('archivos', archivo, archivo.name);
+    return (
+      await enviarFormulario<SubsanacionRecibida>(`${RUTA}/subsanacion`, datos, {
+        cabeceras: { 'Idempotency-Key': claveIdempotencia },
+        sinCredenciales: true,
+      })
+    ).datos;
   },
 };

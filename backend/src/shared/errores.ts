@@ -337,3 +337,53 @@ export class AuditoriaNoDisponibleError extends ErrorDelSistema {
     if (opciones?.cause !== undefined) this.cause = opciones.cause;
   }
 }
+
+// --------------------------------------------------------------------------- 004: Observaciones
+
+/** El área no puede observar el expediente (FR-001, FR-003; ADR-027) → 403. */
+export class SinCompetenciaObservacionError extends AccesoDenegadoError {
+  constructor(
+    codigo: 'ROL_SIN_PERMISO' | 'SOLO_CONOCIMIENTO' | 'SIN_ATENCION_VIGENTE',
+    mensaje: string,
+  ) {
+    super(mensaje, codigo);
+  }
+}
+
+/** El expediente ya tiene una observación sin subsanar (FR-005) → 409. */
+export class ObservacionYaVigenteError extends ReglaNegocioError {
+  constructor(
+    mensaje = 'Este expediente ya tiene una observación vigente: espere su subsanación.',
+  ) {
+    super(mensaje, 'OBSERVACION_YA_VIGENTE');
+  }
+}
+
+/** No hay una observación vigente que subsanar (FR-025) → 409. */
+export class SinObservacionVigenteError extends ReglaNegocioError {
+  constructor(mensaje = 'Este expediente no tiene una observación pendiente de subsanar.') {
+    super(mensaje, 'SIN_OBSERVACION_VIGENTE');
+  }
+}
+
+/** El documento a reemplazar no existe, es de otro expediente o ya fue reemplazado (FR-023) → 409. */
+export class ReemplazoNoVigenteError extends ReglaNegocioError {
+  constructor(
+    mensaje = 'Uno de los documentos que quiere reemplazar ya no es la versión vigente. Revise la lista y vuelva a intentarlo.',
+  ) {
+    super(mensaje, 'REEMPLAZO_NO_VIGENTE');
+  }
+}
+
+/**
+ * Error de forma de la subsanación, con código propio para poder probarlo (ADR-025) → 400:
+ * `ORDEN_DE_CAMPOS_INVALIDO` (un archivo antes de `codigo` o `clave`) o `ARCHIVO_REPETIDO`.
+ */
+export class EnvioInvalidoError extends ErrorDelSistema {
+  constructor(
+    readonly codigo: 'ORDEN_DE_CAMPOS_INVALIDO' | 'ARCHIVO_REPETIDO',
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}

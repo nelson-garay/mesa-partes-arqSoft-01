@@ -32,7 +32,7 @@ catálogo con versiones de condiciones FR-021 a FR-025 e historial inalterable F
   atender el trámite (funcionalidades 003 y 004); en esta funcionalidad el voucher solo se recibe,
   se guarda y queda visible. *(Nota posterior del 2026-12-08, al especificar la 003: en la 003 el
   voucher solo queda visible para el área de atención; su conformidad se registra en la 005 y, si
-  no es conforme, el área lo observa según la 004.)*
+  no es conforme, el área lo observa según la 004.)* *(Nota posterior del 2026-12-13: la observación y la subsanación ya están construidas en [004-observacion-subsanacion](../004-observacion-subsanacion/spec.md); la conformidad del voucher sigue sin implementar, de modo que la observación se registra por el motivo que escriba el área.)*
 - P: ¿Puede el administrado presentar por la web un documento que no corresponde a ningún tipo
   del catálogo? → R: sí; el formulario web ofrece "Otro documento (fuera del catálogo)", con su
   clase (oficio, documento externo, denuncia u otro) y su asunto, sin costo ni voucher.
@@ -261,7 +261,7 @@ documentos, lo marca como revisado y comprueba que:
   "voucher de pago", y queda visible para el operador. Esta funcionalidad **no** verifica el
   voucher ni registra su conformidad: lo verifica el área destino al atender el trámite. La
   funcionalidad 003 lo deja visible para el área de atención, la conformidad se registra en la
-  005 y, si no es conforme, esa área lo observa (004, Principio V).
+  005 y, si no es conforme, esa área lo observa (004, Principio V; la observación ya existe en [004-observacion-subsanacion](../004-observacion-subsanacion/spec.md), la conformidad aún no).
 
 **Adjuntos (RF02, Principio II)**
 
@@ -494,13 +494,13 @@ documentos, lo marca como revisado y comprueba que:
 ## Fuera de alcance
 
 - Derivación a las áreas y constancia de recepción por el área (funcionalidad 003).
-- Observación y subsanación (004).
+- Observación y subsanación (004; construida en [004-observacion-subsanacion](../004-observacion-subsanacion/spec.md)).
 - Consulta del expediente por el administrado con su código y su clave, respuestas y archivo
   (005).
 - Firma digital (006) y reportes (007).
 - Pagos en línea y conciliación automática de vouchers (RC04).
 - La verificación del voucher y su conformidad (las hace el área destino al atender; la
-  conformidad se registra en 005 y la observación, en 004).
+  conformidad se registra en 005 y la observación, en 004, ya construida; la conformidad sigue sin implementar).
 - Recuperar o regenerar la clave de consulta perdida (se definirá con la consulta, en 005).
 - Integración con la mesa virtual de la DREA o con Mesa Digital Perú (D-04).
 - Denuncias anónimas o con reserva de identidad: el denunciante se identifica como cualquier

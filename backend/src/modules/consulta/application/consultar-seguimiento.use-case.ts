@@ -7,6 +7,7 @@
 import { areaActualId, calcularEstado } from '../domain/estado-publico.js';
 import type { NombresDeAreas } from '../domain/nombres-de-areas.port.js';
 import { armarRecorrido } from '../domain/recorrido-publico.js';
+import type { ObservacionesPublicas } from '../domain/observaciones-publicas.port.js';
 import type { RegistroHistorial } from '../domain/registro-historial.port.js';
 import type { RespuestasPublicas } from '../domain/respuestas-publicas.port.js';
 import type { SeguimientoDeDerivacion } from '../domain/seguimiento-publico.port.js';
@@ -27,6 +28,8 @@ export class ConsultarSeguimientoUseCase {
       respuestas: RespuestasPublicas;
       nombres: NombresDeAreas;
       historial: RegistroHistorial;
+      /** 004: sin él, el seguimiento nunca trae `observacion` (el cuerpo de 005 queda idéntico). */
+      observaciones?: ObservacionesPublicas;
     },
   ) {}
 
@@ -36,10 +39,16 @@ export class ConsultarSeguimientoUseCase {
     if (auth.tipo === 'BLOQUEADO') return { tipo: 'BLOQUEADO' };
     const { expediente } = auth;
 
-    const [hechos, respuestas] = await Promise.all([
+    const [hechos, respuestas, observacion] = await Promise.all([
       this.deps.seguimiento.hechosDe(expediente.id),
       this.deps.respuestas.deExpediente(expediente.id),
+      this.deps.observaciones?.vigenteDe(expediente.id) ?? null,
     ]);
+    // Solo si hay una vigente se piden sus documentos; nada de esto entra a `calcularEstado` (ADR-028).
+    const documentosVigentes =
+      observacion && this.deps.observaciones
+        ? await this.deps.observaciones.documentosVigentes(expediente.id)
+        : [];
     const actual = areaActualId(hechos.derivaciones);
     const ids = [
       ...new Set([
@@ -84,6 +93,15 @@ export class ConsultarSeguimientoUseCase {
           texto: r.texto,
           documentos: r.documentos,
         })),
+        ...(observacion
+          ? {
+              observacion: {
+                desde: observacion.registradaEn,
+                motivo: observacion.motivo,
+                documentos: documentosVigentes,
+              },
+            }
+          : {}),
       },
     };
   }

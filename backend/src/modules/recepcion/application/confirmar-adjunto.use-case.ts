@@ -7,7 +7,7 @@ import { ReglaNegocioError } from '../../../shared/errores.js';
 import type { UnidadDeTrabajo } from '../../../shared/db/unidad-de-trabajo.js';
 import type { Reloj } from '../../../shared/reloj.js';
 import { uuidv7 } from '../../../shared/uuid.js';
-import type { RepositorioAdjuntos } from '../domain/adjunto.repository.js';
+import type { DuenoAdjunto, RepositorioAdjuntos } from '../domain/adjunto.repository.js';
 import type { AlmacenDocumentos } from '../domain/almacen-documentos.port.js';
 import { rutaDocumento } from '../domain/documento.js';
 
@@ -22,12 +22,21 @@ export class ConfirmarAdjuntoUseCase {
   ) {}
 
   ejecutar(temporalId: string, usuarioId: string) {
+    return this.confirmar(temporalId, { tipo: 'USUARIO', id: usuarioId });
+  }
+
+  /**
+   * 004 (ADR-026): lo mismo para el adjunto de una subsanación, cuyo dueño es el token efímero de la
+   * petición (SHA-256 de 32 bytes aleatorios que no salen del servidor).
+   */
+  ejecutarDeEnvio(temporalId: string, tokenHash: Buffer) {
+    return this.confirmar(temporalId, { tipo: 'TOKEN', tokenHash });
+  }
+
+  private confirmar(temporalId: string, dueno: DuenoAdjunto) {
     return this.deps.uow.ejecutar(async () => {
       const ahora = this.deps.reloj.ahora();
-      const [adjunto] = await this.deps.adjuntos.bloquearDeDueno(
-        { tipo: 'USUARIO', id: usuarioId },
-        [temporalId],
-      );
+      const [adjunto] = await this.deps.adjuntos.bloquearDeDueno(dueno, [temporalId]);
       if (!adjunto || adjunto.usadoEn !== null || adjunto.expiraEn <= ahora) {
         throw new ReglaNegocioError(
           'El documento ya no está disponible (venció, ya se usó o no es suyo). Vuelva a adjuntarlo.',

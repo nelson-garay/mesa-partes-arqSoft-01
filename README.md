@@ -217,6 +217,23 @@ iniciales y se cambian en `.env` (con `docker compose up -d`):
 - **Pruebas de carga con k6.** `perf/.env.k6` eleva `CONSULTA_ORIGEN_INTENTOS`: k6 sale de una sola
   IP y con el tope de producción quedaría bloqueado. No use ese archivo en producción.
 
+### Observación y subsanación (funcionalidad 004)
+
+El área con la atención recibida observa un expediente con un motivo; el administrado lo ve en `/seguimiento`
+y subsana con el mismo código y su clave, agregando o reemplazando documentos (la versión anterior se
+conserva). El aviso por correo no lleva el motivo ni la clave y usa la misma dirección que el de respuestas
+(`RESPUESTA_AVISO_URL`). Esta funcionalidad agrega la migración `013_observaciones.sql`, que se aplica con las
+demás.
+
+| Variable | Valor inicial | Qué controla |
+| --- | --- | --- |
+| `SUBSANACION_MAXIMO_CUERPO` | `32MiB` | Límite de Caddy para el cuerpo de `/api/v1/publico/seguimiento/subsanacion`. Use «MiB», no «MB» (en Caddy «MB» son 1 000 000 bytes). Debe ser mayor que `ENVIO_MAXIMO_MB` más 1 MiB de margen |
+| `SUBSANACION_MAX_ARCHIVOS` | `10` (rango de 1 a 20) | Archivos por envío; límite técnico, no regla del instituto. Hoy `docker-compose.yml` no lo pasa al backend: se usa el valor inicial |
+
+No están implementados el reenvío manual del aviso, la marca «observado» en las bandejas y en Mesa de Partes ni el
+historial de observaciones anteriores en pantalla; ver
+[`specs/004-observacion-subsanacion/validacion.md`](specs/004-observacion-subsanacion/validacion.md).
+
 ### Valores pendientes de validación por el instituto
 
 Todos son valores iniciales razonables, **no decididos por el instituto**. Cada uno se cambia

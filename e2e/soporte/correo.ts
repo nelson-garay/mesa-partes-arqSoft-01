@@ -23,6 +23,7 @@ interface MensajeMailpit extends ResumenMensaje {
 const ASUNTO_CODIGO = /c[oó]digo de verificaci[oó]n/i;
 const ASUNTO_CARGO = /cargo de recepci[oó]n/i;
 const ASUNTO_AVISO = /respuesta a su expediente/i;
+const ASUNTO_OBSERVACION = /tiene una observaci[oó]n/i;
 
 async function pedirJson<T>(url: string): Promise<T> {
   const respuesta = await fetch(url);
@@ -94,5 +95,14 @@ export async function leerAvisoDeRespuesta(
   limiteMs = 30_000,
 ): Promise<{ asunto: string; texto: string }> {
   const mensaje = await esperarMensaje(correo, ASUNTO_AVISO, limiteMs);
+  return { asunto: mensaje.Subject, texto: mensaje.Text };
+}
+
+/** Datos del último aviso de observación (004) enviado a `correo`. */
+export async function leerAvisoDeObservacion(
+  correo: string,
+  limiteMs = 30_000,
+): Promise<{ asunto: string; texto: string }> {
+  const mensaje = await esperarMensaje(correo, ASUNTO_OBSERVACION, limiteMs);
   return { asunto: mensaje.Subject, texto: mensaje.Text };
 }

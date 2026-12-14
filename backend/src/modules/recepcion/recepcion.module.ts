@@ -3,6 +3,7 @@
  * núcleo común a las historias 1 y 2 (registro, almacén, validación de archivos, cargo) y las
  * rutas públicas del portal (historia 1); las del personal llegan con las historias 2 y 3.
  */
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { Router } from 'express';
 import type pg from 'pg';
@@ -56,7 +57,11 @@ import { RecepcionController } from './presentation/recepcion.controller.js';
 import { crearRutasRecepcion } from './presentation/recepcion.routes.js';
 import { PublicoController } from './presentation/publico.controller.js';
 import { crearRutasPublicas } from './presentation/publico.routes.js';
-import { crearSubida } from './presentation/subida.middleware.js';
+import {
+  crearSubida,
+  crearSubidaMultiple,
+  type AntesDelPrimerArchivo,
+} from './presentation/subida.middleware.js';
 
 export const INSTITUCION = 'IES Público Manuel Antonio Hierro Pozo';
 const MB = 1024 * 1024;
@@ -198,7 +203,11 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
     controlador,
     limites: crearLimitadoresPublicos(deps.config.limites),
     token: new ValidarTokenEnvio({ verificaciones, reloj: reloj }),
-    subida: crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb }),
+    subida: crearSubida({
+      almacen,
+      adjuntoMaximoMb: deps.config.adjuntoMaximoMb,
+      logger: deps.logger,
+    }),
   });
 
   const generarCargo = new GenerarCargoUseCase({
@@ -232,7 +241,11 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
     uow: deps.uow,
     reloj,
   });
-  const subidaPersonal = crearSubida({ almacen, adjuntoMaximoMb: deps.config.adjuntoMaximoMb });
+  const subidaPersonal = crearSubida({
+    almacen,
+    adjuntoMaximoMb: deps.config.adjuntoMaximoMb,
+    logger: deps.logger,
+  });
   const consultarExpediente = new ConsultarExpedienteUseCase({
     expedientes,
     notificador,
@@ -323,6 +336,27 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
           sinVoucher: c.sinVoucher,
         };
       },
+      /**
+       * 004 (ADR-026): los documentos presentados al ingresar, de solo lectura y sin registrar
+       * EXPEDIENTE_CONSULTADO (la lista de FR-017 no es una consulta de datos personales).
+       */
+      documentosPresentados: async (id: string) => {
+        const c = await expedientes.obtenerCompleto(id);
+        return (c?.documentos ?? []).map((d) => ({
+          id: d.id,
+          clase: d.clase,
+          nombreOriginal: d.nombreOriginal,
+          tipoMime: d.tipoMime,
+          tamanoBytes: d.tamanoBytes,
+          incorporadoEn: d.incorporadoEn,
+          sha256: d.sha256,
+        }));
+      },
+      /** 004 (ADR-030): «<tipo de documento> <número>» del actor ADMINISTRADO; nada más. */
+      identidadParaHistorial: async (id: string): Promise<string | null> => {
+        const c = await expedientes.obtenerCompleto(id);
+        return c ? `${c.administrado.tipoDocumento} ${c.administrado.numeroDocumento}` : null;
+      },
       /** FR-032 de la 003; usa la transacción abierta. */
       marcarRevisadoSiFalta: (id: string, usuarioId: string) =>
         marcarRevisado.siFalta({ id, usuarioId }),
@@ -376,6 +410,41 @@ export async function crearModuloRecepcion(deps: DependenciasRecepcion) {
       descartar: (ruta: string) => almacen.quitarEnlace(ruta),
       /** Comprueba la huella antes de entregar; si no coincide, DocumentoAlteradoError. */
       leerVerificado: (ruta: string, sha256: Buffer) => almacen.leerVerificado(ruta, sha256),
+      /**
+       * 004 (ADR-025, ADR-026): subida de varios archivos de la subsanación pública. El gancho corre
+       * antes de escribir el primer archivo, para autenticar sin escribir nada si no corresponde.
+       */
+      crearSubidaMultiple: (o: {
+        maximoArchivos: number;
+        envioMaximoMb: number;
+        antesDelPrimerArchivo: AntesDelPrimerArchivo;
+      }) =>
+        crearSubidaMultiple({
+          almacen,
+          adjuntoMaximoMb: deps.config.adjuntoMaximoMb,
+          envioMaximoMb: o.envioMaximoMb,
+          maximoArchivos: o.maximoArchivos,
+          antesDelPrimerArchivo: o.antesDelPrimerArchivo,
+          logger: deps.logger,
+        }),
+      /**
+       * Como `subirTemporal`, con un dueño efímero (32 bytes aleatorios de la petición, que no salen
+       * del servidor): se guarda su SHA-256 como `token_envio_hash` (ADR-026).
+       */
+      subirTemporalDeEnvio: (archivo: { id: string; nombreOriginal: string }, dueno: Buffer) =>
+        subirAdjunto.ejecutar({
+          id: archivo.id,
+          dueno: { tipo: 'TOKEN', tokenHash: createHash('sha256').update(dueno).digest() },
+          clase: 'DOCUMENTO',
+          nombreOriginal: archivo.nombreOriginal,
+        }),
+      confirmarDeEnvio: (temporalId: string, dueno: Buffer) =>
+        confirmarAdjunto.ejecutarDeEnvio(temporalId, createHash('sha256').update(dueno).digest()),
+      /** Quita el temporal de un envío rechazado (el archivo y su fila). Tolera lo que ya no esté. */
+      descartarTemporalDeEnvio: async (temporalId: string): Promise<void> => {
+        await almacen.borrarTemporal(temporalId).catch(() => undefined);
+        await adjuntos.borrar(temporalId).catch(() => undefined);
+      },
     },
     subidaPersonal,
     /** Núcleo común, para las historias 1 y 2 dentro del módulo. */

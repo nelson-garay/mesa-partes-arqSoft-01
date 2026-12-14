@@ -427,8 +427,10 @@ derivaciones no cambian.
 **Relación con otras funcionalidades**
 
 - **FR-029**: Una observación (funcionalidad 004) NO DEBE modificar, cerrar ni eliminar registros
-  de derivación. Cómo se muestra un expediente observado en las bandejas queda **[PENDIENTE]** y
-  se define en la 004.
+  de derivación. Cómo se muestra un expediente observado en las bandejas queda **[PENDIENTE]**: la 004
+  ([004-observacion-subsanacion](../004-observacion-subsanacion/spec.md)) construyó la observación y no
+  modifica ninguna derivación, pero **no implementó** la marca «observado» en las bandejas (fase
+  recortable E3), de modo que la presentación sigue sin definirse.
 - **FR-033**: La verificación periódica de documentos de la 002 (FR-009 de 002) DEBE incluir los
   documentos de derivación en el mismo mecanismo: comprueba la huella de cada uno, informa los
   alterados y los faltantes junto con los de Recepción, y **NO** informa como huérfano un archivo
@@ -494,7 +496,7 @@ Las metas de tiempo son del proyecto para validar AC01 y AC05, no requisitos del
 
 ## Fuera de alcance
 
-- Observación al administrado y subsanación (004).
+- Observación al administrado y subsanación (004, construida en [004-observacion-subsanacion](../004-observacion-subsanacion/spec.md)).
 - Atender, responder, registrar la conformidad del voucher, consulta del administrado y archivo
   (005).
 - Firma digital (006) y reportes (007).

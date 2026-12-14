@@ -84,8 +84,8 @@
 | HU08 Confirmar recepción en el área | RF15 |
 | HU09 Derivar a otra área | RF13, RF16 |
 | HU10 Ver bandeja de pendientes | RF14 |
-| HU11 Observar expediente | RF17 |
-| HU12 Subsanar observación | RF18, RF19, RF20 |
+| HU11 Observar expediente | RF17 (funcionalidad 004: construida; verificación completa pendiente, ver `specs/004-observacion-subsanacion/validacion.md`) |
+| HU12 Subsanar observación | RF18, RF19, RF20 (funcionalidad 004: construida; verificación completa pendiente; sin pasos nuevos en el recorrido público ni reenvío manual del aviso) |
 | HU13 Registrar respuesta | RF21 |
 | HU14 Consultar estado del expediente | RF22, RF23 |
 | HU15 Ver historial del expediente | RF23, RF32 |

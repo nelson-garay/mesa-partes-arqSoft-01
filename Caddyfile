@@ -19,6 +19,16 @@
 		max_size {$ADJUNTO_MAXIMO_CUERPO:11MB}
 	}
 
+	# Subsanación (004): envío de varios archivos. Las unidades son MiB (1 048 576 bytes), igual que
+	# `MB = 1024 * 1024` del backend. Debe ser ESTRICTAMENTE mayor que
+	# ENVIO_MAXIMO_MB MiB + 1 MiB de margen multipart (30 MiB + 1 MiB = 32 505 856 bytes con el valor
+	# por defecto) para que el backend rechace primero con su propio error.
+	# En go-humanize «MB» son 1 000 000 bytes y «MiB» 1 048 576; no usar «MB» aquí.
+	@subsanacion path /api/v1/publico/seguimiento/subsanacion
+	request_body @subsanacion {
+		max_size {$SUBSANACION_MAXIMO_CUERPO:32MiB}
+	}
+
 	handle /api/* {
 		reverse_proxy backend:3000
 	}

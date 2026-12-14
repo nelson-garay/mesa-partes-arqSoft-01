@@ -290,7 +290,7 @@ Mes Junio 2026 cuadra (252 = 0 + 63 + 63 + 126). **T070 cerrada `[X]`.**
 - **Mejora de `BotonInforme`:** pasar los filtros por `acciones`. Hoy los lee del formulario al hacer clic, así que el PDF puede diferir de lo que se ve si se cambia un selector sin
   consultar (ver [DECISIÓN] 2).
 - **T051:** la comprobación manual con los cuatro roles sigue abierta.
-- **Equipo de las mediciones:** CPU y RAM del equipo donde se corrieron los k6, todavía sin registrar.
+- **Equipo de las mediciones:** CPU y RAM registrados solo para la corrida de T083 (2026-12-13, noche); los k6 anteriores no los registraron.
 
 ### [DECISIÓN] Aprobadas por el usuario (2026-12-13)
 
@@ -313,6 +313,37 @@ los usuarios de área y de Dirección ahora exigen `total > 0` y sortean su peri
 derivaciones por la paridad del mes: atención = distancia impar, Dirección = distancia par). La carga (usuarios virtuales, duración, ritmo y mezcla de
 día/mes/año) no cambia. Hay que correr k6 **el mismo mes de la precarga**. La corrida anterior (28,75 ms de p95) se hizo **sin** este check y no vale como
 medición del alcance por área; hay que repetirla (T051/T070).
+
+### T083 — k6 final sobre la rama integrada [MANUAL] (2026-12-13, noche, hora de Lima; medido por el responsable)
+
+Rama `004-observacion-subsanacion`, que incluye `main` con la 007. Claude no volvió a correrlo; se transcribe. Detalle completo de preparación,
+conteos y limitaciones en `specs/004-observacion-subsanacion/validacion.md` 2.6.
+
+**Equipo (cierra el pendiente «CPU y RAM» para esta medición).** Intel Core i5-1235U (12.ª generación), 10 núcleos y 12 hilos; 16 835 268 608 bytes de
+RAM física (unos 15,7 GiB). Docker ve 12 CPU y 8 154 984 448 bytes (unos 7,6 GiB). **k6 corre en la misma máquina que el stack** (laptop).
+
+**Preparación.** Stack de rendimiento con `perf/.env.k6`, sin `docker-compose.pruebas.yml`; base recreada con `down -v`; administrador y `sembrar-perf`
+(55 usuarios `perf`). Precargas: 6000 expedientes y 11 000 derivaciones `PERF-2000`; 400 respuestas y 200 archivados; 200 observaciones vigentes
+(0 subsanaciones, 0 documentos); 12 000 expedientes `PERF-2001` entre 2024-12-01 y 2026-11-28. Orden usado: 3a, 3b, 3d, 3c (distinto del documentado; ver la 004).
+
+| Script | Carga | p95 | Máximo | Fallos | Checks | Referencia previa |
+|---|---|---|---|---|---|---|
+| `perf/reportes.k6.js` | 2 min, 20 VU, 2350 iteraciones | **53,31 ms** | 319,14 ms | 0 de 2370 | 6244 de 6244 | 77,77 ms (T065) |
+| `perf/reportes-informe.k6.js` | 2 min, 1 VU, 6 iteraciones | **60,67 ms** | 72,37 ms | 0 de 7 | 19 de 19 | 59,49 ms (T066) |
+| `perf/derivacion.k6.js` | 5 min, 30 VU, 6620 iteraciones | `sc008` **319,09 ms** (bandeja 414,49; derivación 125,26; devolución 196,19; recepción 199,46) | 1,53 s (global) | 0 de 25 731 | 26 897 de 26 897 | `sc008` 390,04 ms (005) |
+| `perf/consulta.k6.js` | 5 min, 30 VU, 7169 iteraciones | **346,77 ms** (aciertos 348,37; fallos 343,96) | 502,58 ms | 0 de 7232 | 12 248 de 12 248 | 381,99 ms (005) |
+
+Respuestas esperadas del propio escenario, no fallos: `esperado_409` 115 y `esperado_403_voucher` 1166 (derivación); `esperado_401` 2153 (consulta). Resumen de la
+derivación guardado en `perf/resumen-derivacion-004.json`; **de las otras tres corridas no se guardó un archivo de salida** (T083 pide «guardar la salida»: solo
+queda lo transcrito aquí).
+
+**Criterio de T083** (p95 ≤ 2000 ms, máximo < 5000 ms, 0 fallos): cumplido en las cuatro corridas (el máximo mayor es 1,53 s). **No hay degradación**: la 007 integrada
+no empeora la derivación ni la consulta respecto de la 005 (319,09 contra 390,04 ms y 346,77 contra 381,99 ms).
+
+**Límites (no esconder).**
+- Volumen de 18 000 expedientes `PERF-2000` y `PERF-2001`; la extrapolación a 180 000 sigue sin medir.
+- **Solape confirmado por el responsable: la segunda corrida se lanzó con menos de 1 minuto de diferencia; las dos duran 2 minutos**; como cada una dura 2 minutos, se solaparon durante la mayor parte de su duración. Aclaración: la hora exacta de inicio no se registró y el solape no se verifica en la salida de k6; la confirmación es la palabra del responsable.
+- La consulta no mide un expediente observado ni con subsanaciones (ver la 004).
 
 ## Fase 5 — Documentación y validación
 
@@ -358,13 +389,13 @@ T086 sigue **abierta**: este borrador debe revisarse cuando se cierren T082 a T0
 
 **No ejecutado o no comprobado:**
 - **T082** regresión completa con Docker en local (la cubre el CI #85 en verde, pero no se corrió localmente; ver «T065, T066 y T070»).
-- **T083** k6 final: `reportes.k6.js` y `reportes-informe.k6.js` se corrieron (T066 y punto 3 de T065, T066 y T070); **`derivacion.k6.js` y `consulta.k6.js` no se corrieron** para descartar degradación.
+- ~~**T083** k6 final~~ **Cerrada** el 2026-12-13 por la noche: `reportes`, `reportes-informe`, `derivacion` y `consulta` corridos sobre la rama integrada, sin degradación (ver «T083 — k6 final»). Queda anotado que solo la derivación tiene archivo de salida y que `reportes` e `informe` se solaparon (confirmado por el responsable; hora de inicio no registrada).
 - **T084** prueba manual de defensa con los cuatro roles (E2E ≠ prueba manual); hay un PDF del Operador comprobado a mano (T070) pero **no** el 503 con el historial detenido a mano.
 - **T051** comprobación manual con los cuatro roles; aviso con Dirección General y ceros con los otros tres roles.
 - **T085** verificación final antes del congelamiento (CI, secretos, `git diff --stat`, corte de la Fase 4).
 - «Debe fallar primero» no comprobado en T006, T008, T010, T013, T019, T014 a T017, T025 a T027, T067 y T068.
 - Extrapolación de la consulta del año global a 180 000 expedientes (≈ 1,8 s por cuenta, **no medida**).
-- CPU y RAM del equipo de las mediciones.
+- ~~CPU y RAM del equipo de las mediciones~~ Registrados para la medición de la noche del 2026-12-13 (ver «T083 — k6 final»); las mediciones anteriores de la 007 no dicen en qué equipo se corrieron.
 - **T048 y T049** omitidas por la decisión T047 = (a): sin índice.
 - **T077** (diagramas SVG opcionales) omitida: la documentación de componentes usa tablas.
 
@@ -374,3 +405,7 @@ T086 sigue **abierta**: este borrador debe revisarse cuando se cierren T082 a T0
 - **Mejora de `BotonInforme`:** que `Reporte` le pase los filtros mostrados por `acciones` (hoy los lee del formulario).
 - **Volumen real del instituto:** la decisión «sin índice» se midió con 18 000 expedientes.
 
+
+### Mitigación 5 de ADR-018 demostrada por la 004 (2026-12-13)
+
+La mitigación 5 de ADR-018 (quien cambie los hechos de estado debe actualizar la lectura, la precedencia y las matrices) la ejerció la **004** con «Observado» (ADR-031): «Observado» es una condición y no un hecho de estado, por lo que `reportes/`, `estado-publico.ts` y las pruebas de 007 **no se tocaron**. Las pruebas de la 004 son `reportes-no-menciona-observaciones.test.ts` (T051, unitaria, **verificada en verde**), `equivalencia-con-observacion.test.ts` (T050, integración) y `reportes-observado.contract.test.ts` (T052, contrato). T050 y T052 entran en las corridas completas de integración (694 de 695) y de contrato (145 de 146) de la fase B de la 004; en cada una falló una prueba que se corrigió después y **no se volvió a correr**, y no hay registro de cuál era: por eso T069 sigue abierta y T050 y T052 no se dan por demostradas. Detalle en `specs/004-observacion-subsanacion/validacion.md`.

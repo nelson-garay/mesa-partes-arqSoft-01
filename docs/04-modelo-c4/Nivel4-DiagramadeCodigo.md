@@ -2,7 +2,7 @@
 
 > **Proyecto:** Sistema de Gestión Documentaria – Mesa de Partes · **Módulo detallado:** Derivación  
 > **Modelo:** C4 · Nivel 4 de 4 · **Notación:** UML  
-> **Versión:** 1.1 · incluye las clases de la funcionalidad 005 (respuestas, consulta y archivo)
+> **Versión:** 1.2 · incluye las clases de la funcionalidad 005 (respuestas, consulta y archivo) y el módulo `observaciones` de la 004
 
 ---
 
@@ -124,6 +124,41 @@ Se describen en tablas; los diagramas SVG de estas clases son opcionales (T117) 
 | `ArchivarExpedienteUseCase` · `PrepararArchivoUseCase` · `ConsultarArchivadosUseCase` | `derivacion` · Aplicación | Casos de uso | Archivar con `Idempotency-Key`, preparar el diálogo y listar archivados |
 
 No hay clases de conformidad del voucher: esa fase (migración 013) no está implementada.
+
+## 3.2 Módulo `observaciones` y subida múltiple (funcionalidad 004)
+
+Se describe en tablas; no hay diagrama SVG nuevo. Mismas capas y regla de dependencia que los demás módulos: el dominio no conoce la infraestructura, y Derivación, Consulta y Recepción llegan **por puertos inyectados** en `aplicacion.ts`, sin `import` (ADR-015). Diseño interno: `03-diseño-de-software/diseño-interno-de-modulos.md`, sección 9.
+
+| Clase o archivo | Capa | Tipo | Responsabilidad |
+|---|---|---|---|
+| `Observacion` (`observacion.ts`) | Dominio | Entidad inmutable | Motivo de 1 a 2000 caracteres (recortado), número dentro del expediente, responsable y rol; error `OBSERVACION_YA_VIGENTE` |
+| `PoliticaObservacion` | Dominio | Servicio de dominio | Quién observa: rol permitido y atención vigente; copia de `PoliticaRespuesta` (la competencia por tipo de trámite, D-03, sigue **[PENDIENTE]**) |
+| `documento-version.ts` (`resolverDeclaraciones`) | Dominio | Funciones puras | Versiones vigentes y reemplazos: AGREGA sin documento, REEMPLAZA con una versión vigente del mismo expediente; nunca se sobrescribe |
+| `CompuertaExpediente` · `AccesoDeArea` · `ConsultaExpedientes` · `ArchivosSubsanacion` · `Notificador` · `RegistroHistorial` · `RepositorioObservaciones` | Dominio | Interfaces (puertos) | Lo que el módulo necesita de otros; la compuerta y el acceso los cumplen `crearCompuertaExpediente(pool)` y `crearConsultaAcceso(pool)` de Derivación |
+| `PrepararObservacionUseCase` · `RegistrarObservacionUseCase` · `ListarObservacionesUseCase` · `estado-aviso` | Aplicación | Casos de uso | Preparar el diálogo (`puedeObservar` y su motivo), registrar (bloqueo, política, observación, aviso y evento en una transacción, con `Idempotency-Key`) y listar con el estado del aviso |
+| `SubsanarExpedienteUseCase` | Aplicación | Caso de uso | `bloquear` → validar forma y declaraciones → confirmar archivos → insertar subsanación y documentos → eventos, todo o nada; idempotente; actor `ADMINISTRADO` |
+| `DescargarDocumentoSubsanacionUseCase` | Aplicación | Caso de uso | Evento **antes** de entregar la versión, huella verificada; con el historial caído, `503 AUDITORIA_NO_DISPONIBLE` sin archivo |
+| `PostgresObservacionRepository` | Infraestructura | Repositorio | Esquema `observaciones` (3 tablas de solo anexado, migración 013); traduce el disparador a `OBSERVACION_YA_VIGENTE` |
+| `PostgresObservacionesPublicas` (`crearObservacionesPublicas`) | Infraestructura | Consulta de solo lectura | Observación vigente y documentos vigentes para el seguimiento público (puerto de Consulta) |
+| `PostgresDocumentosSubsanacion` (`crearDocumentosSubsanacion`) | Infraestructura | Consulta de solo lectura | Ruta y huella de los documentos de subsanación para `verificar-documentos` (puerto `DocumentosExternos` de Recepción) |
+| `PostgresCondicionObservado` (`crearCondicionObservado`) | Infraestructura | Consulta de solo lectura | **Existe pero no se inyecta en ningún módulo** (E1 y E3 no implementadas) |
+| `RecepcionArchivosAdapter` · `RecepcionExpedientesAdapter` | Infraestructura | Adaptadores | Subida temporal con dueño efímero, confirmar, descartar y leer verificado; expediente y datos para el aviso, sobre `index.ts` de Recepción |
+| `NotificacionesAdapter` · `plantilla-aviso-observacion` · `HistorialAdapter` | Infraestructura | Adaptadores | Aviso `AVISO_OBSERVACION` (`envioId` generado antes de guardar; PENDIENTE, ENVIADO, FALLIDO o SIN_CORREO) y registro del historial |
+| `ObservacionesController` · `observaciones.routes` · `observaciones.schema` | Presentación | Controlador, rutas, esquemas | `GET …/preparacion`, `GET` y `POST …/observaciones` y la descarga de una versión de subsanación |
+
+**Subida múltiple (en `recepcion`, aditiva).** `crearSubidaMultiple` en `presentation/subida.middleware.ts` acepta de 0 a `maximoArchivos` archivos en el campo `archivos`, llama a `antesDelPrimerArchivo` (autenticación con código y clave **antes de escribir un byte**) y rechaza `ORDEN_DE_CAMPOS_INVALIDO` si un archivo llega antes de `codigo` o `clave`. `subirTemporalDeEnvio` y `confirmarDeEnvio` (casos de uso de Recepción) usan un dueño efímero `token_envio_hash` (ADR-026). En Consulta: `SubsanarUseCase` y `POST /api/v1/publico/seguimiento/subsanacion`.
+
+### Secuencia: subsanar (resumen)
+
+| Paso | Origen → destino | Acción |
+|---|---|---|
+| 1 | Cliente público → `ConsultaController` | `POST /api/v1/publico/seguimiento/subsanacion`, multipart: `codigo`, `clave`, `declaraciones`, `archivos`, con `Idempotency-Key` |
+| 2 | Subida múltiple → `AutenticadorConsulta` | Autentica antes del primer archivo; `401` y `429` idénticos a la consulta; las reservas se devuelven al acertar |
+| 3 | `SubsanarUseCase` → `SubsanarExpedienteUseCase` | Delega con el expediente ya autenticado |
+| 4 | `SubsanarExpedienteUseCase` → `CompuertaExpediente` | `bloquear(expedienteId)`: sección crítica por expediente |
+| 5 | `SubsanarExpedienteUseCase` → dominio | Valida forma, declaraciones y reemplazos; `409` si no hay observación vigente, el expediente está archivado o el reemplazo no es vigente |
+| 6 | `SubsanarExpedienteUseCase` → `ArchivosSubsanacion` → repositorio → `RegistroHistorial` | Confirma los archivos, inserta subsanación y documentos y registra los eventos en una transacción; si algo falla, no queda nada |
+| 7 | `ConsultaController` → cliente | `201` (o `200` si repite la `Idempotency-Key`) |
 
 ### Secuencia: consultar seguimiento (resumen)
 
