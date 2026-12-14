@@ -116,8 +116,8 @@ Notas:
 
 - `limites-proxy.spec.ts` (consulta tras Caddy) agota el límite por origen de la máquina (20 fallos por
   hora): para repetir la corrida E2E hace falta la base limpia (`down -v`).
-- `tiempo-respuesta.test.ts` (T045) es estadística: si falla en una máquina cargada, repetir antes de
-  tocar el código.
+- `tiempo-respuesta.test.ts` (T045) es estadística. **Se rediseñó el 2026-12-14**: ver «Deudas y limitaciones
+  conocidas» al final de este documento (el consejo anterior de «repetir antes de tocar el código» ya no aplica tal cual).
 - Desde la fase 3 (migración 012, T095) el seguimiento muestra «Archivado»: `crearSeguimientoPublico` lee
   `derivacion.archivo_expediente`.
 
@@ -364,3 +364,16 @@ Los dos scripts k6 (`perf/consulta.k6.js` y `perf/respuestas.k6.js`) **se ejecut
 respuestas dio **«400 respuestas y 200 archivados»**; con esa evidencia T103, T104 y T105 quedan `[X]`. T105 se cumplió con
 `perf/precargar-respuestas.sql` y no con `sembrar-usuarios-perf.ts` (ver «Desviación de T105»). **El equipo (procesador y RAM) sigue sin
 registrarse.**
+
+### Deudas y limitaciones conocidas (2026-12-14)
+
+Las deudas de la 004 y la 007 que tocan este código están en `specs/004-observacion-subsanacion/validacion.md` (sección 4, desviaciones 5 a 13)
+y en `specs/007-reportes-minimos/validacion.md` («[PENDIENTE] vigentes»); no se repiten aquí. Lo que sigue es propio de la 005.
+
+**`tests/integration/consulta/tiempo-respuesta.test.ts` (T045, SC-005) se rediseñó el 2026-12-14.**
+- **Causa.** El diseño anterior tomaba una muestra por cada 30 consultas, en bloques, y su p95 era el segundo valor más alto de 30.
+  Falló tres veces en el CI sin cambios en las rutas medidas: diferencias de p95 de 49,96, 64,4 y 77,8 ms, con límites de 40, 52,5 y 55,7 ms.
+- **Cambio.** El rediseño alterna los casos, conserva 100 muestras por caso e imprime los tiempos crudos, con los mismos márgenes.
+  En local dio mediana 30,4 y 31,4 ms y p95 48,7 y 48,3 ms.
+- **Limitación.** Con Argon2 de parámetros de prueba, la prueba puede no detectar que un camino se salte Argon2 si su coste
+  queda por debajo del margen. La indistinguibilidad en tiempo de SC-005 no queda demostrada por esta prueba para ese caso.
