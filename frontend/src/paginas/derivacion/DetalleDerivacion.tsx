@@ -169,8 +169,11 @@ export default function DetalleDerivacion() {
 
   // Si puede observar (004, FR-001): solo lo preguntan los roles que pueden observar; Mesa de
   // Partes no tiene esta acción y ni siquiera consulta la preparación (FR-003). Un fallo no oculta
-  // el resto de la pantalla: simplemente no hay botón.
+  // el resto de la pantalla: simplemente no hay botón. Depende del estado de la derivación: mientras
+  // está pendiente la respuesta es «sin atención vigente», y al confirmar la recepción cambia a «sí»
+  // (como en «Archivar»); sin repetir la pregunta, «Observar» no aparecería tras recibir.
   const rolObserva = rol === 'USUARIO_AREA' || rol === 'DIRECCION_GENERAL';
+  const estadoDerivacion = derivacion?.estado ?? null;
   useEffect(() => {
     if (!expedienteId || !rolObserva) return;
     let vigente = true;
@@ -181,7 +184,7 @@ export default function DetalleDerivacion() {
     return () => {
       vigente = false;
     };
-  }, [expedienteId, rolObserva, recargas]);
+  }, [expedienteId, rolObserva, recargas, estadoDerivacion]);
 
   // Observaciones y subsanaciones (004, FR-028, FR-029): la misma regla de acceso por derivación vigente
   // la aplica la API; sin acceso responde 403 y no se muestra nada. Mesa de Partes no las consulta
@@ -200,7 +203,6 @@ export default function DetalleDerivacion() {
 
   // Si el área puede archivar (005, historia 4): la preparación dice si puede y, si no, por qué.
   // Depende del estado de la derivación: al confirmar la recepción cambia la respuesta.
-  const estadoDerivacion = derivacion?.estado ?? null;
   useEffect(() => {
     if (!expedienteId) return;
     let vigente = true;

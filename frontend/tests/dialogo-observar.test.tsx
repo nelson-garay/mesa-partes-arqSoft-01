@@ -34,6 +34,7 @@ const espias = {
   registrar: jest.spyOn(apiObservaciones, 'registrar'),
   preparacion: jest.spyOn(apiObservaciones, 'preparacion'),
   derivacion: jest.spyOn(apiDerivacion, 'derivacion'),
+  confirmarRecepcion: jest.spyOn(apiDerivacion, 'confirmarRecepcion'),
   expediente: jest.spyOn(apiDerivacion, 'expediente'),
   recorrido: jest.spyOn(apiDerivacion, 'recorrido'),
   preparacionDerivar: jest.spyOn(apiDerivacion, 'preparacion'),
@@ -222,6 +223,32 @@ describe('DetalleDerivacion: botón «Observar»', () => {
     espias.preparacionDerivar.mockRejectedValue(new Error('sin preparación'));
     espias.listarRespuestas.mockResolvedValue([]);
     espias.preparacionRespuesta.mockResolvedValue({ puedeResponder: false });
+  });
+
+  it('se ofrece al confirmar la recepción: la preparación se vuelve a pedir con la derivación recibida', async () => {
+    // Regresión del E2E de la 004: al abrir, la derivación está pendiente y la preparación dice que no
+    // (SIN_ATENCION_VIGENTE); tras confirmar la recepción el backend dice que sí. Si el detalle no
+    // repite la pregunta, «Observar» no aparece nunca.
+    let recibida = false;
+    espias.derivacion.mockResolvedValue({
+      ...derivacion,
+      estado: 'PENDIENTE_RECEPCION',
+      recibida: null,
+    });
+    espias.confirmarRecepcion.mockImplementation(async () => {
+      recibida = true;
+      return derivacion;
+    });
+    espias.preparacion.mockImplementation(async () =>
+      recibida
+        ? { puedeObservar: true, motivo: null }
+        : { puedeObservar: false, motivo: 'SIN_ATENCION_VIGENTE' },
+    );
+    montarDetalle(sesionDe('USUARIO_AREA', SECRETARIA));
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirmar recepción' }));
+    expect(await screen.findByText(/Recibida por/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Observar' })).toBeInTheDocument();
+    expect(espias.preparacion).toHaveBeenCalledTimes(2);
   });
 
   it('se ofrece solo si la preparación dice que puede y abre el diálogo', async () => {
