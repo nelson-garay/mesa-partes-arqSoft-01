@@ -20,13 +20,35 @@ import { ingresarComo } from './soporte/sesion.js';
 const sufijo = Date.now().toString(36);
 const MOTIVO = `Falta la copia legible del DNI (${sufijo}).`;
 
-/** Errores de consola de una página: el recorrido completo no debe producir ninguno. */
+/**
+ * 401 legítimo del diseño: al cargar cualquier página, `ProveedorSesion` pregunta `GET /api/v1/sesion`
+ * porque la cookie de sesión es HttpOnly y el frontend no puede saber si vale. Sin sesión (la pantalla de
+ * inicio de sesión y la consulta pública) el backend responde 401 y el navegador lo escribe en la consola
+ * como «Failed to load resource… 401». Es solo ese mensaje, de esa URL: cualquier otro 401 cuenta.
+ */
+function esComprobacionDeSesion(url: string, texto: string): boolean {
+  let ruta = '';
+  try {
+    ruta = new URL(url).pathname;
+  } catch {
+    return false;
+  }
+  return ruta === '/api/v1/sesion' && /Failed to load resource.*\b401\b/.test(texto);
+}
+
+/**
+ * Errores de consola de una página: el recorrido completo no debe producir ninguno, salvo la
+ * comprobación de sesión sin cookie (arriba). Cada entrada lleva la URL del recurso para diagnosticar.
+ */
 function vigilarConsola(page: Page): string[] {
   const errores: string[] = [];
   page.on('console', (m) => {
-    if (m.type() === 'error') errores.push(m.text());
+    if (m.type() !== 'error') return;
+    const url = m.location().url;
+    if (esComprobacionDeSesion(url, m.text())) return;
+    errores.push(`${m.text()} [url: ${url || 'sin url'}]`);
   });
-  page.on('pageerror', (e) => errores.push(e.message));
+  page.on('pageerror', (e) => errores.push(`${e.message} [pageerror]`));
   return errores;
 }
 
@@ -59,7 +81,7 @@ test('observar, avisar por correo, consultar y subsanar desde el navegador (QS C
     `Se observó el expediente ${tramite.codigo}`,
   );
   await expect(page.getByRole('button', { name: 'Observar', exact: true })).toHaveCount(0);
-  expect(erroresArea).toEqual([]);
+  expect(erroresArea, `Errores de consola del área:\n${erroresArea.join('\n')}`).toEqual([]);
 
   // El aviso por correo no trae el motivo ni la clave de consulta (FR-011, FR-036).
   const aviso = await leerAvisoDeObservacion(correo);
@@ -112,7 +134,10 @@ test('observar, avisar por correo, consultar y subsanar desde el navegador (QS C
     await expect(admin.getByText(/su subsanación fue recibida/i)).toBeVisible();
     await expect(admin.getByRole('region', { name: 'Observación de su trámite' })).toHaveCount(0);
     await expect(admin.getByLabel(/archivos a presentar/i)).toHaveCount(0);
-    expect(erroresAdmin).toEqual([]);
+    expect(
+      erroresAdmin,
+      `Errores de consola del administrado:\n${erroresAdmin.join('\n')}`,
+    ).toEqual([]);
   } finally {
     await contexto.close();
   }
@@ -158,5 +183,5 @@ test('observar, avisar por correo, consultar y subsanar desde el navegador (QS C
   await detalle.getByRole('button', { name: 'Descargar dni.pdf' }).click();
   const descargada = await nueva;
   expect((await readFile(await descargada.path())).equals(pdfValido(`dni ${sufijo}`))).toBe(true);
-  expect(erroresArea).toEqual([]);
+  expect(erroresArea, `Errores de consola del área:\n${erroresArea.join('\n')}`).toEqual([]);
 });
