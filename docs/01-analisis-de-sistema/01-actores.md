@@ -8,7 +8,7 @@ Etiquetas y fuentes: ver `00-vision-y-objetivos.md`.
 ## 1. Actores 
 
 | Actor | Tipo | Qué hace en el sistema |
-|---|---|---||
+|---|---|---|
 | **Administrado** | Externo, **sin cuenta** | Presenta trámites (virtual), recibe el cargo, consulta el estado de su expediente, subsana observaciones, recibe respuestas |
 | **Operador de Mesa de Partes** | Interno | Registra los ingresos presenciales y los digitaliza, revisa los ingresos virtuales, deriva según el tipo de trámite, entrega el cargo, orienta al administrado |
 | **Usuario de área competente** | Interno | Recibe los expedientes derivados, observa, responde al administrado cuando le compete, deriva a otra área |
