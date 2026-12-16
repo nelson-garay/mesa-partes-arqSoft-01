@@ -8,7 +8,7 @@ Etiquetas y fuentes: ver `00-vision-y-objetivos.md`.
 ## 1. Actores 
 
 | Actor | Tipo | Qué hace en el sistema |
-|---|---|---|---|---|---|
+|---|---|---||
 | **Administrado** | Externo, **sin cuenta** | Presenta trámites (virtual), recibe el cargo, consulta el estado de su expediente, subsana observaciones, recibe respuestas |
 | **Operador de Mesa de Partes** | Interno | Registra los ingresos presenciales y los digitaliza, revisa los ingresos virtuales, deriva según el tipo de trámite, entrega el cargo, orienta al administrado |
 | **Usuario de área competente** | Interno | Recibe los expedientes derivados, observa, responde al administrado cuando le compete, deriva a otra área |
@@ -18,7 +18,7 @@ Etiquetas y fuentes: ver `00-vision-y-objetivos.md`.
 ## 2. Sistemas externos
 
 | Sistema | Relación con el sistema | Estado |
-|---|---|---|---|
+|---|---|---|
 | **Firma Perú** (PCM): firmador con DNIe y validador | Firma digital de derivaciones y respuestas desde la PC del firmante |
 | **Servicio de correo** | Notificaciones al administrado (cargo, observaciones, respuestas) |
 | **Servidor del IES** | Aloja el sistema; lo administra el encargado de TI |
